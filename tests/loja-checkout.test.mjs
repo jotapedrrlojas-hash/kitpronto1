@@ -12,6 +12,7 @@ import { createStripeCardClient, createStripeWebhook } from '../server/stripe-ch
 import { createMercadoPagoCardClient, createMercadoPagoWebhook } from '../server/mercadopago-card.mjs';
 import { createLojaCheckout, checkoutSchemaReady, checkoutSettings, validCpf, parseBuyer, parseCart } from '../server/loja-checkout.mjs';
 import { cpfKey as chaveCpf, decryptCpf } from '../server/cpf-cripto.mjs';
+import { createPainelRoutes } from '../server/painel-api.mjs';
 
 const origin = 'https://loja.example.test';
 const token = 'w'.repeat(40);
@@ -132,7 +133,7 @@ async function setup({ withParadise = true, withOmega = false, withVizzion = fal
     }
     return { res, html: await res.text() };
   };
-  return { db, base, paradise, omega, vizzion, request, jar, logs, setClock: (d) => { clock = d; }, close: async () => { server.close(); await db.close(); } };
+  return { db, base, paradise, omega, vizzion, request, jar, logs, loja: () => loja, setClock: (d) => { clock = d; }, close: async () => { server.close(); await db.close(); } };
 }
 
 test('helpers: CPF, buyer form and cart cookie are validated', () => {
@@ -932,4 +933,80 @@ test('empty cart page renders (no crash without items)', async (t) => {
   t.after(s.close);
   const r = await s.request('/carrinho');
   assert.equal(r.res.status, 200);
+});
+
+test('painel: "Conferir pagamento" relê o Mercado Pago quando o aviso não chegou; pago fora do prazo só com confirmação de gerente', async (t) => {
+  const mp = fakeMercadoPago();
+  const s = await setup({ mp });
+  t.after(s.close);
+  const novoPedido = async () => {
+    await s.request('/carrinho/adicionar', { method: 'POST', form: { slug: 'campo-teste', variante: '40|Preta, branca' } });
+    const path = (await s.request('/finalizar', { method: 'POST', form: { ...buyerFor((await s.request('/finalizar')).html), pagamento: 'pix' } })).res.headers.get('location');
+    const id = path.split('/').pop();
+    const { rows: [o] } = await s.db.query('SELECT order_number::text AS numero FROM sports.orders WHERE id = $1', [id]);
+    return { id, numero: o.numero };
+  };
+  const situacao = async (id) => Object.values((await s.db.query(
+    'SELECT o.status, p.status AS pay FROM sports.orders o JOIN sports.payments p ON p.order_id = o.id WHERE o.id = $1', [id])).rows[0]);
+
+  // Rota do painel: sessão + perfil; atendimento confere, mas não aceita revisão.
+  await s.db.exec("ALTER TYPE sports.admin_role ADD VALUE IF NOT EXISTS 'atendimento'");
+  const tokens = { 'tk-admin': '11111111-1111-4111-8111-111111111111', 'tk-atend': '22222222-2222-4222-8222-222222222222' };
+  await s.db.query("INSERT INTO sports.admins (subject_id, role) VALUES ($1, 'store_admin'), ($2, 'atendimento')", [tokens['tk-admin'], tokens['tk-atend']]);
+  const app = express();
+  app.use(createPainelRoutes({ db: s.db, express, panelOrigins: ['https://painel.test'], pagamentos: () => s.loja(),
+    auth: { getUser: async (tk) => (tokens[tk] ? { data: { user: { id: tokens[tk] } } } : { error: new Error('x') }) } }));
+  const server = app.listen(0);
+  t.after(() => server.close());
+  const post = async (tk, body) => {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/painel/pagamento`, { method: 'POST',
+      headers: { Authorization: 'Bearer ' + tk, 'Content-Type': 'application/json', Origin: 'https://painel.test' }, body: JSON.stringify(body) });
+    return [res.status, await res.json()];
+  };
+
+  // 1) Pago no Mercado Pago, sem webhook e sem o cliente voltar à página: o painel confirma.
+  const a = await novoPedido();
+  assert.equal((await post('tk-invalido', { acao: 'conferir', numero: a.numero }))[0], 401);
+  let [st, r] = await post('tk-atend', { acao: 'conferir', numero: a.numero });
+  assert.equal(st, 200);
+  assert.equal(r.situacao, 'pendente', 'not paid yet: nothing changes');
+  assert.deepEqual(await situacao(a.id), ['awaiting_payment', 'pending']);
+  mp.payPix('ORDTST0000000001');
+  [st, r] = await post('tk-atend', { acao: 'conferir', numero: a.numero });
+  assert.equal(r.situacao, 'confirmado');
+  assert.match(r.mensagem, /A preparar/);
+  assert.deepEqual(await situacao(a.id), ['confirmed', 'paid']);
+  assert.equal((await post('tk-atend', { acao: 'conferir', numero: a.numero }))[1].situacao, 'ja_processado');
+  assert.equal((await s.db.query("SELECT count(*)::int AS n FROM sports.admin_audit WHERE action = 'pagamento.conferir'")).rows[0].n, 3);
+
+  // 2) Pago depois do prazo do Pix: fica em revisão; só gerente/administrador confirma, e só se o gateway diz que pagou.
+  const b = await novoPedido();
+  s.setClock(new Date('2026-12-06T14:00:00.000Z'));
+  mp.payPix('ORDTST0000000002');
+  // O fake marca o pagamento às 13:05:10; simula um pagamento depois do vencimento (13:34:50 + 30 min do pedido).
+  const { rows: [pb] } = await s.db.query('SELECT expires_at FROM sports.payments WHERE order_id = $1', [b.id]);
+  await s.db.query("UPDATE sports.payments SET expires_at = '2026-12-06T13:00:00Z' WHERE order_id = $1", [b.id]);
+  assert.ok(pb.expires_at);
+  [st, r] = await post('tk-atend', { acao: 'conferir', numero: b.numero });
+  assert.equal(r.situacao, 'revisao');
+  assert.deepEqual(await situacao(b.id), ['awaiting_payment', 'pending']);
+  assert.equal((await post('tk-atend', { acao: 'conferir', numero: b.numero, aceitarRevisao: true }))[0], 403);
+  [st, r] = await post('tk-admin', { acao: 'conferir', numero: b.numero, aceitarRevisao: true });
+  assert.equal(r.situacao, 'confirmado');
+  assert.deepEqual(await situacao(b.id), ['confirmed', 'paid']);
+  assert.equal((await s.db.query("SELECT count(*)::int AS n FROM sports.admin_audit WHERE action = 'pagamento.confirmar_revisao'")).rows[0].n, 1);
+  // Aceitar revisão não confirma o que o gateway não diz que está pago.
+  const c = await novoPedido();
+  await s.db.query("UPDATE sports.payments SET expires_at = '2026-12-06T13:00:00Z' WHERE order_id = $1", [c.id]);
+  assert.equal((await post('tk-admin', { acao: 'conferir', numero: c.numero, aceitarRevisao: true }))[1].situacao, 'pendente');
+  assert.deepEqual(await situacao(c.id), ['awaiting_payment', 'pending']);
+
+  // 3) Lista de pedidos: confere de uma vez os que aguardam pagamento (no máximo a cada 2 minutos).
+  s.setClock(new Date('2026-12-06T13:05:00.000Z'));
+  await s.db.query("UPDATE sports.payments SET expires_at = '2026-12-06T13:34:50Z' WHERE order_id = $1", [c.id]);
+  mp.payPix('ORDTST0000000003');
+  [st, r] = await post('tk-atend', { acao: 'pendentes' });
+  assert.deepEqual(r.confirmados, [c.numero]);
+  assert.deepEqual(await situacao(c.id), ['confirmed', 'paid']);
+  assert.equal((await post('tk-atend', { acao: 'pendentes' }))[1].conferidos, 0, 'throttled');
 });

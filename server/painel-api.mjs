@@ -2,6 +2,8 @@
  * Rotas do painel que precisam de segredo do servidor (a chave do CPF nunca vai para o banco nem para o navegador).
  *  - POST /api/painel/cpf { acao: 'ver', numero }        → CPF do comprador (registrado na Auditoria)
  *  - POST /api/painel/cpf { acao: 'salvar', numero, cpf } → grava/corrige o CPF (ex.: pedido manual do WhatsApp)
+ *  - POST /api/painel/pagamento { acao: 'conferir', numero, aceitarRevisao? } → relê a cobrança no gateway e aplica o resultado
+ *  - POST /api/painel/pagamento { acao: 'pendentes' }   → confere os pedidos recentes que ainda aguardam pagamento
  * Autenticação: token de sessão do Supabase (o mesmo do painel) + perfil ativo em sports.admins.
  */
 import { validCpf } from './loja-checkout.mjs';
@@ -9,8 +11,12 @@ import { encryptCpf, decryptCpf, formatarCpf, chaveValida } from './cpf-cripto.m
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERFIS_CPF = ['superadmin', 'store_admin', 'gerente', 'atendimento'];
+const PERFIS_PAGAMENTO = ['superadmin', 'store_admin', 'gerente', 'atendimento'];
+// Confirmar um pagamento em revisão (ex.: pago depois do prazo) é decisão de quem administra a loja.
+const PERFIS_ACEITAR_REVISAO = ['superadmin', 'store_admin', 'gerente'];
 
-export function createPainelRoutes({ db, auth, express, panelOrigins = [], cpfKey = null }) {
+/** pagamentos: () => ({ recheckPayment, recheckPending }) do checkout, ou null quando o checkout está desligado. */
+export function createPainelRoutes({ db, auth, express, panelOrigins = [], cpfKey = null, pagamentos = () => null }) {
   const router = express.Router();
   const cors = (req, res) => {
     const origin = req.get('origin');
@@ -19,14 +25,15 @@ export function createPainelRoutes({ db, auth, express, panelOrigins = [], cpfKe
     }
     res.set('Cache-Control', 'no-store');
   };
-  async function admin(req, res, perfis) {
+  async function admin(req, res, perfis, negado = 'Seu perfil não pode ver ou alterar o CPF.') {
     const m = /^Bearer ([\w.-]{8,4000})$/.exec(req.get('authorization') ?? '');
     if (!m) { res.status(401).json({ ok: false, mensagem: 'Entre no painel novamente.' }); return null; }
     try {
       const { data, error } = await auth.getUser(m[1]);
       if (error || !UUID.test(data?.user?.id ?? '')) { res.status(401).json({ ok: false, mensagem: 'Sessão expirada. Entre no painel novamente.' }); return null; }
       const { rows: [adm] } = await db.query('SELECT role::text AS role FROM sports.admins WHERE subject_id = $1 AND active', [data.user.id]);
-      if (!perfis.includes(adm?.role)) { res.status(403).json({ ok: false, mensagem: 'Seu perfil não pode ver ou alterar o CPF.' }); return null; }
+      if (!perfis.includes(adm?.role)) { res.status(403).json({ ok: false, mensagem: negado }); return null; }
+      req.perfil = adm.role;
       return data.user.id;
     } catch {
       res.status(503).json({ ok: false, mensagem: 'Não foi possível conferir o acesso agora.' });
@@ -60,6 +67,48 @@ export function createPainelRoutes({ db, auth, express, panelOrigins = [], cpfKe
       return res.json({ ok: true, mensagem: 'CPF salvo (criptografado).' });
     }
     return res.status(400).json({ ok: false, mensagem: 'Ação inválida.' });
+  });
+
+  // Texto para o painel de cada resultado da conferência.
+  const TEXTO = {
+    confirmado: 'Pagamento confirmado pelo gateway. O pedido foi para "A preparar".',
+    revisao: 'O gateway diz que está pago, mas a confirmação automática foi barrada (ex.: pago depois do prazo do Pix). Confira o valor no gateway e confirme manualmente.',
+    pendente: 'O gateway ainda mostra este pagamento como pendente (não pago).',
+    expirado: 'A cobrança expirou no gateway sem pagamento.',
+    recusado: 'O gateway recusou este pagamento.',
+    cancelado: 'A cobrança foi cancelada no gateway.',
+    estornado: 'O pagamento foi estornado no gateway.',
+    nao_encontrado: 'O gateway não encontrou a cobrança deste pedido.',
+    sem_cobranca: 'Este pedido não tem cobrança registrada.',
+    sem_gateway: 'O gateway desta cobrança não está ligado no servidor da loja.',
+    ja_processado: 'Este pedido não está mais aguardando pagamento.',
+  };
+  router.options('/api/painel/pagamento', (req, res) => { cors(req, res); res.status(204).end(); });
+  router.post('/api/painel/pagamento', express.json({ limit: '2kb' }), async (req, res) => {
+    cors(req, res);
+    const quem = await admin(req, res, PERFIS_PAGAMENTO, 'Seu perfil não pode conferir pagamentos.');
+    if (!quem) return;
+    const api = pagamentos();
+    if (!api) return res.status(503).json({ ok: false, mensagem: 'O checkout está desligado no servidor da loja.' });
+    const { acao, numero } = req.body ?? {};
+    try {
+      if (acao === 'pendentes') return res.json({ ok: true, ...(await api.recheckPending()) });
+      if (acao !== 'conferir') return res.status(400).json({ ok: false, mensagem: 'Ação inválida.' });
+      if (!/^\d{1,12}$/.test(String(numero ?? ''))) return res.status(400).json({ ok: false, mensagem: 'Pedido inválido.' });
+      const aceitarRevisao = req.body.aceitarRevisao === true;
+      if (aceitarRevisao && !PERFIS_ACEITAR_REVISAO.includes(req.perfil)) {
+        return res.status(403).json({ ok: false, mensagem: 'Só administrador ou gerente pode confirmar um pagamento em revisão.' });
+      }
+      const { rows: [o] } = await db.query('SELECT id FROM sports.orders WHERE order_number = $1', [String(numero)]);
+      if (!o) return res.status(404).json({ ok: false, mensagem: 'Pedido não encontrado.' });
+      const r = await api.recheckPayment(o.id, { aceitarRevisao });
+      await db.query('INSERT INTO sports.admin_audit (actor_id, action, entity_id) VALUES ($1, $2, $3)',
+        [quem, aceitarRevisao ? 'pagamento.confirmar_revisao' : 'pagamento.conferir', String(numero)]).catch(() => {});
+      return res.json({ ok: true, ...r, mensagem: TEXTO[r.situacao] ?? 'Conferência concluída.' });
+    } catch (error) {
+      console.error('painel.pagamento', error?.code ?? 'SEM_CODIGO');
+      return res.status(502).json({ ok: false, mensagem: 'Não foi possível consultar o gateway agora. Tente de novo em instantes.' });
+    }
   });
   return router;
 }
