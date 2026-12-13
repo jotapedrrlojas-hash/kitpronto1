@@ -224,7 +224,7 @@ app.get('/local-media/*key', (req, res) => {
 app.use('/local-supabase', api);
 // CPF (rota do painel) com chave aleatória deste processo: os CPFs locais somem ao reiniciar.
 const chaveCpfLocal = cpfKey({ CPF_ENCRYPTION_KEY: randomUUID() + randomUUID() });
-app.use(createPainelRoutes({ db, express, cpfKey: chaveCpfLocal,
+app.use(createPainelRoutes({ db, express, cpfKey: chaveCpfLocal, pagamentos: () => loja,
   auth: { getUser: async (tk) => (tk === 'local-' + adminId ? { data: { user: { id: adminId } } } : { error: new Error('sessão local inválida') }) } }));
 
 // Aba Rastreio (RastroCode): sem RASTROCODE_API_KEY no ambiente, a tela mostra "Sem chave" e nada é enviado.

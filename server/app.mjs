@@ -79,7 +79,9 @@ export async function createServerApp(env = process.env) {
   if (whats?.error) console.error('WhatsApp (confirmação) desligado:', whats.error);
   const avisoPago = createPaymentWhatsApp({ db, client: whats && !whats.error ? createWhatsAppCloudClient(whats) : null });
   const panelOrigins = (env.ADMIN_PANEL_ORIGIN || 'https://www.sportschuteiras.org,https://sportschuteiras.org').split(',').map((v) => v.trim()).filter(Boolean);
-  app.use(createPainelRoutes({ db, auth: api, express, panelOrigins, cpfKey }));
+  // Checkout da loja (criado mais abaixo): o painel usa para conferir pagamentos no gateway.
+  let lojaPagamentos = null;
+  app.use(createPainelRoutes({ db, auth: api, express, panelOrigins, cpfKey, pagamentos: () => lojaPagamentos }));
   const ingressCidrs = proxyTrust(env);
   app.set('trust proxy', ingressCidrs);
   const checkoutQuote = await configureCheckoutQuote({ db, enabled: env.CHECKOUT_QUOTE_ENABLED });
@@ -116,7 +118,7 @@ export async function createServerApp(env = process.env) {
     else if (!stripe.webhookSecret) console.error('Stripe sem STRIPE_WEBHOOK_SECRET: pagamentos só serão confirmados quando o cliente abrir a página do pedido.');
     else app.use(createStripeWebhook({ stripe: stripe.stripe, secret: stripe.webhookSecret, client: card,
       onVerifiedCharge: (charge, eventId) => loja.applyVerifiedCharge(charge, eventId) }));
-    checkout = ({ render, thumb, proof }) => (loja = createLojaCheckout({ db, ...settings, render, thumb, proof, card, cpfKey, onPaid: avisoPago,
+    checkout = ({ render, thumb, proof }) => (loja = lojaPagamentos = createLojaCheckout({ db, ...settings, render, thumb, proof, card, cpfKey, onPaid: avisoPago,
       installments: mp.error ? null : createInstallments({ publicKey: mp.publicKey, max: maxInstallments(env) }) }));
     const hooks = { vizzionpay: createVizzionPayWebhook, paradise: createParadiseWebhook, omegapay: createOmegaPayWebhook };
     for (const [name, g] of Object.entries(settings.gateways)) {

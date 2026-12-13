@@ -5,6 +5,10 @@ import { compradorDoPedido, contatoHtml } from './clientes.js';
 import { novoPedidoManual } from './pedido-manual.js';
 
 const PERFIS_MANUAL = ['superadmin', 'store_admin', 'gerente', 'atendimento'];
+// Conferir pagamento no gateway; confirmar um pagamento em revisão só administrador ou gerente.
+const PERFIS_CONFERIR = ['superadmin', 'store_admin', 'gerente', 'atendimento'];
+const PERFIS_REVISAO = ['superadmin', 'store_admin', 'gerente'];
+let ultimaVarredura = 0;
 
 let filtro = { busca: '', estado: '' }, pagina = 0;
 const ESTADOS = [['', 'Todos'], ['awaiting_payment', 'Aguardando pagamento'], ['confirmed', 'A preparar'], ['preparing', 'Em preparação'], ['shipped', 'Enviados'], ['in_transit', 'Em trânsito'], ['delivered', 'Entregues'], ['cancelled', 'Cancelados'], ['refunded', 'Reembolsados']];
@@ -42,6 +46,14 @@ export async function pedidos(box, ctx) {
   const limpar = box.querySelector('[data-limpar]');
   if (limpar) limpar.onclick = () => { filtro = { busca: '', estado: '', _de: filtro._de }; pagina = 0; ctx.recarregar(); };
   for (const b of box.querySelectorAll('[data-page]')) b.onclick = () => { pagina = Math.max(0, pagina + Number(b.dataset.page)); ctx.recarregar(); };
+  if (PERFIS_CONFERIR.includes(ctx.role) && dados.some((r) => r.status === 'awaiting_payment') && Date.now() - ultimaVarredura > 2 * 60_000) {
+    ultimaVarredura = Date.now();
+    ctx.chamarLoja('/api/painel/pagamento', { acao: 'pendentes' }).then((r) => {
+      if (!r.confirmados?.length || !ctx.ativo()) return;
+      ctx.aviso(r.confirmados.length === 1 ? 'Pagamento do pedido #' + r.confirmados[0] + ' confirmado pelo gateway.' : 'Pagamentos confirmados pelo gateway: #' + r.confirmados.join(', #') + '.');
+      ctx.recarregar();
+    }).catch(() => {});
+  }
 }
 
 async function detalhe(p, ctx) {
@@ -59,6 +71,9 @@ async function detalhe(p, ctx) {
       `<div class="row mt-1"><button type="button" class="btn btn--ghost btn--sm" data-cpf>${icon('eye', 15)} Mostrar CPF</button><span class="mono" data-cpf-valor></span></div>` +
       '<p class="muted mt-1"><small>Consulta registrada na Auditoria. O CPF fica criptografado e só aparece ao clicar.</small></p>'
       : '<p class="muted mt-1"><small>E-mail, telefone e endereço aparecem aqui depois da migração 035 (perfis: administrador, gerente e atendimento).</small></p>') + '</div></section>' +
+    (p.status === 'awaiting_payment' && PERFIS_CONFERIR.includes(ctx.role) ? `<section class="card"><div class="card-head"><h3>${icon('money', 18)} Pagamento</h3></div><div class="card-body">` +
+      '<p class="muted">Cliente pagou e o pedido não saiu de “Aguardando pagamento”? Consulte a cobrança direto no gateway (Mercado Pago, Stripe ou Pix). O pedido só é confirmado se o gateway disser que está pago, com o valor certo.</p>' +
+      `<div class="row"><button type="button" class="btn btn--primary btn--sm" data-conferir>${icon('refresh', 15)} Conferir pagamento no gateway</button></div><div data-conferir-resultado></div></div></section>` : '') +
     `<section class="card"><div class="card-head"><h3>${icon('box', 18)} Produtos (${info.itens.length})</h3></div><div class="card-body"><div class="items">` +
     info.itens.map((v) => `<div class="item"><div><b>${esc(v.nome)}</b><small>BR ${esc(v.tamanho)} · ${esc(v.cor)} · <span class="mono">${esc(v.sku)}</span></small></div><div class="text-right"><b>${esc(brl(v.unitario * v.quantidade))}</b><small>${esc(v.quantidade)} × ${esc(brl(v.unitario))}</small></div></div>`).join('') +
     '</div></div></section>' +
@@ -80,6 +95,24 @@ async function detalhe(p, ctx) {
     try { const r = await ctx.chamarLoja('/api/painel/cpf', { acao: 'ver', numero: p.numero }); alvo.textContent = r.cpf ? 'CPF ' + r.cpf : r.mensagem; if (r.cpf) verCpf.hidden = true; }
     catch (e) { alvo.textContent = ''; ctx.falha(e); }
   });
+  const conferir = d.corpo.querySelector('[data-conferir]');
+  const conferirPagamento = (botao, aceitarRevisao = false) => carregando(botao, async () => {
+    const alvo = d.corpo.querySelector('[data-conferir-resultado]');
+    try {
+      const r = await ctx.chamarLoja('/api/painel/pagamento', { acao: 'conferir', numero: p.numero, ...(aceitarRevisao ? { aceitarRevisao: true } : {}) });
+      if (r.situacao === 'confirmado') return pronto('Pedido #' + p.numero + ': pagamento confirmado pelo gateway.');
+      const tom = r.situacao === 'revisao' ? 'warning' : ['pendente', 'nao_encontrado'].includes(r.situacao) ? 'info' : 'danger';
+      alvo.innerHTML = `<div class="notice${tom === 'info' ? '' : ' notice--' + tom} mt-1">${icon(tom === 'info' ? 'info' : 'alert', 18)}<div>${esc(r.mensagem)}` +
+        (r.gateway ? `<br><small class="muted">Situação no gateway: <span class="mono">${esc(r.gateway)}</span></small>` : '') +
+        (r.situacao === 'revisao' && PERFIS_REVISAO.includes(ctx.role) ? `<div class="row"><button type="button" class="btn btn--success btn--sm" data-aceitar>${icon('check', 15)} Confirmar pagamento</button></div>` : '') + '</div></div>';
+      const aceitar = alvo.querySelector('[data-aceitar]');
+      if (aceitar) aceitar.onclick = async () => {
+        if (!(await confirmar({ titulo: 'Confirmar o pagamento do pedido #' + p.numero + '?', texto: 'O gateway informa que está pago. Confira no painel do gateway que o valor de ' + brl(p.centavos) + ' entrou na conta. A confirmação fica registrada na Auditoria.', ok: 'Confirmar pagamento' }))) return;
+        conferirPagamento(aceitar, true);
+      };
+    } catch (e) { alvo.innerHTML = ''; ctx.falha(e); }
+  });
+  if (conferir) conferir.onclick = () => conferirPagamento(conferir);
   const prep = d.corpo.querySelector('[data-preparar]');
   if (prep) prep.onclick = () => carregando(prep, async () => {
     try { await ctx.rpc('preparar', { numero: p.numero }); pronto('Pedido #' + p.numero + ' em preparação.'); } catch (e) { ctx.falha(e); }

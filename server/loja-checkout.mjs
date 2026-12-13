@@ -272,8 +272,12 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     return { items, subtotal: items.reduce((s, i) => s + i.unit_price_cents * i.quantity, 0), missing: lines.size - items.length, benefits };
   }
 
-  /** Aplica um snapshot verificado do gateway (webhook ou consulta). */
-  async function applyVerifiedCharge(charge, eventId) {
+  /**
+   * Aplica um snapshot verificado do gateway (webhook ou consulta).
+   * aceitarRevisao (só pelo painel, por um administrador): um pagamento que o gateway confirma como pago, com o valor do
+   * pedido, mas que caiu em revisão (ex.: pago depois do prazo local) confirma o pedido se ele ainda aguarda pagamento.
+   */
+  async function applyVerifiedCharge(charge, eventId, { aceitarRevisao = false } = {}) {
     let pago = null;
     const result = await inTransaction(db, async (tx) => {
       const lock = () => tx.query(
@@ -292,7 +296,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       }
       if (!row) return { action: 'ignore', reason: 'payment-not-found' };
       const { rows: [prev] } = await tx.query('SELECT event_id FROM sports.payment_events WHERE provider = $1 AND event_id = $2', [charge.provider, eventId]);
-      const decision = decideVerifiedPixEvent({
+      let decision = decideVerifiedPixEvent({
         payment: { provider: charge.provider, providerChargeId: row.provider_charge_id, merchantId: charge.merchantId, orderId: row.order_id,
           amountCents: row.amount_cents, currency: 'BRL', status: row.payment_status, expiresAt: new Date(row.expires_at).toISOString() },
         order: { id: row.order_id, totalCents: row.total_cents, status: row.order_status, canConfirmPayment: row.order_status === 'awaiting_payment' },
@@ -301,6 +305,12 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       });
       if (decision.action === 'reject') { log('checkout.pix.rejeitado', decision.reason); return decision; }
       if (!decision.event) return decision; // duplicado
+      if (decision.action === 'review' && aceitarRevisao && charge.status === 'paid' && row.order_status === 'awaiting_payment' &&
+          ['pending', 'expired'].includes(row.payment_status) && charge.amountCents === row.total_cents) {
+        log('checkout.pix.revisao_aceita', decision.reason, row.order_id);
+        decision = { ...decision, action: 'transition', reason: 'admin-accepted-review', paymentStatus: 'paid',
+          paidAt: new Date(Math.min(Date.parse(charge.paidAt) || now().getTime(), now().getTime())).toISOString(), orderStatus: 'confirmed' };
+      }
       if (decision.action === 'transition') {
         await tx.query('UPDATE sports.payments SET status = $2::sports.payment_status, paid_at = coalesce($3::timestamptz, paid_at) WHERE id = $1',
           [row.payment_id, decision.paymentStatus, decision.paidAt ?? null]);
@@ -327,6 +337,57 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     // Confirmação pelo WhatsApp só depois de gravar: uma falha no envio nunca desfaz o pagamento.
     if (pago && onPaid) await Promise.resolve().then(() => onPaid(pago)).catch(() => log('checkout.aviso_pago', 'SEM_CODIGO'));
     return result;
+  }
+
+  /**
+   * Painel: relê no gateway a cobrança mais recente do pedido e aplica o resultado (mesmas regras do webhook).
+   * Serve de reserva quando o aviso do gateway não chegou e o cliente não voltou à página do pedido.
+   * Resposta: { situacao: confirmado | revisao | pendente | expirado | recusado | cancelado | estornado | nao_encontrado
+   *   | sem_cobranca | sem_gateway | ja_processado, pedido, pagamento, gateway, motivo }
+   */
+  async function recheckPayment(orderId, { aceitarRevisao = false } = {}) {
+    const ler = async () => (await db.query(
+      `SELECT o.status AS pedido, p.id, p.provider, p.provider_charge_id, p.status, p.created_at
+       FROM sports.orders o LEFT JOIN LATERAL (SELECT * FROM sports.payments WHERE order_id = o.id ORDER BY created_at DESC LIMIT 1) p ON true
+       WHERE o.id = $1`, [orderId])).rows[0];
+    const antes = await ler();
+    if (!antes) return { situacao: 'nao_encontrado' };
+    if (!antes.id) return { situacao: 'sem_cobranca', pedido: antes.pedido };
+    const base = { pedido: antes.pedido, pagamento: antes.status, provedor: antes.provider };
+    if (antes.pedido !== 'awaiting_payment' || !['pending', 'expired'].includes(antes.status)) return { situacao: 'ja_processado', ...base };
+    const g = gw[antes.provider];
+    if (!g) return { situacao: 'sem_gateway', ...base };
+    const charge = await g.client.findByReference(orderId, antes);
+    if (!charge) return { situacao: 'nao_encontrado', ...base };
+    const eventId = (aceitarRevisao ? `painel:${charge.chargeId}:revisao` : `${g.provider}:${charge.chargeId}:${charge.providerStatus}`).slice(0, 200);
+    const r = await applyVerifiedCharge(charge, eventId, { aceitarRevisao });
+    const depois = await ler();
+    const NOMES = { pending: 'pendente', expired: 'expirado', refused: 'recusado', cancelled: 'cancelado', refunded: 'estornado' };
+    const situacao = depois.pedido === 'confirmed' && depois.status === 'paid' ? 'confirmado'
+      : charge.status === 'paid' ? 'revisao' : NOMES[charge.status] ?? 'pendente';
+    return { situacao, pedido: depois.pedido, pagamento: depois.status, provedor: antes.provider, gateway: charge.providerStatus ?? charge.status, motivo: r?.reason ?? null };
+  }
+
+  /**
+   * Painel (lista de pedidos): confere de uma vez os pedidos dos últimos 3 dias ainda aguardando pagamento.
+   * No máximo a cada 2 minutos; VizzionPay/OmegaPay ficam de fora (bloqueiam consultas repetidas).
+   */
+  let lastSweep = 0;
+  async function recheckPending({ limit = 15 } = {}) {
+    if (Date.now() - lastSweep < 2 * 60_000) return { conferidos: 0, confirmados: [] };
+    lastSweep = Date.now();
+    const { rows } = await db.query(
+      `SELECT o.id, o.order_number::text AS numero FROM sports.orders o
+       JOIN LATERAL (SELECT provider, status FROM sports.payments WHERE order_id = o.id ORDER BY created_at DESC LIMIT 1) p ON true
+       WHERE o.status = 'awaiting_payment' AND p.status = 'pending' AND p.provider NOT IN ('vizzionpay', 'omegapay')
+         AND o.created_at > now() - interval '3 days'
+       ORDER BY o.created_at DESC LIMIT $1`, [limit]);
+    const confirmados = [];
+    for (const o of rows) {
+      try { if ((await recheckPayment(o.id)).situacao === 'confirmado') confirmados.push(o.numero); }
+      catch (error) { log('checkout.pix.conferencia', error?.code ?? 'SEM_CODIGO'); }
+    }
+    return { conferidos: rows.length, confirmados };
   }
 
   /** Garante uma cobrança Pix pendente para o pedido (no máximo uma). */
@@ -1028,5 +1089,5 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     } catch (error) { next(error); }
   });
 
-  return { router, applyVerifiedCharge, cartCount: (req) => [...parseCart(readCookie(req, CART)).values()].reduce((a, b) => a + b, 0) };
+  return { router, applyVerifiedCharge, recheckPayment, recheckPending, cartCount: (req) => [...parseCart(readCookie(req, CART)).values()].reduce((a, b) => a + b, 0) };
 }
