@@ -18,6 +18,8 @@ import { createRastrocodePainel } from './rastrocode-painel.mjs';
 import { tiktokAdsConfig, createTikTokAdsClient, createTikTokAdsRoutes } from './tiktok-ads.mjs';
 import { cpfKey as lerChaveCpf } from './cpf-cripto.mjs';
 import { whatsappCloudConfig, createWhatsAppCloudClient, createPaymentWhatsApp } from './whatsapp-cloud.mjs';
+import { metaConversionsConfig, createMetaConversions } from './meta-conversoes.mjs';
+import { analytics } from './store-config.mjs';
 import { createPainelRoutes } from './painel-api.mjs';
 import { vapidConfig, createWebPush } from './web-push.mjs';
 import { createNotificacoesPainel } from './notificacoes-painel.mjs';
@@ -79,6 +81,10 @@ export async function createServerApp(env = process.env) {
   const cpfKey = Buffer.isBuffer(chaveCpf) ? chaveCpf : null;
   const whats = whatsappCloudConfig(env);
   if (whats?.error) console.error('WhatsApp (confirmação) desligado:', whats.error);
+  // API de Conversões da Meta: token só na Vercel; usa o mesmo pixel do navegador (variável ou painel).
+  const metaCapi = metaConversionsConfig(env);
+  if (metaCapi?.error) console.error('Meta (API de Conversões) desligada:', metaCapi.error);
+  const conversions = metaCapi && !metaCapi.error ? createMetaConversions({ db, ...metaCapi, origin: APP_ORIGIN, pixelId: () => analytics.metaPixel }) : null;
   const avisoPago = createPaymentWhatsApp({ db, client: whats && !whats.error ? createWhatsAppCloudClient(whats) : null });
   const panelOrigins = (env.ADMIN_PANEL_ORIGIN || 'https://www.sportschuteiras.org,https://sportschuteiras.org').split(',').map((v) => v.trim()).filter(Boolean);
   // Notificações push do painel (migração 039): chaves VAPID só na Vercel; sem elas, nada é enviado.
@@ -139,7 +145,7 @@ export async function createServerApp(env = process.env) {
     else if (!stripe.webhookSecret) console.error('Stripe sem STRIPE_WEBHOOK_SECRET: pagamentos só serão confirmados quando o cliente abrir a página do pedido.');
     else app.use(createStripeWebhook({ stripe: stripe.stripe, secret: stripe.webhookSecret, client: card,
       onVerifiedCharge: (charge, eventId) => loja.applyVerifiedCharge(charge, eventId) }));
-    checkout = ({ render, thumb, proof }) => (loja = lojaPagamentos = createLojaCheckout({ db, ...settings, render, thumb, proof, card, cpfKey, notify,
+    checkout = ({ render, thumb, proof }) => (loja = lojaPagamentos = createLojaCheckout({ db, ...settings, render, thumb, proof, card, cpfKey, notify, conversions,
       // Venda paga: aviso no painel (push, em segundo plano) e confirmação ao cliente pelo WhatsApp.
       onPaid: (orderId) => { notify({ tipo: 'venda', orderId }); return avisoPago(orderId); },
       installments: mp.error ? null : createInstallments({ publicKey: mp.publicKey, max: maxInstallments(env) }) }));
@@ -152,7 +158,7 @@ export async function createServerApp(env = process.env) {
     console.log('Checkout Pix ligado:', [...(!mp.error && settings.pixMercadoPago !== 'desligado' ? ['mercadopago (' + settings.pixMercadoPago + ')'] : []), ...Object.keys(settings.gateways)].join(' + '));
   }
   // Status das integrações para o painel (só ligado/desligado e IDs públicos; nenhuma credencial).
-  reportIntegrations(db, integrationStatus({ env, checkout: settings, stripe: settings.error ? {} : stripeSettings(env), mercadopago: settings.error ? {} : mercadoPagoSettings(env), schemaOk, cpf: chaveCpf, whatsapp: whats }))
+  reportIntegrations(db, integrationStatus({ env, checkout: settings, stripe: settings.error ? {} : stripeSettings(env), mercadopago: settings.error ? {} : mercadoPagoSettings(env), schemaOk, cpf: chaveCpf, whatsapp: whats, metaCapi }))
     .catch(() => console.error('Não foi possível registrar o status das integrações.'));
   // Aba "Rastreio (RastroCode)" do painel: a chave fica só aqui; o painel chama com o token da sessão.
   let rastrocodeClient = null;
@@ -186,7 +192,7 @@ export async function createServerApp(env = process.env) {
     app.use(createTikTokAdsRoutes({ db, express, auth: api, panelOrigins, cronSecret: env.CRON_SECRET || '',
       client: createTikTokAdsClient({ token: tiktokAds.token, advertiserId: tiktokAds.advertiserId }) }));
   } else if (tiktokAds?.error) console.error(tiktokAds.error);
-  app.use(createStorefront({ db, productMediaBaseUrl: env.PRODUCT_MEDIA_BASE_URL, checkout, notify }));
+  app.use(createStorefront({ db, productMediaBaseUrl: env.PRODUCT_MEDIA_BASE_URL, checkout, notify, conversions }));
   app.use(createAdminApp({ origin: APP_ORIGIN, auth: api, db, trustProxy: ingressCidrs }));
   return app;
 }

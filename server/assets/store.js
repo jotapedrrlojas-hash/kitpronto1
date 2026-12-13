@@ -19,11 +19,21 @@
     var value = { analytics: !!prefs.analytics, marketing: !!prefs.marketing, at: new Date().toISOString() };
     try { localStorage.setItem(KEY, JSON.stringify(value)); } catch (error) { /* navegação privada */ }
     consent = value;
+    mirror(value);
     if (banner) banner.hidden = true;
     if (dialog && dialog.open) dialog.close();
     document.dispatchEvent(new CustomEvent('sports:consent', { detail: value }));
     loadAnalytics(value);
     return value;
+  }
+
+  /* Espelho da escolha num cookie próprio (sc_consent), para o servidor da loja respeitar o mesmo consentimento
+     na API de Conversões da Meta. Guarda só "a1m0"/"a0m1"/…: nenhuma informação pessoal. */
+  function mirror(prefs) {
+    try {
+      document.cookie = 'sc_consent=a' + (prefs.analytics ? 1 : 0) + 'm' + (prefs.marketing ? 1 : 0) +
+        '; Path=/; Max-Age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '');
+    } catch (error) { /* sem cookies: o servidor não envia nada */ }
   }
 
   function setChecks(prefs) {
@@ -33,6 +43,7 @@
   }
 
   var consent = read();
+  if (consent) mirror(consent);
   if (banner && !consent) { banner.hidden = false; setChecks({ analytics: true, marketing: true }); }
   if (banner) {
     var accept = banner.querySelector('[data-consent-accept]');
@@ -133,17 +144,21 @@
       ttq.page();
     }
   }
-  function track(name, payload) {
+  function track(name, data) {
     var current = read();
     if (!current) return;
     if ((name === 'purchase' || name === 'add_to_cart') && !(current.analytics || current.marketing)) return;
-    if (window.gtag) window.gtag('event', name, payload || {});
-    if (window.fbq) window.fbq('track', name === 'view_item' ? 'ViewContent' : name === 'add_to_cart' ? 'AddToCart' : name === 'begin_checkout' ? 'InitiateCheckout' : name === 'purchase' ? 'Purchase' : name === 'search' ? 'Search' : name === 'generate_lead' ? 'Lead' : name, payload || {});
+    // event_id: o mesmo enviado pelo servidor (API de Conversões), para a Meta contar o evento uma vez só.
+    var payload = {}, eventId = '';
+    Object.keys(data || {}).forEach(function (k) { if (k === 'event_id') eventId = data[k]; else payload[k] = data[k]; });
+    if (window.gtag) window.gtag('event', name, payload);
+    var fbName = name === 'view_item' ? 'ViewContent' : name === 'add_to_cart' ? 'AddToCart' : name === 'begin_checkout' ? 'InitiateCheckout' : name === 'purchase' ? 'Purchase' : name === 'search' ? 'Search' : name === 'generate_lead' ? 'Lead' : name;
+    if (window.fbq) { if (eventId) window.fbq('track', fbName, payload, { eventID: eventId }); else window.fbq('track', fbName, payload); }
     var tiktokName = { view_item: 'ViewContent', add_to_cart: 'AddToCart', begin_checkout: 'InitiateCheckout', purchase: 'CompletePayment', search: 'Search', generate_lead: 'SubmitForm' }[name] || name;
     if (window.ttq && config.tiktok && window.ttq.instance) {
-      window.ttq.instance(config.tiktok).track(tiktokName, payload || {});
+      window.ttq.instance(config.tiktok).track(tiktokName, payload);
       // Cadastro: além de SubmitForm, o evento padrão "Lead".
-      if (name === 'generate_lead') window.ttq.instance(config.tiktok).track('Lead', payload || {});
+      if (name === 'generate_lead') window.ttq.instance(config.tiktok).track('Lead', payload);
     }
   }
   window.sportsTrack = track;
@@ -169,6 +184,12 @@
     form.addEventListener('submit', function () {
       var data = {};
       try { data = JSON.parse(form.getAttribute('data-track-payload') || '{}'); } catch (error) { data = {}; }
+      // Mesmo ID no navegador e no servidor (o servidor lê o campo evento_id ao adicionar ao carrinho).
+      var id = 'cart-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+      var field = form.querySelector('input[name="evento_id"]');
+      if (!field) { field = document.createElement('input'); field.type = 'hidden'; field.name = 'evento_id'; form.appendChild(field); }
+      field.value = id;
+      data.event_id = id;
       track('add_to_cart', data);
     });
   });

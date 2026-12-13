@@ -14,7 +14,7 @@ const item = (id, nome, grupo, estado, detalhe, extra = {}) => ({ id, nome, grup
  * @param o.stripe    resultado de stripeSettings(env) ({ publishableKey, webhookSecret } ou { error })
  * @param o.schemaOk  banco com as migrações do checkout
  */
-export function integrationStatus({ env = process.env, checkout = {}, stripe = {}, mercadopago = {}, schemaOk = true, cpf = null, whatsapp = null } = {}) {
+export function integrationStatus({ env = process.env, checkout = {}, stripe = {}, mercadopago = {}, schemaOk = true, cpf = null, whatsapp = null, metaCapi = null } = {}) {
   // Mesma ordem de preferência do checkout (server/loja-checkout.mjs): o primeiro é o principal.
   const nomes = { mercadopago: 'Mercado Pago', vizzionpay: 'VizzionPay', omegapay: 'OmegaPay (até R$ 200)', paradise: 'Paradise' };
   const outros = ['vizzionpay', 'omegapay', 'paradise'].filter((g) => checkout.gateways?.[g]);
@@ -46,6 +46,9 @@ export function integrationStatus({ env = process.env, checkout = {}, stripe = {
       pixel('meta', 'Pixel da Meta (Facebook e Instagram Ads)', analytics.metaPixel, 'Cole o ID do pixel abaixo para medir as vendas dos anúncios da Meta.'),
       pixel('tiktok', 'Pixel do TikTok Ads', analytics.tiktokPixel, 'Cole o ID do pixel abaixo para medir as vendas dos anúncios do TikTok.'),
       pixel('ga4', 'Google Analytics 4', analytics.ga4, 'Opcional. Cole o ID de medição (G-…) abaixo.'),
+      !metaCapi ? item('meta_capi', 'Meta: API de Conversões (servidor)', 'Anúncios e medição', 'desligado', 'Opcional. Gere o token no Gerenciador de Eventos (mesmo pixel do campo acima), cadastre META_CONVERSIONS_TOKEN na Vercel e publique a loja de novo.')
+        : metaCapi.error ? item('meta_capi', 'Meta: API de Conversões (servidor)', 'Anúncios e medição', 'atencao', metaCapi.error)
+        : item('meta_capi', 'Meta: API de Conversões (servidor)', 'Anúncios e medição', 'ligado', 'Token configurado. Visualização de produto, carrinho, início de checkout e compra paga também saem do servidor para o mesmo pixel (só de quem aceitou os cookies), sem contar duas vezes.' + (metaCapi.testCode ? ' Modo de teste ligado (META_TEST_EVENT_CODE): remova depois de conferir.' : '')),
       item('cookies', 'Aviso de cookies (LGPD)', 'Anúncios e medição', 'ligado',
         consentMode === 'off' ? 'Desligado por configuração (COOKIE_CONSENT=off).' : 'Os pixels só carregam depois que o visitante aceita a medição.'),
       tiktokAdsItem(env),

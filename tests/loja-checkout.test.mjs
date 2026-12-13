@@ -13,6 +13,8 @@ import { createMercadoPagoCardClient, createMercadoPagoWebhook } from '../server
 import { createLojaCheckout, checkoutSchemaReady, checkoutSettings, validCpf, parseBuyer, parseCart } from '../server/loja-checkout.mjs';
 import { cpfKey as chaveCpf, decryptCpf } from '../server/cpf-cripto.mjs';
 import { createPainelRoutes } from '../server/painel-api.mjs';
+import { createMetaConversions } from '../server/meta-conversoes.mjs';
+import { createHash } from 'node:crypto';
 
 const origin = 'https://loja.example.test';
 const token = 'w'.repeat(40);
@@ -71,7 +73,7 @@ const viaCep = async (url) => url.endsWith('/01001000/json/')
   ? { ok: true, json: async () => ({ cep: '01001-000', logradouro: 'Praça da Sé', bairro: 'Sé', localidade: 'São Paulo', uf: 'SP' }) }
   : { ok: true, json: async () => ({ erro: 'true' }) };
 
-async function setup({ withParadise = true, withOmega = false, withVizzion = false, stripe = null, mp = null, pixMercadoPago = 'principal', cpfKey = null, onPaid = null, notify = null } = {}) {
+async function setup({ withParadise = true, withOmega = false, withVizzion = false, stripe = null, mp = null, pixMercadoPago = 'principal', cpfKey = null, onPaid = null, notify = null, conversions = null } = {}) {
   const db = new PGlite();
   for (const n of ['001_base.sql', '002_catalogo.sql', '003_estoque_ilimitado.sql']) {
     await db.exec(await readFile(new URL('../db/migrations/' + n, import.meta.url), 'utf8'));
@@ -113,8 +115,9 @@ async function setup({ withParadise = true, withOmega = false, withVizzion = fal
     : stripe ? createStripeCardClient({ stripe, publishableKey: 'pk_test_123', origin, now: () => clock }) : null;
   if (mp) app.use(createMercadoPagoWebhook({ client: card, secret: null, onVerifiedCharge: (c, id) => loja.applyVerifiedCharge(c, id), log: (...a) => logs.push(a) }));
   if (card) app.use(createStripeWebhook({ stripe, secret: 'whsec_test', client: card, onVerifiedCharge: (c, id) => loja.applyVerifiedCharge(c, id), log: (...a) => logs.push(a) }));
-  app.use(createStorefront({ db, checkout: ({ render }) => (loja = createLojaCheckout({
-    db, gateways, origin, render, card, pixMercadoPago, fetchImpl: viaCep, now: () => clock, log: (...a) => logs.push(a), cpfKey, onPaid, notify })) }));
+  const capi = conversions ? conversions(db) : null;
+  app.use(createStorefront({ db, conversions: capi, checkout: ({ render }) => (loja = createLojaCheckout({
+    db, gateways, origin, render, card, pixMercadoPago, fetchImpl: viaCep, now: () => clock, log: (...a) => logs.push(a), cpfKey, onPaid, notify, conversions: capi })) }));
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}`;
   const jar = new Map();
@@ -219,6 +222,84 @@ test('calcular entrega: cotação pública por CEP no produto e no carrinho, igu
     assert.ok(checkout.html.includes(`<strong>${o.nome}</strong> — ${o.preco} · ${o.prazo}<br><small class="ship-eta">${o.previsao.texto} pagando hoje</small>`), o.linha);
   }
   assert.equal(await count(), before, 'consultar CEP não cria pedido nem cobrança');
+});
+
+test('Meta (API de Conversões): mesmos eventos do Pixel pelo servidor, só com consentimento, compra paga uma vez', async (t) => {
+  const calls = [];
+  const fetchMeta = async (url, o) => { calls.push({ url, body: JSON.parse(o.body) }); return { ok: true, status: 200, json: async () => ({ events_received: 1 }) }; };
+  const s = await setup({ conversions: (db) => createMetaConversions({ db, token: 'T'.repeat(40), version: 'v27.0', origin, pixelId: () => '1687124762795546', fetchImpl: fetchMeta }) });
+  t.after(s.close);
+  await s.db.exec(await readFile(new URL('../db/migrations/040_meta_conversoes.sql', import.meta.url), 'utf8'));
+  const settle = () => new Promise((r) => setTimeout(r, 30));
+  const events = () => calls.map((c) => c.body.data[0]);
+  const payloadOf = (html) => JSON.parse(/data-analytics-payload="([^"]*)"/.exec(html)[1].replace(/&quot;/g, '"'));
+
+  // Sem consentimento: nada sai do servidor.
+  await s.request('/produto/campo-teste');
+  await settle();
+  assert.equal(calls.length, 0);
+
+  s.jar.set('sc_consent', 'a1m1');
+  s.jar.set('_fbp', 'fb.1.1700000000000.1234567890');
+  const pdp = await s.request('/produto/campo-teste?fbclid=AbCdEfGhIjKlMnOp');
+  await settle();
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, 'https://graph.facebook.com/v27.0/1687124762795546/events');
+  assert.equal(calls[0].body.access_token, 'T'.repeat(40));
+  const view = events()[0];
+  assert.equal(view.event_name, 'ViewContent');
+  assert.equal(view.action_source, 'website');
+  assert.equal(view.event_id, payloadOf(pdp.html).event_id, 'mesmo event_id no navegador e no servidor');
+  assert.equal(view.user_data.fbp, 'fb.1.1700000000000.1234567890');
+  assert.match(view.user_data.fbc, /^fb\.1\.\d+\.AbCdEfGhIjKlMnOp$/);
+  assert.ok(view.user_data.client_user_agent);
+  assert.deepEqual(view.custom_data.content_ids, ['campo-teste']);
+  assert.equal(pdp.html.includes('T'.repeat(40)), false, 'token nunca vai para a página');
+
+  await s.request('/carrinho/adicionar', { method: 'POST', form: { slug: 'campo-teste', variante: '40|Preta, branca', quantidade: '2', evento_id: 'cart-abc12345xyz' } });
+  await settle();
+  const cart = events()[1];
+  assert.deepEqual([cart.event_name, cart.event_id, cart.custom_data.value, cart.custom_data.num_items], ['AddToCart', 'cart-abc12345xyz', 298, 2]);
+
+  const checkout = await s.request('/finalizar');
+  await settle();
+  const ini = events()[2];
+  assert.equal(ini.event_name, 'InitiateCheckout');
+  assert.equal(ini.event_id, payloadOf(checkout.html).event_id);
+  assert.equal(ini.custom_data.value, 298);
+
+  const attempt = /name="tentativa" value="([^"]+)"/.exec(checkout.html)[1];
+  const validade = /name="validade" value="([^"]+)"/.exec(checkout.html)[1];
+  const done = await s.request('/finalizar', { method: 'POST', form: { tentativa: attempt, validade, nome: 'Cliente Teste da Silva', email: ' Cliente@Example.test ',
+    telefone: '(11) 90000-0000', cpf, cep: '01001-000', rua: 'Praça da Sé', numero: '1', bairro: 'Sé', cidade: 'São Paulo', uf: 'SP', aceite: 'on', frete: 'expresso' } });
+  const orderId = done.res.headers.get('location').split('/').pop();
+  assert.equal(calls.length, 3, 'criar o pedido não envia compra');
+  const { rows: [sig] } = await s.db.query('SELECT fbp, purchase_sent_at FROM sports.order_meta_signals WHERE order_id = $1', [orderId]);
+  assert.equal(sig.fbp, 'fb.1.1700000000000.1234567890');
+  assert.equal(sig.purchase_sent_at, null);
+
+  Object.assign(s.paradise.charges.get(orderId), { status: 'approved', updated_at: '2026-12-06 10:04:00' });
+  await s.request('/webhooks/paradise/' + token, { method: 'POST', json: { external_id: orderId } });
+  await s.request('/webhooks/paradise/' + token, { method: 'POST', json: { external_id: orderId } });
+  const purchases = events().filter((e) => e.event_name === 'Purchase');
+  assert.equal(purchases.length, 1, 'compra enviada uma vez, mesmo com webhook repetido');
+  const p = purchases[0];
+  const { rows: [o] } = await s.db.query('SELECT order_number::text AS n, total_cents FROM sports.orders WHERE id = $1', [orderId]);
+  assert.equal(p.event_id, 'compra-' + o.n);
+  assert.equal(p.custom_data.value, o.total_cents / 100);
+  assert.equal(p.custom_data.currency, 'BRL');
+  assert.deepEqual(p.custom_data.contents, [{ id: 'campo-teste', quantity: 2, item_price: 149 }]);
+  const h = (v) => createHash('sha256').update(v).digest('hex');
+  assert.deepEqual(p.user_data.em, [h('cliente@example.test')]);
+  assert.deepEqual(p.user_data.ph, [h('5511900000000')]);
+  assert.deepEqual([p.user_data.fn, p.user_data.ln, p.user_data.ct, p.user_data.st, p.user_data.zp], [[h('cliente')], [h('silva')], [h('saopaulo')], [h('sp')], [h('01001000')]]);
+  assert.equal(p.user_data.fbp, 'fb.1.1700000000000.1234567890');
+  assert.equal(JSON.stringify(p).includes('Cliente@Example'), false, 'nenhum dado pessoal em claro');
+  const { rows: [after] } = await s.db.query('SELECT fbp, client_ip, user_agent, purchase_sent_at FROM sports.order_meta_signals WHERE order_id = $1', [orderId]);
+  assert.deepEqual([after.fbp, after.client_ip, after.user_agent], [null, null, null], 'sinais apagados depois do envio');
+  assert.ok(after.purchase_sent_at);
+  const paid = await s.request('/pedido/' + orderId);
+  assert.equal(payloadOf(paid.html).event_id, 'compra-' + o.n, 'navegador usa o mesmo event_id da compra');
 });
 
 test('cart → checkout → Pix → verified payment confirms the order once', async (t) => {

@@ -35,6 +35,7 @@ import { quoteShipping, validCep, shippingCalcBox, deliveryWindow, addDeliveryDa
 import { attributionRecorder } from './atribuicao.mjs';
 import { merchRepository, noBenefits } from './catalogo-comercial.mjs';
 import { savedCoupon, saveCoupon, forgetCoupon } from './cupom-salvo.mjs';
+import { eventIdFrom } from './meta-conversoes.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SKU = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -183,7 +184,7 @@ const carrierNote = `<div class="carrier-note">${correiosMark}<p><strong>Frete g
  * @param o.webhookToken (compatibilidade) token do webhook da Paradise
  * @param o.render       (res, layoutOptions, status?) => envia a página com o layout da loja
  */
-export function createLojaCheckout({ db, gateways, client, shipping = shippingOptions, origin, webhookToken, render, thumb = () => '', proof = async () => '', fetchImpl = fetch, now = () => new Date(), log = console.error, merch = null, card = null, cpfKey = null, onPaid = null, notify = null, installments = null, pixMercadoPago = 'principal' }) {
+export function createLojaCheckout({ db, gateways, client, shipping = shippingOptions, origin, webhookToken, render, thumb = () => '', proof = async () => '', fetchImpl = fetch, now = () => new Date(), log = console.error, merch = null, card = null, cpfKey = null, onPaid = null, notify = null, installments = null, pixMercadoPago = 'principal', conversions = null }) {
   // Notificações do painel (push): nunca esperadas e nunca propagam erro para a compra.
   const avisar = (ev) => { if (!notify) return; try { Promise.resolve(notify(ev)).catch(() => {}); } catch { /* aviso é opcional */ } };
   // Campanhas de brinde/desconto (migração 020). Sem ela, nenhum benefício e o fluxo é o mesmo de antes.
@@ -345,6 +346,8 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     if (revisao) avisar({ tipo: 'revisao', orderId: revisao });
     // Confirmação pelo WhatsApp só depois de gravar: uma falha no envio nunca desfaz o pagamento.
     if (pago && onPaid) await Promise.resolve().then(() => onPaid(pago)).catch(() => log('checkout.aviso_pago', 'SEM_CODIGO'));
+    // API de Conversões da Meta: compra paga, uma vez por pedido (só de quem aceitou medição/publicidade).
+    if (pago && conversions) await Promise.resolve().then(() => conversions.purchase(pago)).catch(() => log('meta.conversoes.compra', 'SEM_CODIGO'));
     return result;
   }
 
@@ -483,13 +486,16 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       const [size, ...color] = String(req.body.variante ?? '').split('|');
       const qty = Math.min(MAX_QTY, Math.max(1, Number.parseInt(req.body.quantidade, 10) || 1));
       const { rows: [v] } = await db.query(
-        'SELECT sku, unlimited_stock, available_quantity FROM sports.checkout_catalog WHERE slug = $1 AND size_label = $2 AND color_label = $3',
+        'SELECT sku, unit_price_cents, unlimited_stock, available_quantity FROM sports.checkout_catalog WHERE slug = $1 AND size_label = $2 AND color_label = $3',
         [slug, size, color.join('|')]);
       // Numeração inexistente ou esgotada: volta ao produto (a reserva definitiva acontece ao criar o pedido).
       if (!v || (!v.unlimited_stock && !(Number(v.available_quantity) > 0))) return res.redirect(303, '/produto/' + encodeURIComponent(slug) + '?erro=numeracao');
       const lines = parseCart(readCookie(req, CART));
       lines.set(v.sku, Math.min(MAX_QTY, (lines.get(v.sku) ?? 0) + qty));
       cookie(res, CART, serializeCart(lines), 60 * 60 * 24 * 30);
+      // Meta (servidor): mesmo event_id do Pixel no navegador (campo evento_id do formulário). Em segundo plano.
+      conversions?.pageEvent(req, { name: 'AddToCart', eventId: eventIdFrom(req.body.evento_id, 'cart'), url: `${origin}/produto/${encodeURIComponent(slug)}`,
+        custom: { currency: 'BRL', value: (v.unit_price_cents * qty) / 100, content_type: 'product', content_ids: [slug], contents: [{ id: slug, quantity: qty, item_price: v.unit_price_cents / 100 }], num_items: qty } });
       // "Comprar agora": mesmo carrinho validado, direto para a finalização.
       res.redirect(303, req.body.destino === 'finalizar' ? '/finalizar' : '/carrinho');
     } catch (error) { next(error); }
@@ -589,14 +595,14 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     return ms > Date.now() + 15_000 && ms <= Date.now() + 30 * 60_000 ? value : null;
   };
   const field = (name, label, b, extra = '') => `<label>${label}<input name="${name}" value="${esc(b?.[name] ?? '')}" ${extra}></label>`;
-  function checkoutForm(res, { items, subtotal, buyer = {}, errors = [], attempt, validity = freshValidity(), coupon = null, couponsOn = false, benefits = noBenefits(), couponHint = '', social = '' }) {
+  function checkoutForm(res, { items, subtotal, buyer = {}, errors = [], attempt, validity = freshValidity(), coupon = null, couponsOn = false, benefits = noBenefits(), couponHint = '', social = '', eventId = '' }) {
     const chosen = shipping.find((o) => o.id === buyer.frete) ?? shipping[0];
     const discount = (coupon?.discount ?? 0) + (benefits?.discount_cents ?? 0);
     render(res, {
       title: 'Finalizar compra', description: card ? 'Dados para entrega e pagamento via Pix ou cartão.' : 'Dados para entrega e pagamento via Pix.',
       minimal: true, robots: 'noindex',
       // Início de checkout medido na abertura desta página (vale para o carrinho e para "Comprar agora").
-      analyticsEvent: errors.length ? null : { name: 'begin_checkout', payload: { currency: 'BRL', value: Math.max(0, subtotal - discount) / 100 } },
+      analyticsEvent: errors.length ? null : { name: 'begin_checkout', payload: { currency: 'BRL', value: Math.max(0, subtotal - discount) / 100, ...(eventId ? { event_id: eventId } : {}) } },
       body: '<section class="wrap block checkout-page checkout-page--min">' + steps(1) +
         `<div class="checkout-head"><h1 class="page-title">Finalizar compra</h1><a class="continue" href="/carrinho">${icon('back', 18)} Voltar ao carrinho</a></div>` +
         (errors.length ? `<div class="notice notice--error" role="alert"><strong>Confira os dados:</strong><ul>${errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div>` : '') +
@@ -715,7 +721,14 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       const { items, subtotal, benefits } = await priced(parseCart(readCookie(req, CART)));
       if (!items.length) return res.redirect(303, '/carrinho');
       const saved = await savedCouponFor(req, res, subtotal - (benefits.discount_cents ?? 0));
-      checkoutForm(res, { items, subtotal, benefits, attempt: randomUUID(), couponsOn: await couponsReady(), coupon: saved.coupon ?? null, couponHint: saved.hint ?? '', social: await proof().catch(() => '') });
+      const eventId = conversions ? eventIdFrom(null, 'ini') : '';
+      if (conversions) {
+        const value = Math.max(0, subtotal - (benefits.discount_cents ?? 0) - (saved.coupon?.discount ?? 0)) / 100;
+        conversions.pageEvent(req, { name: 'InitiateCheckout', eventId, url: origin + '/finalizar', custom: { currency: 'BRL', value, content_type: 'product',
+          content_ids: [...new Set(items.map((i) => i.slug))], contents: items.map((i) => ({ id: i.slug, quantity: i.quantity, item_price: i.unit_price_cents / 100 })),
+          num_items: items.reduce((n, i) => n + i.quantity, 0) } });
+      }
+      checkoutForm(res, { items, subtotal, benefits, attempt: randomUUID(), couponsOn: await couponsReady(), coupon: saved.coupon ?? null, couponHint: saved.hint ?? '', social: await proof().catch(() => ''), eventId });
     } catch (error) { next(error); }
   });
 
@@ -826,6 +839,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         // O pedido existe; a página dele mostra a situação e permite refazer o pedido.
       }
       await recordAttribution(order.order_id, req);
+      if (conversions) await conversions.rememberOrder(order.order_id, req);
       cookie(res, CART, '', 0);
       // Cupom usado neste pedido não volta sozinho na próxima compra.
       if (coupon?.discount) forgetCoupon(req, res);
@@ -1040,7 +1054,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       }
       render(res, {
         title: `Pedido ${o.order_number}`, description: 'Acompanhe o pagamento do seu pedido.',
-        analyticsEvent: paid ? { name: 'purchase', payload: { transaction_id: o.order_number, currency: 'BRL', value: o.total_cents / 100 } } : null,
+        analyticsEvent: paid ? { name: 'purchase', payload: { transaction_id: o.order_number, currency: 'BRL', value: o.total_cents / 100, event_id: 'compra-' + o.order_number } } : null,
         minimal: true, robots: 'noindex',
         body: `<section class="wrap block checkout-page checkout-page--min">${steps(paid ? 5 : 3)}<p class="kicker">Pedido nº ${esc(o.order_number)}</p><h1 class="page-title">${esc(after?.title ?? 'Falta pouco')}</h1>` +
           `<div class="checkout-grid${paid ? ' checkout-grid--after' : ''}"><div>${main}</div><aside class="checkout-summary"><h2>Itens</h2>${lines}</aside></div>` +
