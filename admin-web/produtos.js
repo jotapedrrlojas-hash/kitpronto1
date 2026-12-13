@@ -7,6 +7,9 @@ import { podeEditarLote } from './editar-lote.js';
 
 export const CATEGORIAS = [['campo', 'Campo'], ['society', 'Society'], ['futsal', 'Futsal'], ['trava-mista', 'Trava mista'], ['infantil', 'Chuteiras infantis'], ['bola-campo', 'Bolas de campo'], ['bola-society', 'Bolas de society'], ['bola-futsal', 'Bolas de futsal'], ['bola-treino', 'Bolas de treino'], ['bolsas-mochilas', 'Bolsas e mochilas'], ['garrafas-hidratacao', 'Garrafas e hidratação'], ['acessorios', 'Acessórios']];
 const TAMANHOS = Array.from({ length: 15 }, (_, i) => String(32 + i));
+const TAMANHOS_LUVA = Array.from({ length: 8 }, (_, i) => String(5 + i));
+/** Luvas de goleiro usam tamanho de luva (5 a 12), não numeração de chuteira. */
+const tamanhosDe = (p) => (/^luvas?(\s|$)/i.test(String(p?.nome ?? '').trim()) ? TAMANHOS_LUVA : TAMANHOS);
 let filtro = { busca: '', categoria: '', situacao: '', estoque: '', ordem: '' }, pagina = 0;
 const slugify = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 150);
 const reais = (v) => { const n = Number(String(v).replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null; };
@@ -148,7 +151,7 @@ async function abaSkus(painel, p, ctx, d, marcar) {
     (podeCriar ? `<section class="card mt-3"><div class="card-head"><div><h3>Adicionar numerações</h3><p>Cria um SKU por numeração marcada, com a mesma cor, preço e saldo inicial.</p></div></div><form class="card-body form" data-lote>` +
       '<div class="form-grid">' + campo('Cor', '<input name="cor" required maxlength="150" placeholder="Ex.: Preto/Azul">') + campo('Preço (R$)', '<input name="preco" required inputmode="decimal" placeholder="199,90">') +
       campo('Saldo inicial por numeração', '<input name="saldo" type="number" min="0" max="1000000" value="0" required>') + campo('Prefixo do SKU', `<input name="prefixo" required maxlength="100" value="${esc(p.slug.toUpperCase().slice(0, 40))}">`, 'SKU final: PREFIXO-COR-NUMERAÇÃO') + '</div>' +
-      `<fieldset class="fieldset"><legend>Numerações (BR)</legend><div class="chips">${TAMANHOS.map((t) => `<label class="chip"><input type="checkbox" name="tam" value="${t}" class="visually-hidden"><span>${t}</span></label>`).join('')}</div></fieldset>` +
+      `<fieldset class="fieldset"><legend>Numerações (BR)</legend><div class="chips">${tamanhosDe(p).map((t) => `<label class="chip"><input type="checkbox" name="tam" value="${t}" class="visually-hidden"><span>${t}</span></label>`).join('')}</div></fieldset>` +
       `<div class="row"><button class="btn btn--primary">${icon('plus', 16)} Criar numerações</button></div></form></section>` : '');
   const campoDe = (i, c) => painel.querySelector(`[data-i="${i}"][data-campo="${c}"]`), salvar = painel.querySelector('[data-salvar]');
   const valor = (i) => {

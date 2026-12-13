@@ -449,15 +449,16 @@ export function productCard(p, base, { local = false, eager = false, href = null
     ? extra.map((k) => imageFor({ storage_key: k, alt_text: '' }, base, { sizes: sizesAttr, className: 'card-alt' })).join('') +
       `<span class="card-dots" aria-hidden="true">${[p.storage_key, ...extra].map((_, i) => `<i${i === 0 ? ' class="is-on"' : ''}></i>`).join('')}</span>`
     : '';
-  // Numerações com estoque (só para calçados: números de 2 dígitos).
+  // Tamanhos com estoque, quando todos são números: calçados (32 a 46) ou luvas (5 a 12). "Único", P/M/G etc. não entram.
   const sizes = Array.isArray(p.sizes) ? p.sizes.filter((x) => typeof x === 'string') : [];
-  const shoeSizes = sizes.length && sizes.every((x) => /^\d{2}(?:[.,]5)?$/.test(x)) ? sizes : [];
+  const shoeSizes = sizes.length && sizes.every((x) => /^\d{1,2}(?:[.,]5)?$/.test(x)) ? sizes : [];
+  const shoe = shoeSizes.length && shoeSizes.every((x) => Number.parseInt(x, 10) >= 30);
   return `<article class="card${out ? ' is-out' : ''}" data-card><div class="card-media" data-card-media><a href="${link}" tabindex="-1" aria-hidden="true" class="card-media-link">` +
     imageFor(p, base, { eager, local, sizes: sizesAttr, className: 'card-main' }) + more + '</a>' +
     (flags ? `<div class="card-flags">${flags}</div>` : '') +
     (out ? '<span class="badge badge--out card-out">Esgotado</span>' : '') +
     `<button type="button" class="card-fav" data-fav="${esc(p.slug)}" data-fav-name="${esc(p.product_name)}" aria-pressed="false" aria-label="Salvar ${esc(p.product_name)} nos favoritos" hidden>${icon('heart', 18)}</button>` +
-    (out ? '' : `<a class="card-quick" href="${link}#comprar" tabindex="-1">${shoeSizes.length ? 'Escolher numeração' : 'Ver opções'} ${icon('arrow', 16)}</a>`) +
+    (out ? '' : `<a class="card-quick" href="${link}#comprar" tabindex="-1">${shoeSizes.length ? (shoe ? 'Escolher numeração' : 'Escolher tamanho') : 'Ver opções'} ${icon('arrow', 16)}</a>`) +
     `</div><a class="card-body" href="${link}"><p class="eyebrow">${esc([p.brand_name, p.category_name].filter(Boolean).join(' · '))}</p>` +
     `<h3>${esc(p.product_name)}</h3>` +
     (color ? `<p class="card-color">${esc(color)}</p>` : '') +
@@ -465,7 +466,7 @@ export function productCard(p, base, { local = false, eager = false, href = null
     `<p class="price">${off ? `<del aria-label="Preço original ${esc(brl(p.list_price))}">${esc(brl(p.list_price))}</del>` : ''}<b>${esc(brl(p.price))}</b></p>` +
     (off ? `<p class="card-save">Economize ${esc(brl(savings(p.list_price, p.price)))}</p>` : '') +
     `<p class="card-pay">${icon('pix', 13)} ${cardPayments ? 'Pix ou cartão de crédito' : 'Pagamento via Pix'}</p>` +
-    (shoeSizes.length && !out ? `<p class="card-sizes" aria-label="Numerações disponíveis: ${esc(shoeSizes.join(', '))}">${shoeSizes.slice(0, 6).map((x) => `<span>${esc(x)}</span>`).join('')}${shoeSizes.length > 6 ? `<span>+${shoeSizes.length - 6}</span>` : ''}</p>`
+    (shoeSizes.length && !out ? `<p class="card-sizes" aria-label="${shoe ? 'Numerações' : 'Tamanhos'} disponíveis: ${esc(shoeSizes.join(', '))}">${shoeSizes.slice(0, 6).map((x) => `<span>${esc(x)}</span>`).join('')}${shoeSizes.length > 6 ? `<span>+${shoeSizes.length - 6}</span>` : ''}</p>`
       : `<p class="card-stock ${out ? 'is-out' : 'is-ok'}">${out ? 'Sem estoque no momento' : 'Disponível'}</p>`) +
     '</a>' +
     // Comparar: só aparece com JavaScript (ui.js); a lista fica no próprio navegador.
