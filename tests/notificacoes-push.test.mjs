@@ -311,3 +311,24 @@ test('panel shows why push is off (missing or invalid variable names, never valu
     assert.ok(!JSON.stringify(r).includes(chaves.privateKey));
   } finally { s.close(); }
 });
+
+test('server errors reach the panel with a code (no internal message), and the full message only in the log', async () => {
+  const registros = [];
+  const falho = createNotificacoesPainel({ db: { query: async (sql) => {
+    if (/FROM sports.admins/.test(sql)) return { rows: [{ role: 'superadmin' }] };
+    if (/to_regclass/.test(sql)) return { rows: [{ ok: true }] };
+    throw Object.assign(new Error('permission denied for table push_inscricoes'), { code: '42501' });
+  } }, push: createWebPush({ vapid, fetchImpl: fakePush }), verifyToken: async (t) => tokens[t] ?? null, log: (...a) => registros.push(a) });
+  const s = express().use(falho.router).listen(0, '127.0.0.1');
+  await new Promise((ok) => s.once('listening', ok));
+  try {
+    const r = await fetch(`http://127.0.0.1:${s.address().port}/api/painel/notificacoes/inscrever`, { method: 'POST',
+      headers: { Authorization: 'Bearer tok-a', 'Content-Type': 'application/json' }, body: JSON.stringify({ inscricao: aparelho('erro').json }) });
+    assert.equal(r.status, 500);
+    const j = await r.json();
+    assert.equal(j.codigo, '42501');
+    assert.match(j.erro, /erro 42501/);
+    assert.ok(!j.erro.includes('permission denied'));
+    assert.deepEqual(registros.at(-1), ['notificacoes.rota', '/inscrever', '42501', 'permission denied for table push_inscricoes']);
+  } finally { s.close(); }
+});
