@@ -40,7 +40,7 @@ export function integrationStatus({ env = process.env, checkout = {}, stripe = {
     versao: 1,
     itens: [
       pix, cartao,
-      item('frete', 'Frete', 'Entrega', 'ligado', shippingOptions.map((o) => `${o.name}: ${o.cents ? 'R$ ' + (o.cents / 100).toFixed(2).replace('.', ',') : 'grátis'}, até ${o.days} dias`).join(' · ') + '. Tabela fixa da loja.'),
+      item('frete', 'Frete', 'Entrega', 'ligado', shippingOptions.map((o) => `${o.name}: ${o.cents ? 'R$ ' + (o.cents / 100).toFixed(2).replace('.', ',') : 'grátis'}, ${o.prazo}`).join(' · ') + '. Tabela fixa da loja.'),
       rastrocode.apiKey ? item('rastreio', 'Rastreamento (Rastrocode)', 'Entrega', 'ligado', 'Chave configurada no servidor. Envie os pedidos pagos em Vendas → Rastreio (RastroCode); o código de rastreio é registrado no pedido.')
         : item('rastreio', 'Rastreamento (Rastrocode)', 'Entrega', 'desligado', 'Falta RASTROCODE_API_KEY no servidor.'),
       pixel('meta', 'Pixel da Meta (Facebook e Instagram Ads)', analytics.metaPixel, 'Cole o ID do pixel abaixo para medir as vendas dos anúncios da Meta.'),

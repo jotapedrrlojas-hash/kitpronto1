@@ -30,7 +30,8 @@ class CheckoutPixError extends Error {
 }
 import { esc, brl, icon } from './store-markup.mjs';
 import { paymentBadges } from './pagamento-icones.mjs';
-import { shippingOptions, whatsappLink } from './store-config.mjs';
+import { shippingOptions, whatsappLink, deliveryDaysText } from './store-config.mjs';
+import { quoteShipping, validCep, shippingCalcBox, deliveryWindow, addDeliveryDays, todayInBrazil } from './frete.mjs';
 import { attributionRecorder } from './atribuicao.mjs';
 import { merchRepository, noBenefits } from './catalogo-comercial.mjs';
 import { savedCoupon, saveCoupon, forgetCoupon } from './cupom-salvo.mjs';
@@ -219,6 +220,8 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
   };
   const price = (cents) => cents === 0 ? 'Grátis' : brl(cents);
   const optionByCents = (cents) => shipping.find((o) => o.cents === cents);
+  // Prazo em dias de cada opção (o mesmo texto da cotação na página de produto).
+  shipping = shipping.map((o) => (o.prazo ? o : { ...o, maxDays: o.maxDays ?? o.days, prazo: deliveryDaysText({ minDays: o.minDays, maxDays: o.maxDays ?? o.days }) }));
 
   // Cupons: só aparecem depois que a migração 015 rodou no banco (checado de novo a cada minuto enquanto faltar).
   let couponsOn = null;
@@ -539,7 +542,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     `<div class="total"><dt>Total${option ? '' : ' sem frete'}</dt><dd${option ? ' data-checkout-total' : ''}>${esc(brl(subtotal - campaign - (coupon?.discount ?? 0) + (option?.cents ?? 0)))}</dd></div></dl>` +
     (campaign || coupon?.discount ? `<p class="summary-saving">${icon('tag', 16)} Você economiza <b>${esc(brl(campaign + (coupon?.discount ?? 0)))}</b> nesta compra</p>` : '') +
     hintsBox(benefits) +
-    (option ? '' : `<p class="muted">${shipping.map((o) => `${esc(o.name)}: entrega em até ${o.days} dias${o.cents ? ' (' + esc(brl(o.cents)) + ')' : ''}`).join('. ')}. Escolha na finalização.</p>`) + extra + safe + '</aside>';
+    (option ? '' : `<p class="muted">${shipping.map((o) => `${esc(o.name)}: entrega em ${esc(o.prazo)}${o.cents ? ' (' + esc(brl(o.cents)) + ')' : ''}`).join('. ')}. Escolha na finalização.</p>`) + extra + safe + '</aside>';
   };
 
   router.get('/carrinho', async (req, res, next) => {
@@ -569,7 +572,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
             '<noscript><button class="button button--ghost">Atualizar</button></noscript></form>' +
             `<form method="post" action="/carrinho/atualizar" class="remove-form"><input type="hidden" name="sku" value="${esc(i.sku)}"><input type="hidden" name="quantidade" value="0"><button class="link-button">Remover</button></form></div></article>`).join('') +
           giftCards + '</div>' + summary(items, subtotal, null, saved.coupon ?? null,
-            savedNote + `<p class="checkout-actions"><a class="button button--buy button--lg" href="/finalizar">Finalizar compra ${icon('arrow')}</a></p>` +
+            savedNote + shippingCalcBox({ origem: 'carrinho' }) + `<p class="checkout-actions"><a class="button button--buy button--lg" href="/finalizar">Finalizar compra ${icon('arrow')}</a></p>` +
             social, benefits) + '</div></section>' +
           // Barra fixa do celular (ui.js mostra quando o botão do resumo sai da tela; sem JS fica oculta).
           `<div class="buybar cartbar" data-cartbar hidden><div class="wrap"><span><small data-cartbar-label>Total</small><b data-cartbar-total></b></span><a class="button button--buy" href="/finalizar">Finalizar compra ${icon('arrow')}</a></div></div>`;
@@ -615,7 +618,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         field('cidade', 'Cidade', buyer, 'required maxlength="80" autocomplete="address-level2"') +
         `<label>Estado<select name="uf" required><option value="">Escolha</option>${UFS.map((u) => `<option${buyer.uf === u ? ' selected' : ''}>${u}</option>`).join('')}</select></label></fieldset>` +
         '<fieldset class="shipping-choice"><legend><span class="step-n">3</span>Entrega</legend>' + carrierNote + shipping.map((o) =>
-          `<label class="check"><input type="radio" name="frete" value="${esc(o.id)}" data-cents="${o.cents}" data-name="${esc(o.name)}"${(buyer.frete ?? shipping[0].id) === o.id ? ' checked' : ''} required><span><strong>${esc(o.name)}</strong> — ${esc(price(o.cents))} · entrega em até ${o.days} dias<br><small>Total: ${esc(brl(subtotal - discount + o.cents))}</small></span></label>`).join('') + '</fieldset>' +
+          `<label class="check"><input type="radio" name="frete" value="${esc(o.id)}" data-cents="${o.cents}" data-name="${esc(o.name)}"${(buyer.frete ?? shipping[0].id) === o.id ? ' checked' : ''} required><span><strong>${esc(o.name)}</strong> — ${esc(price(o.cents))} · ${esc(o.prazo)}<br><small class="ship-eta">${esc(deliveryWindow(o, now()).texto)} pagando hoje</small><br><small>Total: ${esc(brl(subtotal - discount + o.cents))}</small></span></label>`).join('') + '</fieldset>' +
         (couponsOn ? couponField(coupon, couponHint) : '') +
         (card
           ? '<fieldset class="pay-choice"><legend><span class="step-n">4</span>Pagamento</legend>' +
@@ -641,18 +644,69 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     '</fieldset>';
 
   // CEP → endereço, consultado pelo servidor (o navegador não fala com terceiros). Só preenche campos vazios.
+  /** Endereço do CEP (ViaCEP): { endereco } | { inexistente: true } | { falha: true }. */
+  async function lookupCep(cep) {
+    try {
+      const r = await fetchImpl(`https://viacep.com.br/ws/${cep}/json/`, { headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(4000) });
+      if (r.status === 400) return { inexistente: true };
+      const d = r.ok ? await r.json() : null;
+      if (!d) return { falha: true };
+      if (d.erro) return { inexistente: true };
+      const uf = String(d.uf ?? '').toUpperCase();
+      return { endereco: { rua: text(d.logradouro, 160), bairro: text(d.bairro, 80), cidade: text(d.localidade, 80), uf: UFS.includes(uf) ? uf : '' } };
+    } catch { return { falha: true }; }
+  }
   router.get('/cep/:cep', limiter(30), async (req, res) => {
     const cep = digits(req.params.cep);
     if (cep.length !== 8) return res.status(400).json({ erro: true });
+    const found = await lookupCep(cep);
+    if (found.inexistente) return res.status(404).json({ erro: true });
+    if (found.falha) return res.status(502).json({ erro: true });
+    res.set('Cache-Control', 'public, max-age=86400').json(found.endereco);
+  });
+
+  /**
+   * Cotação pública de entrega (página de produto e carrinho), sem login e sem endereço completo.
+   *   GET /frete/cotacao?cep=00000-000&slug=…&variante=40|Preto&quantidade=1   (produto; variante opcional)
+   *   GET /frete/cotacao?cep=00000-000&origem=carrinho                          (itens reais do carrinho)
+   * Só leitura: não cria pedido, cobrança, reserva nem envio, e não grava cookie. Preço e prazo vêm da mesma
+   * tabela que a finalização usa (server/frete.mjs).
+   */
+  router.get('/frete/cotacao', limiter(30), async (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    const fail = (status, erro, mensagem) => res.status(status).json({ erro, mensagem });
     try {
-      const r = await fetchImpl(`https://viacep.com.br/ws/${cep}/json/`, { headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(4000) });
-      const d = r.ok ? await r.json() : null;
-      if (!d || d.erro) return res.status(404).json({ erro: true });
-      const uf = String(d.uf ?? '').toUpperCase();
-      res.set('Cache-Control', 'public, max-age=86400').json({
-        rua: text(d.logradouro, 160), bairro: text(d.bairro, 80), cidade: text(d.localidade, 80), uf: UFS.includes(uf) ? uf : '',
+      const cep = validCep(typeof req.query.cep === 'string' ? req.query.cep : '');
+      if (!cep) return fail(400, 'cep', 'Digite um CEP com 8 números.');
+      let items;
+      if (req.query.origem === 'carrinho') {
+        ({ items } = await priced(parseCart(readCookie(req, CART))));
+        if (!items.length) return fail(409, 'itens', 'Seu carrinho está vazio.');
+      } else {
+        const slug = text(req.query.slug, 100);
+        const quantity = Number.parseInt(req.query.quantidade ?? '1', 10);
+        if (!slug) return fail(400, 'itens', 'Produto não informado.');
+        if (!(quantity >= 1 && quantity <= MAX_QTY)) return fail(400, 'itens', `Escolha de 1 a ${MAX_QTY} unidades.`);
+        const variante = typeof req.query.variante === 'string' ? req.query.variante.slice(0, 200) : '';
+        const [size, ...color] = variante.split('|');
+        const { rows } = await db.query(
+          `SELECT sku, size_label, unlimited_stock, available_quantity FROM sports.checkout_catalog
+            WHERE slug = $1 AND ($2 = '' OR (size_label = $2 AND color_label = $3))`, [slug, variante ? size : '', color.join('|')]);
+        const open = rows.filter((v) => v.unlimited_stock || Number(v.available_quantity) > 0);
+        if (!rows.length) return fail(404, 'itens', variante ? 'Esta numeração não está mais à venda.' : 'Produto não encontrado.');
+        if (!open.length) return fail(409, 'itens', variante ? 'Esta numeração está sem estoque.' : 'Este produto está sem estoque.');
+        items = [{ sku: variante ? open[0].sku : null, size_label: variante ? open[0].size_label : null, quantity }];
+      }
+      const quote = quoteShipping({ cep, items, options: shipping, now: now() });
+      if (quote.error) return fail(400, quote.error, 'Não foi possível calcular a entrega.');
+      const found = await lookupCep(cep);
+      if (found.inexistente) return fail(404, 'cep', 'CEP não encontrado. Confira os números.');
+      res.json({
+        ...quote,
+        local: found.endereco?.cidade ? { cidade: found.endereco.cidade, uf: found.endereco.uf } : null,
+        itens: items.map((i) => ({ sku: i.sku, numeracao: i.size_label, quantidade: i.quantity })),
       });
-    } catch { res.status(502).json({ erro: true }); }
+    } catch (error) { next(error); }
   });
 
   router.get('/finalizar', async (req, res, next) => {
@@ -847,11 +901,8 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
   }
 
   const dayMonth = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
-  const addBusinessDays = (from, n) => {
-    const d = new Date(from);
-    for (let left = n; left > 0;) { d.setUTCDate(d.getUTCDate() + 1); if (![0, 6].includes(d.getUTCDay())) left--; }
-    return d;
-  };
+  // Dias com o calendário da cotação (todos os dias, menos feriados nacionais), a partir da data em São Paulo.
+  const deliveryDate = (from, n) => new Date(addDeliveryDays(todayInBrazil(new Date(from)), n) + 'T12:00:00Z');
 
   /** Página de pós-venda (pedido pago): confirmação, etapas reais, entrega, rastreio, ajuda e próximos passos. */
   function afterSaleView(o, a) {
@@ -871,9 +922,9 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     const timeline = '<ol class="after-steps" aria-label="Andamento do pedido">' + stages.map(([label, ic, done, at], i) =>
       `<li class="${done ? 'is-done' : ''}${i === current ? ' is-current' : ''}"${i === current ? ' aria-current="step"' : ''}><span class="after-dot">${icon(ic, 18)}</span>` +
       `<span class="after-label">${esc(label)}${done && at ? `<small>${esc(dayMonth(at))}</small>` : ''}</span></li>`).join('') + '</ol>';
-    // Previsão: com o envio registrado, prazo da transportadora em dias úteis; antes disso, o prazo do frete escolhido.
-    const eta = a.shipment?.shipped_at && a.shipment.estimated_business_days ? addBusinessDays(a.shipment.shipped_at, a.shipment.estimated_business_days)
-      : ship ? new Date(new Date(paidAt).getTime() + ship.days * 86_400_000) : null;
+    // Previsão: com o envio registrado, prazo da transportadora; antes disso, o prazo do frete escolhido.
+    const eta = a.shipment?.shipped_at && a.shipment.estimated_business_days ? deliveryDate(a.shipment.shipped_at, a.shipment.estimated_business_days)
+      : ship ? deliveryDate(paidAt, ship.maxDays ?? ship.days) : null;
     const b = a.buyer;
     const address = b ? `${esc(b.street)}, ${esc(b.street_number)}${b.complement ? ' · ' + esc(b.complement) : ''}<br>${esc(b.neighborhood)} · ${esc(b.city)}/${esc(b.state)} · CEP ${esc(b.postal_code.replace(/^(\d{5})(\d{3})$/, '$1-$2'))}` : '';
     const firstName = String(b?.buyer_name ?? '').trim().split(/\s+/)[0] ?? '';
@@ -898,7 +949,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         '<div class="after-grid">' +
         `<div class="after-card"><h2>${icon('clock', 20)} Entrega</h2>` +
         (delivered ? `<p>Entregue${a.at.delivered ? ' em <b>' + esc(dayMonth(a.at.delivered)) + '</b>' : ''}.</p>`
-          : eta ? `<p class="after-eta">Previsão: <b>até ${esc(dayMonth(eta))}</b></p><p class="muted">${esc(a.shipment?.shipped_at ? 'Prazo da transportadora a partir da postagem.' : (ship?.name ?? 'Frete') + ': até ' + ship.days + ' dias após a confirmação do pagamento.')}</p>` : '') +
+          : eta ? `<p class="after-eta">Previsão: <b>até ${esc(dayMonth(eta))}</b></p><p class="muted">${esc(a.shipment?.shipped_at ? 'Prazo da transportadora a partir da postagem.' : (ship?.name ?? 'Frete') + ': ' + ship.prazo + ' após a confirmação do pagamento.')}</p>` : '') +
         (address ? `<p class="after-address">${address}</p>` : '') + '<p><a href="/entrega">Prazos e envio</a></p></div>' +
         tracking + '</div>' +
         review +

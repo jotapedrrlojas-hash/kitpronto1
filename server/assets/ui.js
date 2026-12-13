@@ -365,7 +365,17 @@
         .catch(function () { /* sem CEP automático: o cliente digita */ })
         .then(function () { cep.removeAttribute('aria-busy'); });
     };
-    if (cep) { cep.addEventListener('input', lookup); cep.addEventListener('change', lookup); }
+    if (cep) {
+      cep.addEventListener('input', lookup); cep.addEventListener('change', lookup);
+      // CEP calculado na página do produto ou no carrinho: já vem preenchido (o frete é recalculado com o carrinho real).
+      var savedCep = '';
+      try { savedCep = sessionStorage.getItem('sc_cep') || ''; } catch (e) { savedCep = ''; }
+      if (!cep.value && /^\d{8}$/.test(savedCep)) { cep.value = savedCep.slice(0, 5) + '-' + savedCep.slice(5); lookup(); }
+      cep.addEventListener('change', function () {
+        var d = cep.value.replace(/\D/g, '');
+        if (d.length === 8) { try { sessionStorage.setItem('sc_cep', d); } catch (e) { /* navegação privada */ } }
+      });
+    }
 
     /* Cupom: Enter no campo do cupom aplica o cupom (em vez de enviar o pedido). */
     var cupom = form.querySelector('input[name="cupom"]:not([type="hidden"])');
@@ -679,40 +689,135 @@
     g.addEventListener('focusout', function (e) { if (!g.contains(e.relatedTarget)) g.classList.remove('is-closed'); });
   });
 
-  /* ---------- Produto: prazo de entrega pelo CEP (frete com as mesmas opções para todo o Brasil) ---------- */
+  /* ---------- Calcular entrega pelo CEP (produto e carrinho): cotação do servidor, a mesma da finalização ---------- */
+  var CEP_KEY = 'sc_cep';
+  var cepStore = {
+    get: function () { try { return sessionStorage.getItem(CEP_KEY) || ''; } catch (e) { return ''; } },
+    set: function (d) { try { sessionStorage.setItem(CEP_KEY, d); } catch (e) { /* navegação privada */ } }
+  };
+  var maskCep = function (value) {
+    var d = String(value || '').replace(/\D/g, '').slice(0, 8);
+    return d.length > 5 ? d.slice(0, 5) + '-' + d.slice(5) : d;
+  };
   $$('[data-ship-calc]').forEach(function (box) {
     var f = $('form', box);
     var out = $('[data-ship-out]', box);
-    if (!f || !out) return;
-    var opts = [];
-    try { opts = JSON.parse(box.getAttribute('data-ship-calc') || '[]'); } catch (err) { opts = []; }
-    var addDays = function (n) {
-      var d = new Date(); d.setDate(d.getDate() + n);
-      return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+    var input = f && $('input[name="cep"]', f);
+    if (!f || !out || !input) return;
+    var cart = box.getAttribute('data-origem') === 'carrinho';
+    var buy = cart ? null : $('#comprar');
+    box.hidden = false;
+    var shown = '';   // parâmetros da cotação exibida (CEP + item + numeração + quantidade)
+    var seq = 0;
+    var timer;
+    var params = function (digits) {
+      var q = new URLSearchParams({ cep: digits });
+      if (cart) { q.set('origem', 'carrinho'); return q; }
+      var slug = buy && $('input[name="slug"]', buy);
+      var size = buy && $('input[name="variante"]:checked', buy);
+      var qty = buy && $('input[name="quantidade"]', buy);
+      q.set('slug', slug ? slug.value : '');
+      if (size) q.set('variante', size.value);
+      q.set('quantidade', String(Math.max(1, Math.min(10, Number(qty && qty.value) || 1))));
+      return q;
     };
-    f.addEventListener('submit', function (e) {
-      e.preventDefault();
-      var input = $('input', f);
-      var digits = (input.value || '').replace(/\D/g, '');
-      if (digits.length !== 8) { out.innerHTML = ''; var p = document.createElement('p'); p.className = 'ship-error'; p.textContent = 'Digite um CEP com 8 números.'; out.appendChild(p); input.focus(); return; }
-      input.value = digits.slice(0, 5) + '-' + digits.slice(5);
+    var message = function (text, error) {
       out.textContent = '';
-      var place = document.createElement('p'); place.className = 'ship-place'; place.textContent = 'Consultando o CEP…'; out.appendChild(place);
+      var p = document.createElement('p');
+      p.className = error ? 'ship-error' : 'ship-place';
+      p.textContent = text;
+      out.appendChild(p);
+    };
+    var render = function (data) {
+      out.textContent = '';
+      var head = document.createElement('p');
+      head.className = 'ship-place';
+      var item = data.itens && data.itens[0];
+      var what = cart ? 'os itens do carrinho' : (item && item.numeracao ? 'nº ' + item.numeracao + ' · ' : '') + item.quantidade + (item.quantidade === 1 ? ' unidade' : ' unidades');
+      head.textContent = 'Entrega para ' + (data.local ? data.local.cidade + (data.local.uf ? '/' + data.local.uf : '') + ' · ' : '') + 'CEP ' + data.cep + ' (' + what + '):';
+      out.appendChild(head);
       var ul = document.createElement('ul');
-      opts.forEach(function (o) {
+      data.opcoes.forEach(function (o) {
         var li = document.createElement('li');
-        var b = document.createElement('b'); b.textContent = o.name;
-        var sm = document.createElement('small'); sm.textContent = 'Até ' + o.days + ' dias após o pagamento · previsão até ' + addDays(o.days);
-        var price = document.createElement('strong'); price.textContent = o.cents ? brl(o.cents) : 'Grátis';
-        var span = document.createElement('span'); span.appendChild(b); span.appendChild(sm);
-        li.appendChild(span); li.appendChild(price); ul.appendChild(li);
+        var name = document.createElement('b'); name.textContent = o.nome;
+        var price = document.createElement('strong'); price.textContent = o.preco;
+        var days = document.createElement('span'); days.textContent = o.prazo;
+        li.appendChild(name); li.appendChild(document.createTextNode(' · '));
+        li.appendChild(price); li.appendChild(document.createTextNode(' · '));
+        li.appendChild(days);
+        if (o.previsao && o.previsao.texto) {
+          var eta = document.createElement('small'); eta.className = 'ship-eta'; eta.textContent = o.previsao.texto;
+          li.appendChild(eta);
+        }
+        if (o.gratis) li.className = 'is-free';
+        ul.appendChild(li);
       });
       out.appendChild(ul);
-      fetch('/cep/' + digits, { headers: { Accept: 'application/json' } })
-        .then(function (r) { return r.ok ? r.json() : null; })
-        .then(function (d) { place.textContent = d && d.cidade ? 'Entrega para ' + d.cidade + (d.uf ? '/' + d.uf : '') + ':' : 'Opções de entrega para o CEP ' + input.value + ':'; })
-        .catch(function () { place.textContent = 'Opções de entrega para o CEP ' + input.value + ':'; });
+      var note = document.createElement('small');
+      note.className = 'ship-help';
+      note.textContent = 'Datas para pagamento confirmado hoje. A transportadora entrega também aos sábados e domingos; só feriados nacionais não contam. Você escolhe a entrega na finalização.';
+      out.appendChild(note);
+    };
+    var quote = function (focusOnError) {
+      var digits = input.value.replace(/\D/g, '');
+      if (digits.length !== 8) {
+        input.setAttribute('aria-invalid', 'true');
+        message('Digite um CEP com 8 números.', true);
+        if (focusOnError) input.focus();
+        return;
+      }
+      input.removeAttribute('aria-invalid');
+      input.value = maskCep(digits);
+      var q = params(digits);
+      var key = q.toString();
+      var mine = ++seq;
+      box.setAttribute('aria-busy', 'true');
+      message('Calculando a entrega…');
+      fetch('/frete/cotacao?' + key, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, status: r.status, data: d }; });
+        })
+        .then(function (res) {
+          if (mine !== seq) return;
+          if (!res.ok || !res.data.opcoes) {
+            shown = '';
+            if (res.data.erro === 'cep') input.setAttribute('aria-invalid', 'true');
+            message(res.status === 429 ? 'Muitas consultas seguidas. Aguarde um minuto e tente de novo.' : (res.data.mensagem || 'Não foi possível calcular agora. Tente de novo.'), true);
+            return;
+          }
+          cepStore.set(digits);
+          shown = key;
+          render(res.data);
+        })
+        .catch(function () { if (mine === seq) { shown = ''; message('Sem conexão para calcular agora. Tente de novo.', true); } })
+        .then(function () { if (mine === seq) box.removeAttribute('aria-busy'); });
+    };
+    input.addEventListener('input', function () {
+      var masked = maskCep(input.value);
+      if (masked !== input.value) input.value = masked;
+      input.removeAttribute('aria-invalid');
+      // CEP diferente do cotado: a cotação antiga deixa de valer.
+      if (shown && shown.indexOf('cep=' + masked.replace(/\D/g, '') + '&') !== 0) { shown = ''; seq++; out.textContent = ''; }
     });
+    f.addEventListener('submit', function (e) { e.preventDefault(); quote(true); });
+    // Numeração ou quantidade mudou: invalida a cotação exibida e recalcula para a nova escolha.
+    var changed = function () {
+      if (!shown && !out.textContent) return;
+      var digits = input.value.replace(/\D/g, '');
+      if (digits.length !== 8 || params(digits).toString() === shown) return;
+      shown = ''; seq++;
+      message('A escolha mudou. Atualizando a entrega…');
+      clearTimeout(timer);
+      timer = setTimeout(function () { quote(false); }, 350);
+    };
+    if (buy) {
+      buy.addEventListener('change', changed);
+      buy.addEventListener('input', changed);
+      buy.addEventListener('click', function (e) { if (e.target.closest && e.target.closest('[data-step]')) setTimeout(changed, 0); });
+    }
+    // CEP já informado nesta sessão (produto, carrinho ou finalização): calcula de novo com a escolha atual.
+    var saved = cepStore.get();
+    if (/^\d{8}$/.test(saved) && !input.value) { input.value = maskCep(saved); quote(false); }
   });
 
   // Pix copia e cola: copia o código com um toque (sem JavaScript o campo continua selecionável).

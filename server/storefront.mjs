@@ -11,6 +11,7 @@ import {
   categoryGuide, categoryLink, categoryStory, route, categorySample, inlineScriptHashes, trustGrid, benefitsBar, topBar, shortcutGuide,
   withSeo, siteJsonLd, productJsonLd, robotsTxt, sitemapXml, staticSitemapPaths,
 } from './store-markup.mjs';
+import { shippingCalcBox } from './frete.mjs';
 import { shippingOptions, site, needsConsent, hasAnalytics, analytics, applyPanelPixels, rastrocode, whatsappLink, publicOrigin, cardPayments, payMethodsText } from './store-config.mjs';
 import { captureUtm } from './atribuicao.mjs';
 import { registerStorePages, storePageSlugs } from './store-pages.mjs';
@@ -447,15 +448,9 @@ function buyForm(p, variants, ui) {
 
 /** Tudo o que o cliente precisa saber antes de comprar, na própria página (só informações reais e configuradas). */
 function deliveryBox() {
-  // Prazo por CEP: as opções de frete configuradas na loja (as mesmas do checkout), com data estimada no navegador.
-  const calc = `<div class="ship-calc" data-ship-calc="${esc(JSON.stringify(shippingOptions.map((o) => ({ name: o.name, days: o.days, cents: o.cents }))))}">` +
-    `<h2>${icon('truck', 18)} Calcule o prazo de entrega</h2><form novalidate><label class="visually-hidden" for="cep-calc">CEP</label>` +
-    '<input id="cep-calc" name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000">' +
-    '<button class="button button--dark" type="submit">Calcular</button></form>' +
-    '<div data-ship-out aria-live="polite"></div>' +
-    '<p class="ship-place"><a href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener">Não sei meu CEP</a></p></div>';
-  return calc + '<section class="pdp-facts" aria-labelledby="facts-title"><h2 id="facts-title" class="visually-hidden">Entrega, pagamento e trocas</h2><ul class="pdp-perks">' +
-    shippingOptions.map((o) => `<li>${icon(o.cents ? 'bolt' : 'truck')}<span><b>${/frete/i.test(o.name) ? '' : 'Frete: '}${esc(o.name)}${o.cents ? ' · ' + esc(brl(o.cents)) : ''}</b>Prazo estimado: até ${o.days} dias após a confirmação do pagamento, para todo o Brasil</span></li>`).join('') +
+  // O cálculo de entrega por CEP fica logo abaixo do botão Comprar (shippingCalcBox, server/frete.mjs).
+  return '<section class="pdp-facts" aria-labelledby="facts-title"><h2 id="facts-title" class="visually-hidden">Entrega, pagamento e trocas</h2><ul class="pdp-perks">' +
+    shippingOptions.map((o) => `<li>${icon(o.cents ? 'bolt' : 'truck')}<span><b>${/frete/i.test(o.name) ? '' : 'Frete: '}${esc(o.name)}${o.cents ? ' · ' + esc(brl(o.cents)) : ''}</b>Prazo estimado: ${esc(o.prazo)} após a confirmação do pagamento, para todo o Brasil</span></li>`).join('') +
     (cardPayments
       ? `<li>${icon('card')}<span><b>Formas de pagamento: Pix ou cartão de crédito</b>Confirmação automática; o pedido segue para separação. <a href="/termos">Como funciona</a></span></li>`
       : `<li>${icon('pix')}<span><b>Forma de pagamento: Pix</b>Aprovação automática pelo banco; o pedido segue para separação. <a href="/termos">Como funciona</a></span></li>`) +
@@ -634,7 +629,7 @@ function product(p, base, ui = {}, related = [], { perks = [], reviews = null, p
       colorSwatches(colors, p.slug, base) +
       priceBlock +
       campaignBlock(campaigns, lowest, footwear) +
-      (ui.buy ? buyForm(p, variants, ui)
+      (ui.buy ? buyForm(p, variants, ui) + (availableSizes.length ? shippingCalcBox({ origem: 'produto' }) : '')
         : `<p class="product-color">${availableSizes.length ? `Numerações disponíveis: <strong>${esc(availableSizes.join(', '))}</strong>` + (availableSizes.length < variants.length ? ` · Sem estoque: ${esc(variants.filter((v) => !v.available).map((v) => v.size).join(', '))}` : '') : 'Sem estoque no momento.'}</p>` +
           (whatsappLink() ? `<p class="notice">A compra online deste modelo ainda não está disponível. <a href="${esc(whatsappLink(`Olá! Tenho interesse no produto ${p.product_name}.`))}" target="_blank" rel="noopener">Fale com o atendimento</a> para consultar.</p>` : '<p class="notice">A compra online deste modelo ainda não está disponível.</p>')) +
       perksList(perks) + customersBlock + deliveryBox() +
@@ -643,7 +638,7 @@ function product(p, base, ui = {}, related = [], { perks = [], reviews = null, p
       (specs.length ? `<details><summary>Características</summary><dl class="specs">${specs.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></details>` : '') +
       (footwear ? `<details><summary>Numerações</summary><div class="description"><p>Disponíveis agora: <strong>${esc(availableSizes.join(', ') || 'nenhuma')}</strong>.</p><p>O ajuste varia por modelo. Meça o pé com a meia de jogo e confira o <a href="/guia#tamanhos">guia de tamanhos</a>.</p></div></details>`
         : `<details><summary>Tamanhos</summary><div class="description"><p>Disponíveis agora: <strong>${esc(availableSizes.join(', ') || 'nenhum')}</strong>.</p></div></details>`) +
-      `<details><summary>Entrega e trocas</summary><div class="description"><p>${shippingOptions.map((o) => `${esc(o.name)}: até ${o.days} dias${o.cents ? ' (' + esc(brl(o.cents)) + ')' : ''}`).join(' · ')}, contados após a confirmação do pagamento.</p><p>Você pode desistir da compra em até 7 dias após o recebimento. Veja <a href="/trocas-e-devolucoes">Trocas e devoluções</a> e <a href="/entrega">Entrega e envio</a>.</p></div></details>` +
+      `<details><summary>Entrega e trocas</summary><div class="description"><p>${shippingOptions.map((o) => `${esc(o.name)}: ${esc(o.prazo)}${o.cents ? ' (' + esc(brl(o.cents)) + ')' : ''}`).join(' · ')}, contados após a confirmação do pagamento.</p><p>Você pode desistir da compra em até 7 dias após o recebimento. Veja <a href="/trocas-e-devolucoes">Trocas e devoluções</a> e <a href="/entrega">Entrega e envio</a>.</p></div></details>` +
       '</div></div></div></section>' +
       (ui.buy && availableSizes.length ? `<div class="buybar" data-buybar hidden><div class="wrap"><span><small>${esc(p.product_name)}</small><b>${lowest == null ? '' : esc(brl(lowest))}</b></span><a class="button button--primary" href="#comprar" data-buybar-go>${footwear ? 'Escolher numeração' : 'Comprar'}</a></div></div>` : '') +
       reviewsBlock(p, reviews, ui) +
@@ -685,7 +680,7 @@ function compare(items, base, ui, ratings) {
     ['Numerações disponíveis', (p) => sizes(p, true) ? `<b>${esc(sizes(p, true))}</b>` : '<span class="muted">Sem estoque no momento</span>'],
     ['Sem estoque', (p) => esc(sizes(p, false) || '—')],
   ];
-  const freight = shippingOptions.map((o) => `${o.name}${o.cents ? ' (' + brl(o.cents) + ')' : ''}: até ${o.days} dias`).join(' · ');
+  const freight = shippingOptions.map((o) => `${o.name}${o.cents ? ' (' + brl(o.cents) + ')' : ''}: ${o.prazo}`).join(' · ');
   return layout({ cart: ui.cart, robots: 'noindex,follow', title: 'Comparar chuteiras', description: 'Compare preço, piso, material e numerações disponíveis lado a lado.', bodyClass: 'page-compare',
     body: '<section class="wrap block compare-page"><nav class="crumb" aria-label="Você está em"><a href="/">Início</a><span>/</span><a href="/catalogo">Chuteiras</a><span>/</span><span>Comparar</span></nav>' +
       `<h1 class="page-title">Comparar chuteiras</h1>` +
