@@ -25,6 +25,7 @@ import { conversao } from './conversao.js';
 import { atributos } from './atributos.js';
 import { rastreio } from './rastreio.js';
 import { pixAvulso } from './pix-avulso.js';
+import { notificacoes } from './notificacoes.js';
 
 export const GRUPOS = ['Visão geral', 'Vendas', 'Produtos e estoque', 'Aparência da loja', 'Marketing', 'Clientes', 'Avaliações', 'Configurações'];
 const vitrinistas = ['superadmin', 'store_admin', 'gerente', 'marketing'];
@@ -33,6 +34,7 @@ const perfil = (...r) => (c) => r.includes(c.role);
 
 export const VIEWS = [
   { id: 'resumo', titulo: 'Dashboard', grupo: 'Visão geral', icone: 'dashboard', termos: 'inicio indicadores vendas', pode: tem('resumo'), render: dashboard },
+  { id: 'notificacoes', titulo: 'Notificações no celular', grupo: 'Visão geral', icone: 'bell', termos: 'push celular alerta aviso venda lead resumo app instalar pwa', pode: () => true, render: notificacoes },
   { id: 'relatorios', titulo: 'Relatórios', grupo: 'Visão geral', icone: 'chart', termos: 'mais vendidos categorias recebimentos csv', pode: tem('resumo'), render: relatorios },
 
   { id: 'pedidos', titulo: 'Pedidos', grupo: 'Vendas', icone: 'bag', termos: 'envio rastreio preparar', pode: tem('pedidos'), render: pedidos },

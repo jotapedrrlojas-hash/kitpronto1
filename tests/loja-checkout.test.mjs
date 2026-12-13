@@ -71,7 +71,7 @@ const viaCep = async (url) => url.endsWith('/01001000/json/')
   ? { ok: true, json: async () => ({ cep: '01001-000', logradouro: 'Praça da Sé', bairro: 'Sé', localidade: 'São Paulo', uf: 'SP' }) }
   : { ok: true, json: async () => ({ erro: 'true' }) };
 
-async function setup({ withParadise = true, withOmega = false, withVizzion = false, stripe = null, mp = null, pixMercadoPago = 'principal', cpfKey = null, onPaid = null } = {}) {
+async function setup({ withParadise = true, withOmega = false, withVizzion = false, stripe = null, mp = null, pixMercadoPago = 'principal', cpfKey = null, onPaid = null, notify = null } = {}) {
   const db = new PGlite();
   for (const n of ['001_base.sql', '002_catalogo.sql', '003_estoque_ilimitado.sql']) {
     await db.exec(await readFile(new URL('../db/migrations/' + n, import.meta.url), 'utf8'));
@@ -114,7 +114,7 @@ async function setup({ withParadise = true, withOmega = false, withVizzion = fal
   if (mp) app.use(createMercadoPagoWebhook({ client: card, secret: null, onVerifiedCharge: (c, id) => loja.applyVerifiedCharge(c, id), log: (...a) => logs.push(a) }));
   if (card) app.use(createStripeWebhook({ stripe, secret: 'whsec_test', client: card, onVerifiedCharge: (c, id) => loja.applyVerifiedCharge(c, id), log: (...a) => logs.push(a) }));
   app.use(createStorefront({ db, checkout: ({ render }) => (loja = createLojaCheckout({
-    db, gateways, origin, render, card, pixMercadoPago, fetchImpl: viaCep, now: () => clock, log: (...a) => logs.push(a), cpfKey, onPaid })) }));
+    db, gateways, origin, render, card, pixMercadoPago, fetchImpl: viaCep, now: () => clock, log: (...a) => logs.push(a), cpfKey, onPaid, notify })) }));
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}`;
   const jar = new Map();
@@ -170,8 +170,9 @@ test('helpers: CPF, buyer form and cart cookie are validated', () => {
 
 test('cart → checkout → Pix → verified payment confirms the order once', async (t) => {
   const key = chaveCpf({ CPF_ENCRYPTION_KEY: 'k'.repeat(48) });
-  const pagos = [];
-  const s = await setup({ cpfKey: key, onPaid: async (id) => { pagos.push(id); } });
+  const pagos = [], avisos = [];
+  // Notificação do painel fora do ar (lança erro): a compra precisa seguir normalmente.
+  const s = await setup({ cpfKey: key, onPaid: async (id) => { pagos.push(id); }, notify: (ev) => { avisos.push(ev); throw new Error('push fora do ar'); } });
   t.after(s.close);
   assert.equal(await checkoutSchemaReady(s.db), true);
 
@@ -254,6 +255,7 @@ test('cart → checkout → Pix → verified payment confirms the order once', a
   await s.request('/webhooks/paradise/' + token, { method: 'POST', json: { external_id: orderId } });
   assert.equal((await s.db.query("SELECT count(*)::int n FROM sports.order_history WHERE order_id = $1 AND status = 'confirmed'", [orderId])).rows[0].n, 1);
   assert.deepEqual(pagos, [orderId], 'WhatsApp confirmation hook runs once, after the payment is saved');
+  assert.deepEqual(avisos, [{ tipo: 'pagamento', orderId, metodo: 'pix' }], 'panel push: "Pix gerado" once, even when the notifier fails');
 
   const paid = await s.request(orderPath);
   assert.match(paid.html, /Pagamento confirmado/);

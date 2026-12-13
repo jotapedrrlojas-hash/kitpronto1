@@ -708,7 +708,7 @@ function compare(items, base, ui, ratings) {
 /** Faixa "você deixou itens no carrinho" (o carrinho fica salvo por 30 dias neste navegador). */
 const cartReminder = (count) => `<div class="cart-reminder"><div class="wrap"><p>${icon('bag', 18)} <span>Você tem <b>${count} ${count === 1 ? 'item' : 'itens'}</b> no carrinho.</span></p><a class="button button--buy" href="/carrinho">Finalizar compra ${icon('arrow')}</a></div></div>`;
 
-export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null, checkout = null,
+export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null, checkout = null, notify = null,
   installments = createInstallments({ publicKey: process.env.MERCADOPAGO_PUBLIC_KEY?.trim(), max: maxInstallments() }) }) {
   const router = express.Router();
   const repo = catalogRepository(db);
@@ -721,7 +721,7 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
   // Funil anônimo próprio (POST /e); sem a migração 019 não grava nada.
   router.use(createFunnel({ db }).router);
   // Cadastro de leads sem login (POST /leads); sem a migração 031 responde indisponível.
-  router.use(createLeads({ db }).router);
+  router.use(createLeads({ db, notify }).router);
   // Campanha do link do anúncio (utm_*), guardada por 30 dias e gravada no pedido (migração 023).
   router.use(captureUtm);
   // IDs de pixel salvos no painel (migração 023). Cache de 1 minuto; a variável de ambiente sempre tem prioridade.
@@ -1061,6 +1061,7 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
       if (slug.length > 100 || !slugPattern.test(slug)) return notFound(r);
       const { review, errors } = parseReviewForm(q.body);
       const result = errors.length ? null : await vitrine.submitReview(slug, review);
+      if (result?.ok && notify) { try { Promise.resolve(notify({ tipo: 'avaliacao', slug, nota: review.nota, verificada: Boolean(result.verified) })).catch(() => {}); } catch { /* aviso opcional */ } }
       if (result?.ok) return r.redirect(303, `${route(slug)}?avaliacao=${result.verified ? 'verificada' : 'ok'}#avaliacoes`);
       if (result?.error === 'pedido') errors.push('Não encontramos um pedido pago com esse número, e-mail e produto. Confira os dados ou envie sem eles.');
       else if (result?.error === 'duplicada') errors.push('Este pedido já tem uma avaliação para este produto.');

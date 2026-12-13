@@ -47,6 +47,28 @@
           "value": "default-src 'self'; script-src 'self'; connect-src 'self' https://nneaotdeglzugxyecztz.supabase.co https://www.sportschuteiras.com; style-src 'self'; media-src 'self' blob:; img-src 'self' data: blob: https://www.sportschuteiras.com https://nneaotdeglzugxyecztz.supabase.co; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'none'"
         }
       ]
+    },
+    {
+      "source": "/admin/sw.js",
+      "headers": [
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/admin"
+        },
+        {
+          "key": "Content-Type",
+          "value": "application/javascript; charset=utf-8"
+        }
+      ]
+    },
+    {
+      "source": "/admin/manifest.webmanifest",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/manifest+json; charset=utf-8"
+        }
+      ]
     }
   ]
 }

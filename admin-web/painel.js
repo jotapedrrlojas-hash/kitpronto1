@@ -4,6 +4,7 @@ import { endpoint, key, loja } from './conexao.js';
 import { esc, icon, toast, skeleton, confirmar, empty } from './ui.js';
 import { perfis } from './gestao.js';
 import { VIEWS, GRUPOS } from './rotas.js';
+import { registrarServiceWorker, sincronizarAparelho } from './notificacoes.js';
 
 const el = (id) => document.getElementById(id);
 let token = sessionStorage.getItem('sc.admin.session') || '';
@@ -151,6 +152,7 @@ async function openPanel() {
   montarMenu();
   await show();
   atualizarContadores();
+  sincronizarAparelho(ctx);
 }
 
 async function atualizarContadores() {
@@ -322,3 +324,6 @@ el('sair').onclick = async () => {
   try { await request('/auth/v1/logout?scope=local', {}); } catch {} finally { clearSession(); toast('Sessão encerrada.', 'info'); }
 };
 if (token) openPanel().catch((e) => { clearSession(); ctx.falha(e); });
+// App instalável e notificações push: o service worker abre a tela da notificação tocada.
+registrarServiceWorker();
+navigator.serviceWorker?.addEventListener('message', (e) => { if (typeof e.data?.abrir === 'string' && e.data.abrir.startsWith('#/')) location.hash = e.data.abrir; });
