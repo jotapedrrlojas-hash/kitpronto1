@@ -1232,10 +1232,12 @@ body:has(.card-box) .whatsapp { display: none; }
 .ship-calc input:focus { outline: none; border-color: var(--blue); }
 .ship-calc .button { min-height: 46px; }
 .ship-calc ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
-.ship-calc li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: var(--paper); }
-.ship-calc li span { display: flex; flex-direction: column; }
-.ship-calc li small { color: var(--ink-soft); font-size: .78rem; }
-.ship-calc li strong { color: var(--go-ink); }
+.ship-calc li { padding: 10px 12px; border-radius: 10px; background: var(--paper); font-size: .92rem; line-height: 1.4; }
+.ship-calc li strong { color: var(--ink); }
+.ship-calc li.is-free strong { color: var(--go-ink); }
+.ship-calc input[aria-invalid="true"] { border-color: var(--red); }
+.ship-calc[aria-busy="true"] .ship-out { opacity: .6; }
+.checkout-summary .ship-calc { margin: 14px 0 0; }
 .ship-place { margin: 10px 0 0; font-weight: 600; font-size: .88rem; }
 .ship-error { margin: 8px 0 0; color: var(--red); font-weight: 600; font-size: .88rem; }
 .ship-help { display: inline-block; margin-top: 8px; font-size: .8rem; color: var(--ink-soft); }

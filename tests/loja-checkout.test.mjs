@@ -168,6 +168,55 @@ test('helpers: CPF, buyer form and cart cookie are validated', () => {
   assert.deepEqual(Object.keys(ok.gateways), ['paradise']);
 });
 
+test('calcular entrega: cotação pública por CEP no produto e no carrinho, igual à finalização e sem criar nada', async (t) => {
+  const s = await setup();
+  t.after(s.close);
+  const count = async () => (await s.db.query('SELECT (SELECT count(*) FROM sports.orders)::int + (SELECT count(*) FROM sports.payments)::int AS n')).rows[0].n;
+  const before = await count();
+
+  const pdp = await s.request('/produto/campo-teste');
+  // Bloco logo depois do formulário de compra (perto do Comprar), oculto sem JavaScript.
+  assert.match(pdp.html, /<\/form><section class="ship-calc" data-ship-calc data-origem="produto"[^>]* hidden>/);
+  assert.match(pdp.html, /<label class="visually-hidden" for="cep-calc">CEP de entrega<\/label><input id="cep-calc" name="cep" inputmode="numeric"/);
+  assert.match(pdp.html, /data-ship-out role="status" aria-live="polite"/);
+
+  const quote = async (q) => { const r = await s.request('/frete/cotacao?' + new URLSearchParams(q), { cookies: false }); return { status: r.res.status, headers: r.res.headers, body: JSON.parse(r.html) }; };
+  const ok = await quote({ cep: '01001-000', slug: 'campo-teste', variante: '40|Preta, branca', quantidade: '2' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get('cache-control'), 'no-store');
+  assert.equal(ok.headers.get('set-cookie'), null, 'a cotação não grava cookie');
+  assert.equal(ok.body.cep, '01001-000');
+  assert.deepEqual(ok.body.local, { cidade: 'São Paulo', uf: 'SP' });
+  assert.deepEqual(ok.body.itens, [{ sku: 'SC-campo-teste-40', numeracao: '40', quantidade: 2 }]);
+  assert.deepEqual(ok.body.opcoes.map((o) => o.linha), ['Frete grátis · Grátis · 8 a 10 dias úteis', 'Frete expresso · R$ 30,00 · até 3 dias úteis']);
+  assert.deepEqual(ok.body.opcoes.map((o) => [o.id, o.centavos, o.gratis, o.diasMin, o.diasMax]), [['gratis', 0, true, 8, 10], ['expresso', 3000, false, null, 3]]);
+  // Sem numeração escolhida: cota o produto (o Comprar continua exigindo a numeração).
+  assert.equal((await quote({ cep: '01001000', slug: 'campo-teste' })).body.itens[0].quantidade, 1);
+
+  // Validação no servidor.
+  for (const cep of ['0100100', '010010001', 'abcde-fgh', '00000-000', '']) assert.equal((await quote({ cep, slug: 'campo-teste' })).body.erro, 'cep', cep);
+  assert.equal((await quote({ cep: '99999-999', slug: 'campo-teste' })).status, 404, 'CEP inexistente');
+  assert.equal((await quote({ cep: '01001-000', slug: 'campo-teste', variante: '99|Azul' })).status, 404);
+  assert.equal((await quote({ cep: '01001-000', slug: 'nao-existe' })).status, 404);
+  assert.equal((await quote({ cep: '01001-000', slug: 'campo-teste', quantidade: '11' })).status, 400);
+  assert.equal((await quote({ cep: '01001-000', origem: 'carrinho' })).status, 409, 'carrinho vazio');
+
+  // Carrinho: cotação com os itens reais; mesmo preço e prazo da finalização.
+  await s.request('/carrinho/adicionar', { method: 'POST', form: { slug: 'campo-teste', variante: '40|Preta, branca', quantidade: '2' } });
+  const cart = await s.request('/carrinho');
+  assert.match(cart.html, /data-ship-calc data-origem="carrinho"/);
+  const r = await s.request('/frete/cotacao?cep=01001-000&origem=carrinho');
+  const fromCart = JSON.parse(r.html);
+  assert.deepEqual(fromCart.itens, [{ sku: 'SC-campo-teste-40', numeracao: '40', quantidade: 2 }]);
+  assert.deepEqual(fromCart.opcoes, ok.body.opcoes, 'produto e carrinho: mesma cotação para o mesmo CEP, item e quantidade');
+  const checkout = await s.request('/finalizar');
+  for (const o of ok.body.opcoes) {
+    assert.ok(checkout.html.includes(`value="${o.id}" data-cents="${o.centavos}"`), o.id);
+    assert.ok(checkout.html.includes(`<strong>${o.nome}</strong> — ${o.preco} · ${o.prazo}`), o.linha);
+  }
+  assert.equal(await count(), before, 'consultar CEP não cria pedido nem cobrança');
+});
+
 test('cart → checkout → Pix → verified payment confirms the order once', async (t) => {
   const key = chaveCpf({ CPF_ENCRYPTION_KEY: 'k'.repeat(48) });
   const pagos = [], avisos = [];
@@ -191,7 +240,7 @@ test('cart → checkout → Pix → verified payment confirms the order once', a
   const cart = await s.request('/carrinho');
   assert.match(cart.html, /Numeração 40/);
   assert.match(cart.html, /R\$\s?298,00/, '2 × 149,00');
-  assert.match(cart.html, /Frete expresso: entrega em até 3 dias \(R\$\s?30,00\)/);
+  assert.match(cart.html, /Frete expresso: entrega em até 3 dias úteis \(R\$\s?30,00\)/);
 
   const checkout = await s.request('/finalizar');
   assert.ok(s.jar.has('sc_ck'), 'checkout scope cookie');
@@ -259,7 +308,7 @@ test('cart → checkout → Pix → verified payment confirms the order once', a
 
   const paid = await s.request(orderPath);
   assert.match(paid.html, /Pagamento confirmado/);
-  assert.match(paid.html, /Frete expresso: até 3 dias após a confirmação do pagamento/);
+  assert.match(paid.html, /Frete expresso: até 3 dias úteis após a confirmação do pagamento/);
   assert.match(paid.html, /data-analytics-event="purchase"/);
 });
 

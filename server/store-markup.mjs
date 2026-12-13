@@ -511,7 +511,7 @@ export function benefitsStrip(items) {
 export function benefitsBar() {
   const free = shippingOptions.find((o) => o.cents === 0);
   const items = [
-    ['truck', free ? `${free.name} para todo o Brasil` : 'Entrega para todo o Brasil', free ? `Entrega em até ${free.days} dias após o pagamento` : `Prazo de ${site.deliveryEstimate}`, '/entrega'],
+    ['truck', free ? `${free.name} para todo o Brasil` : 'Entrega para todo o Brasil', free ? `Entrega em ${free.prazo} após o pagamento` : `Prazo de ${site.deliveryEstimate}`, '/entrega'],
     ['box', 'Entrega acompanhada', 'Consulte cada etapa do pedido', '/rastrear-pedido'],
     ['lock', 'Compra segura', cardPayments ? 'Pix ou cartão, com confirmação automática' : 'Pix com confirmação automática do banco', '/termos'],
     ['swap', 'Trocas e devoluções', '7 dias de arrependimento, conforme o CDC', '/trocas-e-devolucoes'],

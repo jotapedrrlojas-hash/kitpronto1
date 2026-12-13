@@ -92,17 +92,40 @@ export const publicOrigin = (() => {
   } catch { return null; }
 })();
 
-/** Opções de frete informadas pela operação em 06/12/2026. Prazos contados após a confirmação do pagamento. */
+/**
+ * Prazo em dias úteis: "8-10" (de 8 a 10) ou "3" (até 3). Valor fora do formato usa o padrão.
+ * Os prazos já incluem a preparação do pedido (informado pela operação em 13/12/2026): não somar nada a eles.
+ */
+export function businessDaysRange(value, fallback) {
+  const m = /^\s*(?:(\d{1,2})\s*[-a]\s*)?(\d{1,2})\s*$/.exec(typeof value === 'string' ? value : '');
+  const min = m?.[1] ? Number(m[1]) : null, max = m ? Number(m[2]) : 0;
+  return m && max >= 1 && (min === null || (min >= 1 && min <= max)) ? { minDays: min === max ? null : min, maxDays: max } : fallback;
+}
+/** "8 a 10 dias úteis" ou "até 3 dias úteis". */
+export const businessDaysText = ({ minDays, maxDays }) =>
+  minDays ? `${minDays} a ${maxDays} dias úteis` : `até ${maxDays} ${maxDays === 1 ? 'dia útil' : 'dias úteis'}`;
+const shippingOption = (id, name, cents, range) => Object.freeze({
+  id, name, cents, ...range, businessDays: true,
+  /** Compatibilidade: prazo máximo em dias úteis. */
+  days: range.maxDays, prazo: businessDaysText(range),
+});
+
+/**
+ * Opções de frete da loja (tabela fixa, a mesma para todo o Brasil): única fonte de preço e prazo para a página
+ * de produto (cotação por CEP, server/frete.mjs), o carrinho, a finalização e o pós-venda.
+ * Preços informados pela operação em 06/12/2026; prazos em dias úteis após a confirmação do pagamento,
+ * ajustáveis por FRETE_GRATIS_DIAS_UTEIS e FRETE_EXPRESSO_DIAS_UTEIS (ex.: "8-10", "3").
+ */
 export const shippingOptions = Object.freeze([
-  Object.freeze({ id: 'gratis', name: 'Frete grátis', cents: 0, days: 10 }),
-  Object.freeze({ id: 'expresso', name: 'Frete expresso', cents: 3000, days: 3 }),
+  shippingOption('gratis', 'Frete grátis', 0, businessDaysRange(process.env.FRETE_GRATIS_DIAS_UTEIS, { minDays: 8, maxDays: 10 })),
+  shippingOption('expresso', 'Frete expresso', 3000, businessDaysRange(process.env.FRETE_EXPRESSO_DIAS_UTEIS, { minDays: null, maxDays: 3 })),
 ]);
 
 export const site = {
   name: 'SportsChuteiras',
   slogan: 'O futebol começa nos seus pés.',
   description: 'Chuteiras de campo, society, futsal e trava mista para quem leva o jogo a sério.',
-  deliveryEstimate: env('DELIVERY_ESTIMATE') || 'até 10 dias (frete grátis) ou até 3 dias (frete expresso)',
+  deliveryEstimate: env('DELIVERY_ESTIMATE') || shippingOptions.map((o) => `${o.prazo} (${o.name.toLowerCase()})`).join(' ou '),
   whatsapp: whatsappNumber(process.env.WHATSAPP_NUMBER),
   email: email || null,
   company: {
