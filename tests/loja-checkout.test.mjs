@@ -190,6 +190,10 @@ test('calcular entrega: cotação pública por CEP no produto e no carrinho, igu
   assert.deepEqual(ok.body.itens, [{ sku: 'SC-campo-teste-40', numeracao: '40', quantidade: 2 }]);
   assert.deepEqual(ok.body.opcoes.map((o) => o.linha), ['Frete grátis · Grátis · 8 a 10 dias úteis', 'Frete expresso · R$ 30,00 · até 3 dias úteis']);
   assert.deepEqual(ok.body.opcoes.map((o) => [o.id, o.centavos, o.gratis, o.diasMin, o.diasMax]), [['gratis', 0, true, 8, 10], ['expresso', 3000, false, null, 3]]);
+  // Relógio do teste: domingo 06/12/2026. Só dias úteis (seg. a sex., sem feriados nacionais) a partir de amanhã.
+  assert.equal(ok.body.calculadoEm, '2026-12-06');
+  assert.deepEqual(ok.body.opcoes.map((o) => o.previsao), [
+    { de: '2026-12-16', ate: '2026-12-18', texto: 'Receba entre 16/12 e 18/12' }, { de: null, ate: '2026-12-09', texto: 'Receba até 09/12' }]);
   // Sem numeração escolhida: cota o produto (o Comprar continua exigindo a numeração).
   assert.equal((await quote({ cep: '01001000', slug: 'campo-teste' })).body.itens[0].quantidade, 1);
 
@@ -212,7 +216,7 @@ test('calcular entrega: cotação pública por CEP no produto e no carrinho, igu
   const checkout = await s.request('/finalizar');
   for (const o of ok.body.opcoes) {
     assert.ok(checkout.html.includes(`value="${o.id}" data-cents="${o.centavos}"`), o.id);
-    assert.ok(checkout.html.includes(`<strong>${o.nome}</strong> — ${o.preco} · ${o.prazo}`), o.linha);
+    assert.ok(checkout.html.includes(`<strong>${o.nome}</strong> — ${o.preco} · ${o.prazo}<br><small class="ship-eta">${o.previsao.texto} pagando hoje</small>`), o.linha);
   }
   assert.equal(await count(), before, 'consultar CEP não cria pedido nem cobrança');
 });

@@ -1235,6 +1235,7 @@ body:has(.card-box) .whatsapp { display: none; }
 .ship-calc li { padding: 10px 12px; border-radius: 10px; background: var(--paper); font-size: .92rem; line-height: 1.4; }
 .ship-calc li strong { color: var(--ink); }
 .ship-calc li.is-free strong { color: var(--go-ink); }
+.ship-calc .ship-eta, .shipping-choice .ship-eta { display: block; margin-top: 2px; color: var(--ink); font-weight: 700; font-size: .84rem; }
 .ship-calc input[aria-invalid="true"] { border-color: var(--red); }
 .ship-calc[aria-busy="true"] .ship-out { opacity: .6; }
 .checkout-summary .ship-calc { margin: 14px 0 0; }

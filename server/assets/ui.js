@@ -745,13 +745,17 @@
         li.appendChild(name); li.appendChild(document.createTextNode(' · '));
         li.appendChild(price); li.appendChild(document.createTextNode(' · '));
         li.appendChild(days);
+        if (o.previsao && o.previsao.texto) {
+          var eta = document.createElement('small'); eta.className = 'ship-eta'; eta.textContent = o.previsao.texto;
+          li.appendChild(eta);
+        }
         if (o.gratis) li.className = 'is-free';
         ul.appendChild(li);
       });
       out.appendChild(ul);
       var note = document.createElement('small');
       note.className = 'ship-help';
-      note.textContent = 'Prazo em dias úteis após a confirmação do pagamento. Você escolhe a entrega na finalização.';
+      note.textContent = 'Datas para pagamento confirmado hoje, contando só dias úteis (sem sábados, domingos e feriados nacionais). Você escolhe a entrega na finalização.';
       out.appendChild(note);
     };
     var quote = function (focusOnError) {

@@ -31,7 +31,7 @@ class CheckoutPixError extends Error {
 import { esc, brl, icon } from './store-markup.mjs';
 import { paymentBadges } from './pagamento-icones.mjs';
 import { shippingOptions, whatsappLink, businessDaysText } from './store-config.mjs';
-import { quoteShipping, validCep, shippingCalcBox } from './frete.mjs';
+import { quoteShipping, validCep, shippingCalcBox, deliveryWindow, addBusinessDays, todayInBrazil } from './frete.mjs';
 import { attributionRecorder } from './atribuicao.mjs';
 import { merchRepository, noBenefits } from './catalogo-comercial.mjs';
 import { savedCoupon, saveCoupon, forgetCoupon } from './cupom-salvo.mjs';
@@ -618,7 +618,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         field('cidade', 'Cidade', buyer, 'required maxlength="80" autocomplete="address-level2"') +
         `<label>Estado<select name="uf" required><option value="">Escolha</option>${UFS.map((u) => `<option${buyer.uf === u ? ' selected' : ''}>${u}</option>`).join('')}</select></label></fieldset>` +
         '<fieldset class="shipping-choice"><legend><span class="step-n">3</span>Entrega</legend>' + carrierNote + shipping.map((o) =>
-          `<label class="check"><input type="radio" name="frete" value="${esc(o.id)}" data-cents="${o.cents}" data-name="${esc(o.name)}"${(buyer.frete ?? shipping[0].id) === o.id ? ' checked' : ''} required><span><strong>${esc(o.name)}</strong> — ${esc(price(o.cents))} · ${esc(o.prazo)}<br><small>Total: ${esc(brl(subtotal - discount + o.cents))}</small></span></label>`).join('') + '</fieldset>' +
+          `<label class="check"><input type="radio" name="frete" value="${esc(o.id)}" data-cents="${o.cents}" data-name="${esc(o.name)}"${(buyer.frete ?? shipping[0].id) === o.id ? ' checked' : ''} required><span><strong>${esc(o.name)}</strong> — ${esc(price(o.cents))} · ${esc(o.prazo)}<br><small class="ship-eta">${esc(deliveryWindow(o, now()).texto)} pagando hoje</small><br><small>Total: ${esc(brl(subtotal - discount + o.cents))}</small></span></label>`).join('') + '</fieldset>' +
         (couponsOn ? couponField(coupon, couponHint) : '') +
         (card
           ? '<fieldset class="pay-choice"><legend><span class="step-n">4</span>Pagamento</legend>' +
@@ -697,7 +697,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         if (!open.length) return fail(409, 'itens', variante ? 'Esta numeração está sem estoque.' : 'Este produto está sem estoque.');
         items = [{ sku: variante ? open[0].sku : null, size_label: variante ? open[0].size_label : null, quantity }];
       }
-      const quote = quoteShipping({ cep, items, options: shipping });
+      const quote = quoteShipping({ cep, items, options: shipping, now: now() });
       if (quote.error) return fail(400, quote.error, 'Não foi possível calcular a entrega.');
       const found = await lookupCep(cep);
       if (found.inexistente) return fail(404, 'cep', 'CEP não encontrado. Confira os números.');
@@ -901,11 +901,8 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
   }
 
   const dayMonth = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
-  const addBusinessDays = (from, n) => {
-    const d = new Date(from);
-    for (let left = n; left > 0;) { d.setUTCDate(d.getUTCDate() + 1); if (![0, 6].includes(d.getUTCDay())) left--; }
-    return d;
-  };
+  // Dias úteis com o calendário da cotação (segunda a sexta, sem feriados nacionais), a partir da data em São Paulo.
+  const businessDate = (from, n) => new Date(addBusinessDays(todayInBrazil(new Date(from)), n) + 'T12:00:00Z');
 
   /** Página de pós-venda (pedido pago): confirmação, etapas reais, entrega, rastreio, ajuda e próximos passos. */
   function afterSaleView(o, a) {
@@ -926,8 +923,8 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       `<li class="${done ? 'is-done' : ''}${i === current ? ' is-current' : ''}"${i === current ? ' aria-current="step"' : ''}><span class="after-dot">${icon(ic, 18)}</span>` +
       `<span class="after-label">${esc(label)}${done && at ? `<small>${esc(dayMonth(at))}</small>` : ''}</span></li>`).join('') + '</ol>';
     // Previsão: com o envio registrado, prazo da transportadora em dias úteis; antes disso, o prazo do frete escolhido.
-    const eta = a.shipment?.shipped_at && a.shipment.estimated_business_days ? addBusinessDays(a.shipment.shipped_at, a.shipment.estimated_business_days)
-      : ship ? addBusinessDays(paidAt, ship.maxDays ?? ship.days) : null;
+    const eta = a.shipment?.shipped_at && a.shipment.estimated_business_days ? businessDate(a.shipment.shipped_at, a.shipment.estimated_business_days)
+      : ship ? businessDate(paidAt, ship.maxDays ?? ship.days) : null;
     const b = a.buyer;
     const address = b ? `${esc(b.street)}, ${esc(b.street_number)}${b.complement ? ' · ' + esc(b.complement) : ''}<br>${esc(b.neighborhood)} · ${esc(b.city)}/${esc(b.state)} · CEP ${esc(b.postal_code.replace(/^(\d{5})(\d{3})$/, '$1-$2'))}` : '';
     const firstName = String(b?.buyer_name ?? '').trim().split(/\s+/)[0] ?? '';
