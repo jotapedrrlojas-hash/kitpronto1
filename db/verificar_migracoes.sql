@@ -31,6 +31,7 @@ from (values
   ('037_leads_importar', to_regprocedure('public.sc_leads_importar(jsonb)') is not null),
   ('038_pix_avulso', to_regclass('sports.pix_avulso') is not null),
   ('039_notificacoes_push', to_regclass('sports.push_inscricoes') is not null and to_regclass('sports.push_envios') is not null),
-  ('040_meta_conversoes', to_regclass('sports.order_meta_signals') is not null)
+  ('040_meta_conversoes', to_regclass('sports.order_meta_signals') is not null),
+  ('041_luvas_tamanhos', position('v_luva' in coalesce((select prosrc from pg_proc where oid = to_regprocedure('public.sc_importar_produtos(text, jsonb)')), '')) > 0)
 ) as m(migracao, aplicada)
 order by migracao;
