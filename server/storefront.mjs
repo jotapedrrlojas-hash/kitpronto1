@@ -1,6 +1,7 @@
 import express from 'express';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { eventIdFrom } from './meta-conversoes.mjs';
 import { rateLimit } from 'express-rate-limit';
 import { catalogRepository, maxPage, pageSize, parseCatalogQuery, slugPattern, COLOR_FILTERS } from './catalog-data.mjs';
 import { experienceRepository, lowStockText } from './experiencia.mjs';
@@ -611,7 +612,7 @@ function product(p, base, ui = {}, related = [], { perks = [], reviews = null, p
     active: category?.[0] ?? '',
     bodyClass: 'page-product',
     whatsappContext: `Olá! Tenho uma dúvida sobre o produto ${p.product_name}.`,
-    analyticsEvent: { name: 'view_item', payload: { content_ids: [p.slug], content_type: 'product', currency: 'BRL', value: lowest == null ? undefined : lowest / 100 } },
+    analyticsEvent: { name: 'view_item', payload: { content_ids: [p.slug], content_type: 'product', currency: 'BRL', value: lowest == null ? undefined : lowest / 100, ...(ui.eventId ? { event_id: ui.eventId } : {}) } },
     image: cover,
     jsonLd: productJsonLd(p, { origin: publicOrigin, price: lowest, inStock: availableSizes.length > 0, image: cover, rating: reviews?.count ? reviews : null }),
     body: '<section class="wrap pdp">' +
@@ -703,7 +704,7 @@ function compare(items, base, ui, ratings) {
 /** Faixa "você deixou itens no carrinho" (o carrinho fica salvo por 30 dias neste navegador). */
 const cartReminder = (count) => `<div class="cart-reminder"><div class="wrap"><p>${icon('bag', 18)} <span>Você tem <b>${count} ${count === 1 ? 'item' : 'itens'}</b> no carrinho.</span></p><a class="button button--buy" href="/carrinho">Finalizar compra ${icon('arrow')}</a></div></div>`;
 
-export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null, checkout = null, notify = null,
+export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null, checkout = null, notify = null, conversions = null,
   installments = createInstallments({ publicKey: process.env.MERCADOPAGO_PUBLIC_KEY?.trim(), max: maxInstallments() }) }) {
   const router = express.Router();
   const repo = catalogRepository(db);
@@ -1037,7 +1038,11 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
     const customersBlock = near.items.length ? customerStrip(near.items, base, { id: 'cv-pdp-title', className: 'cv-strip--pdp',
       title: near.exact ? 'Clientes com este modelo' : `Clientes que compraram ${String(p.category_name ?? 'chuteiras').toLowerCase()}`,
       href: near.exact ? '/clientes?produto=' + encodeURIComponent(p.slug) : (p.category_slug ? '/clientes?modalidade=' + encodeURIComponent(p.category_slug) : '/clientes'), videoBase }) : '';
-    return send(r, product(p, base, { ...uiNow(), footwear: footwearCategory(p.category_slug), sizeError: q.query.erro === 'numeracao', reviewOrder: order, reviewStars, reviewVerified, reviewSent: ['ok', 'verificada'].includes(q.query.avaliacao) ? q.query.avaliacao : '', stock, lowStock: conversion.lowStock,
+    // Meta (servidor): "ViewContent" com o mesmo event_id do Pixel no navegador. Em segundo plano; sem consentimento, nada.
+    const eventId = conversions ? eventIdFrom(null, 'ver') : '';
+    if (conversions) conversions.pageEvent(q, { name: 'ViewContent', eventId, url: (publicOrigin ?? '') + route(p.slug),
+      custom: { content_ids: [p.slug], content_type: 'product', content_name: p.product_name, currency: 'BRL', ...(p.variants.length ? { value: lowestCents / 100 } : {}) } });
+    return send(r, product(p, base, { ...uiNow(), eventId, footwear: footwearCategory(p.category_slug), sizeError: q.query.erro === 'numeracao', reviewOrder: order, reviewStars, reviewVerified, reviewSent: ['ok', 'verificada'].includes(q.query.avaliacao) ? q.query.avaliacao : '', stock, lowStock: conversion.lowStock,
       // Vindo da página de pós-venda: abre o formulário com o nº do pedido (o e-mail nunca vai na URL).
       reviewPedido: /^\d{1,12}$/.test(String(q.query.pedido ?? '')) ? String(q.query.pedido) : '' },
       related, { reviews, promo: promoMap[p.slug], ...(await extras(related)), premium: Boolean(members[p.slug]?.includes('premium')), campaigns: camps[p.slug] ?? [], attributes, conversion, colors, customersBlock, installments: parcelas, perks: (await homeSettings()).perks }));
