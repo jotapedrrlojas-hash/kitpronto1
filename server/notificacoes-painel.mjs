@@ -406,8 +406,10 @@ export function createNotificacoesPainel({ db, push = null, pushMotivo = null, v
   });
 
   router.use(base, (error, _req, res, _next) => {
-    log('notificacoes.rota', codigo(error));
-    if (!res.headersSent) erro(res, 500, 'Não foi possível concluir agora. Tente de novo.');
+    // Código do erro (ex.: SQLSTATE do Postgres) vai para o painel; a mensagem completa fica só no log da Vercel.
+    const cod = codigo(error);
+    log('notificacoes.rota', _req.path, cod, String(error?.message ?? '').slice(0, 300));
+    if (!res.headersSent) erro(res, 500, `Não foi possível concluir agora (erro ${cod}). Tente de novo; se repetir, envie este código ao suporte.`, { codigo: cod });
   });
 
   return { router, notificar, evento, montarResumo, enviarResumo };
