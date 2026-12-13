@@ -296,3 +296,18 @@ test('leads: the store form triggers the panel push only for a new contact, and 
   await leads.record({ nome: 'Ana', email: 'ana.push@example.test', whatsapp: null, origem: 'rodape', pagina: '/' });
   assert.deepEqual(eventos, [{ tipo: 'lead', id, novo: true, origem: 'rodape', campanha: 'lancamento', pagina: '/' }]);
 });
+
+test('panel shows why push is off (missing or invalid variable names, never values)', async () => {
+  assert.match(vapidConfig({ VAPID_PUBLIC_KEY: chaves.publicKey, VAPID_PRIVATE_KEY: chaves.privateKey }).error, /falta VAPID_SUBJECT neste deploy/);
+  assert.match(vapidConfig({ VAPID_SUBJECT: 'mailto:a@b.co' }).error, /falta VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY/);
+  const desligado = createNotificacoesPainel({ db, push: null, pushMotivo: 'VAPID_SUBJECT precisa ser mailto:email@dominio ou https://endereço.', verifyToken: async (t) => tokens[t] ?? null });
+  const app = express().use(desligado.router);
+  const s = app.listen(0, '127.0.0.1');
+  await new Promise((ok) => s.once('listening', ok));
+  try {
+    const r = await fetch(`http://127.0.0.1:${s.address().port}/api/painel/notificacoes/estado`, { headers: { Authorization: 'Bearer tok-a' } }).then((x) => x.json());
+    assert.equal(r.configurado, false);
+    assert.match(r.motivo, /VAPID_SUBJECT precisa ser mailto/);
+    assert.ok(!JSON.stringify(r).includes(chaves.privateKey));
+  } finally { s.close(); }
+});

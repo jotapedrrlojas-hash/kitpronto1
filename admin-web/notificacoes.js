@@ -81,7 +81,8 @@ export async function notificacoes(box, ctx) {
   const marcados = new Set(meu?.tipos ?? estado.tipos.map((t) => t.id));
   const recebeResumo = estado.tipos.some((t) => t.id === 'resumo');
   const avisos = [];
-  if (!estado.configurado) avisos.push(['warning', 'Notificações desligadas no servidor: cadastre <span class="mono">VAPID_PUBLIC_KEY</span>, <span class="mono">VAPID_PRIVATE_KEY</span> e <span class="mono">VAPID_SUBJECT</span> nas variáveis de ambiente da loja (Vercel) e faça um novo deploy.']);
+  if (!estado.configurado) avisos.push(['warning', 'Notificações desligadas no servidor: cadastre <span class="mono">VAPID_PUBLIC_KEY</span>, <span class="mono">VAPID_PRIVATE_KEY</span> e <span class="mono">VAPID_SUBJECT</span> nas variáveis de ambiente da loja (Vercel) e faça um novo deploy.' +
+    (estado.motivo ? `<br><small><b>Motivo informado pelo servidor:</b> ${esc(estado.motivo)}</small>` : '')]);
   if (!estado.migracao) avisos.push(['warning', 'Rode <span class="mono">db/migrations/039_notificacoes_push.sql</span> no SQL Editor do Supabase para liberar as notificações.']);
   if (ok && ehIos() && !instalado()) avisos.push(['info', '<b>No iPhone, instale o painel antes:</b> no Safari, toque em Compartilhar → <b>Adicionar à Tela de Início</b>, abra o app <b>SC Painel</b> pela tela inicial, entre e ative aqui (iOS 16.4 ou mais novo).']);
   else if (!ok) avisos.push(['warning', ehIos() ? 'No iPhone, abra este painel no Safari, toque em Compartilhar → <b>Adicionar à Tela de Início</b> e ative pelo app instalado (iOS 16.4 ou mais novo).' : 'Este navegador não recebe notificações push. Use o Chrome, Edge, Firefox ou Samsung Internet (no Android) ou o Safari instalado na tela de início (no iPhone).']);

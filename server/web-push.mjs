@@ -48,7 +48,10 @@ export function vapidConfig(env = process.env) {
   const privateKey = String(env.VAPID_PRIVATE_KEY ?? '').trim();
   const subject = String(env.VAPID_SUBJECT ?? '').trim();
   if (!publicKey && !privateKey && !subject) return null;
-  if (!publicKey || !privateKey || !subject) return { error: 'Notificações push: preencha VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY e VAPID_SUBJECT.' };
+  if (!publicKey || !privateKey || !subject) {
+    const faltam = [['VAPID_PUBLIC_KEY', publicKey], ['VAPID_PRIVATE_KEY', privateKey], ['VAPID_SUBJECT', subject]].filter(([, v]) => !v).map(([k]) => k);
+    return { error: `Notificações push: falta ${faltam.join(' e ')} neste deploy.` };
+  }
   if (!/^(mailto:[^@\s]+@[^@\s]+|https:\/\/\S+)$/.test(subject)) return { error: 'VAPID_SUBJECT precisa ser mailto:email@dominio ou https://endereço.' };
   const pub = fromB64u(publicKey), d = fromB64u(privateKey);
   if (pub.length !== 65 || pub[0] !== 4 || d.length !== 32) return { error: 'VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY inválidas (gere com scripts/gerar-chaves-vapid.mjs).' };

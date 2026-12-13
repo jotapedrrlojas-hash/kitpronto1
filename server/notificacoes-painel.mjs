@@ -68,7 +68,7 @@ const DICAS = [
   'Destaque frete e prazo no atendimento: é a dúvida que mais trava a compra.',
 ];
 
-export function createNotificacoesPainel({ db, push = null, verifyToken, allowedOrigins = [], cronSecret = '', log = console.error, now = () => new Date() }) {
+export function createNotificacoesPainel({ db, push = null, pushMotivo = null, verifyToken, allowedOrigins = [], cronSecret = '', log = console.error, now = () => new Date() }) {
   let pronto = null, prontoEm = 0;
   async function migracaoOk() {
     if (pronto || (pronto === false && Date.now() - prontoEm < 60_000)) return Boolean(pronto);
@@ -315,7 +315,7 @@ export function createNotificacoesPainel({ db, push = null, verifyToken, allowed
     try {
       const migracao = await migracaoOk();
       const tipos = req.admin.tipos.map((id) => ({ id, titulo: TIPOS[id].titulo, descricao: TIPOS[id].descricao }));
-      const out = { configurado: Boolean(push), migracao, chavePublica: push?.publicKey ?? null, perfil: req.admin.role, tipos, aparelhos: [], historico: [] };
+      const out = { configurado: Boolean(push), motivo: push ? null : pushMotivo, migracao, chavePublica: push?.publicKey ?? null, perfil: req.admin.role, tipos, aparelhos: [], historico: [] };
       if (migracao) {
         out.aparelhos = (await db.query('SELECT * FROM sports.push_inscricoes WHERE admin_id = $1 ORDER BY criado_em DESC', [req.admin.id])).rows.map(aparelho);
         out.historico = (await db.query(`SELECT tipo, titulo, corpo, url, enviados, falhas, criado_em AS criado FROM sports.push_envios
