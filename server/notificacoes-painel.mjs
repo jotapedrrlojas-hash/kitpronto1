@@ -333,13 +333,16 @@ export function createNotificacoesPainel({ db, push = null, pushMotivo = null, v
       if (!s) return erro(res, 400, 'Inscrição de notificação inválida. Tente ativar de novo.');
       const tipos = escolher(req.body?.tipos, req.admin.tipos);
       const nome = typeof req.body?.aparelho === 'string' ? corta(req.body.aparelho.replace(/[\u0000-\u001f<>]/g, ''), 80) || null : null;
+      // Consultas simples (sem colunas de sistema nem parâmetro reaproveitado): o Postgres do Supabase, pelo
+      // pooler de transação, recusava a versão anterior com erro interno (XX000).
+      const { rows: [antes] } = await db.query('SELECT admin_id, tipos FROM sports.push_inscricoes WHERE endpoint = $1', [s.endpoint]);
+      const tiposFinais = tipos ?? (antes && antes.admin_id === req.admin.id ? antes.tipos.filter((t) => req.admin.tipos.includes(t)) : req.admin.tipos);
       const { rows: [r] } = await db.query(`INSERT INTO sports.push_inscricoes (admin_id, endpoint, p256dh, auth, aparelho, tipos)
-        VALUES ($1, $2, $3, $4, $5, coalesce($6::text[], $7::text[]))
+        VALUES ($1, $2, $3, $4, $5, $6::text[])
         ON CONFLICT (endpoint) DO UPDATE SET admin_id = excluded.admin_id, p256dh = excluded.p256dh, auth = excluded.auth,
-          aparelho = coalesce(excluded.aparelho, sports.push_inscricoes.aparelho),
-          tipos = CASE WHEN $6::text[] IS NOT NULL THEN $6::text[] WHEN sports.push_inscricoes.admin_id = excluded.admin_id THEN sports.push_inscricoes.tipos ELSE $7::text[] END,
-          falhas = 0, atualizado_em = now()
-        RETURNING *, (xmax = 0) AS novo`, [req.admin.id, s.endpoint, s.p256dh, s.auth, nome, tipos, req.admin.tipos]);
+          aparelho = coalesce(excluded.aparelho, sports.push_inscricoes.aparelho), tipos = excluded.tipos, falhas = 0, atualizado_em = now()
+        RETURNING *`, [req.admin.id, s.endpoint, s.p256dh, s.auth, nome, tiposFinais]);
+      r.novo = !antes;
       // No máximo 10 aparelhos por admin: o mais antigo sai.
       await db.query(`DELETE FROM sports.push_inscricoes WHERE id IN (SELECT id FROM sports.push_inscricoes WHERE admin_id = $1
         ORDER BY atualizado_em DESC OFFSET 10)`, [req.admin.id]);
