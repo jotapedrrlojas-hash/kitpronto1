@@ -30,8 +30,8 @@ class CheckoutPixError extends Error {
 }
 import { esc, brl, icon } from './store-markup.mjs';
 import { paymentBadges } from './pagamento-icones.mjs';
-import { shippingOptions, whatsappLink, businessDaysText } from './store-config.mjs';
-import { quoteShipping, validCep, shippingCalcBox, deliveryWindow, addBusinessDays, todayInBrazil } from './frete.mjs';
+import { shippingOptions, whatsappLink, deliveryDaysText } from './store-config.mjs';
+import { quoteShipping, validCep, shippingCalcBox, deliveryWindow, addDeliveryDays, todayInBrazil } from './frete.mjs';
 import { attributionRecorder } from './atribuicao.mjs';
 import { merchRepository, noBenefits } from './catalogo-comercial.mjs';
 import { savedCoupon, saveCoupon, forgetCoupon } from './cupom-salvo.mjs';
@@ -220,8 +220,8 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
   };
   const price = (cents) => cents === 0 ? 'Grátis' : brl(cents);
   const optionByCents = (cents) => shipping.find((o) => o.cents === cents);
-  // Prazo em dias úteis de cada opção (o mesmo texto da cotação na página de produto).
-  shipping = shipping.map((o) => (o.prazo ? o : { ...o, maxDays: o.maxDays ?? o.days, prazo: businessDaysText({ minDays: o.minDays, maxDays: o.maxDays ?? o.days }) }));
+  // Prazo em dias de cada opção (o mesmo texto da cotação na página de produto).
+  shipping = shipping.map((o) => (o.prazo ? o : { ...o, maxDays: o.maxDays ?? o.days, prazo: deliveryDaysText({ minDays: o.minDays, maxDays: o.maxDays ?? o.days }) }));
 
   // Cupons: só aparecem depois que a migração 015 rodou no banco (checado de novo a cada minuto enquanto faltar).
   let couponsOn = null;
@@ -901,8 +901,8 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
   }
 
   const dayMonth = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
-  // Dias úteis com o calendário da cotação (segunda a sexta, sem feriados nacionais), a partir da data em São Paulo.
-  const businessDate = (from, n) => new Date(addBusinessDays(todayInBrazil(new Date(from)), n) + 'T12:00:00Z');
+  // Dias com o calendário da cotação (todos os dias, menos feriados nacionais), a partir da data em São Paulo.
+  const deliveryDate = (from, n) => new Date(addDeliveryDays(todayInBrazil(new Date(from)), n) + 'T12:00:00Z');
 
   /** Página de pós-venda (pedido pago): confirmação, etapas reais, entrega, rastreio, ajuda e próximos passos. */
   function afterSaleView(o, a) {
@@ -922,9 +922,9 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     const timeline = '<ol class="after-steps" aria-label="Andamento do pedido">' + stages.map(([label, ic, done, at], i) =>
       `<li class="${done ? 'is-done' : ''}${i === current ? ' is-current' : ''}"${i === current ? ' aria-current="step"' : ''}><span class="after-dot">${icon(ic, 18)}</span>` +
       `<span class="after-label">${esc(label)}${done && at ? `<small>${esc(dayMonth(at))}</small>` : ''}</span></li>`).join('') + '</ol>';
-    // Previsão: com o envio registrado, prazo da transportadora em dias úteis; antes disso, o prazo do frete escolhido.
-    const eta = a.shipment?.shipped_at && a.shipment.estimated_business_days ? businessDate(a.shipment.shipped_at, a.shipment.estimated_business_days)
-      : ship ? businessDate(paidAt, ship.maxDays ?? ship.days) : null;
+    // Previsão: com o envio registrado, prazo da transportadora; antes disso, o prazo do frete escolhido.
+    const eta = a.shipment?.shipped_at && a.shipment.estimated_business_days ? deliveryDate(a.shipment.shipped_at, a.shipment.estimated_business_days)
+      : ship ? deliveryDate(paidAt, ship.maxDays ?? ship.days) : null;
     const b = a.buyer;
     const address = b ? `${esc(b.street)}, ${esc(b.street_number)}${b.complement ? ' · ' + esc(b.complement) : ''}<br>${esc(b.neighborhood)} · ${esc(b.city)}/${esc(b.state)} · CEP ${esc(b.postal_code.replace(/^(\d{5})(\d{3})$/, '$1-$2'))}` : '';
     const firstName = String(b?.buyer_name ?? '').trim().split(/\s+/)[0] ?? '';

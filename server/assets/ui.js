@@ -755,7 +755,7 @@
       out.appendChild(ul);
       var note = document.createElement('small');
       note.className = 'ship-help';
-      note.textContent = 'Datas para pagamento confirmado hoje, contando só dias úteis (sem sábados, domingos e feriados nacionais). Você escolhe a entrega na finalização.';
+      note.textContent = 'Datas para pagamento confirmado hoje. A transportadora entrega também aos sábados e domingos; só feriados nacionais não contam. Você escolhe a entrega na finalização.';
       out.appendChild(note);
     };
     var quote = function (focusOnError) {

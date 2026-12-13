@@ -22,7 +22,7 @@ export function validCep(value) {
 }
 export const formatCep = (d) => `${d.slice(0, 5)}-${d.slice(5)}`;
 
-/* ---------- Calendário de entrega: dias úteis = segunda a sexta, menos feriados nacionais ---------- */
+/* ---------- Calendário de entrega: todos os dias contam (a transportadora entrega no fim de semana), menos feriados nacionais ---------- */
 
 /** Data de hoje (AAAA-MM-DD) no fuso da loja (America/Sao_Paulo). */
 export function todayInBrazil(now = new Date()) {
@@ -54,16 +54,16 @@ export function nationalHolidays(year) {
   }
   return holidayCache.get(year);
 }
-/** Dia útil: segunda a sexta e fora dos feriados. Sábado e domingo nunca contam. */
-export function isBusinessDay(day) {
+/** Dia de entrega: qualquer dia, inclusive sábado e domingo, que não seja feriado nacional (nem data extra configurada). */
+export function isDeliveryDay(day) {
   const d = typeof day === 'string' ? new Date(day + 'T00:00:00Z') : day;
-  const w = d.getUTCDay(), key = iso(d);
-  return w !== 0 && w !== 6 && !nationalHolidays(d.getUTCFullYear()).has(key) && !extraHolidays.has(key);
+  const key = iso(d);
+  return !nationalHolidays(d.getUTCFullYear()).has(key) && !extraHolidays.has(key);
 }
-/** n dias úteis depois de `from` (AAAA-MM-DD; o próprio dia não conta). Devolve AAAA-MM-DD. */
-export function addBusinessDays(from, n) {
+/** n dias de entrega depois de `from` (AAAA-MM-DD; o próprio dia não conta). Devolve AAAA-MM-DD. */
+export function addDeliveryDays(from, n) {
   const d = new Date(String(from).slice(0, 10) + 'T00:00:00Z');
-  for (let left = n; left > 0;) { d.setUTCDate(d.getUTCDate() + 1); if (isBusinessDay(d)) left--; }
+  for (let left = n; left > 0;) { d.setUTCDate(d.getUTCDate() + 1); if (isDeliveryDay(d)) left--; }
   return iso(d);
 }
 const dm = (day) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
@@ -74,13 +74,13 @@ const dm = (day) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 export function deliveryWindow(option, now = new Date()) {
   const today = todayInBrazil(now);
   const max = option.maxDays ?? option.days;
-  const ate = addBusinessDays(today, max);
-  const de = option.minDays ? addBusinessDays(today, option.minDays) : null;
+  const ate = addDeliveryDays(today, max);
+  const de = option.minDays ? addDeliveryDays(today, option.minDays) : null;
   return { de, ate, texto: de && de !== ate ? `Receba entre ${dm(de)} e ${dm(ate)}` : `Receba até ${dm(ate)}` };
 }
 
 export const shippingPriceText = (cents) => (cents === 0 ? 'Grátis' : brl(cents));
-/** "Frete expresso · R$ 30,00 · até 3 dias úteis" */
+/** "Frete expresso · R$ 30,00 · até 3 dias" */
 export const shippingLine = (o) => `${o.name} · ${shippingPriceText(o.cents)} · ${o.prazo}`;
 
 /**
@@ -95,7 +95,7 @@ export function quoteShipping({ cep, items, options = shippingOptions, now = new
     cep: formatCep(digits),
     opcoes: options.map((o) => ({
       id: o.id, nome: o.name, centavos: o.cents, preco: shippingPriceText(o.cents), gratis: o.cents === 0,
-      diasMin: o.minDays ?? null, diasMax: o.maxDays, diasUteis: true, prazo: o.prazo, linha: shippingLine(o),
+      diasMin: o.minDays ?? null, diasMax: o.maxDays, prazo: o.prazo, linha: shippingLine(o),
       previsao: deliveryWindow(o, now),
     })),
     calculadoEm: todayInBrazil(now),
@@ -113,7 +113,7 @@ export function shippingCalcBox({ origem = 'produto' } = {}) {
     `<form novalidate><label class="visually-hidden" for="${id}">CEP de entrega</label>` +
     `<input id="${id}" name="cep" inputmode="numeric" autocomplete="postal-code" maxlength="9" placeholder="00000-000" aria-describedby="${id}-help">` +
     '<button class="button button--dark" type="submit">Calcular</button></form>' +
-    `<p class="ship-help" id="${id}-help">Digite o CEP para ver o valor do frete e o prazo em dias úteis${origem === 'carrinho' ? ' para os itens do carrinho' : ''}. Não precisa de cadastro.</p>` +
+    `<p class="ship-help" id="${id}-help">Digite o CEP para ver o valor do frete e o prazo de entrega${origem === 'carrinho' ? ' para os itens do carrinho' : ''}. Não precisa de cadastro.</p>` +
     '<div class="ship-out" data-ship-out role="status" aria-live="polite" aria-atomic="true"></div>' +
     '<p class="ship-place"><a href="https://buscacepinter.correios.com.br/app/endereco/index.php" target="_blank" rel="noopener">Não sei meu CEP</a></p></section>';
 }

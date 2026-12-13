@@ -188,12 +188,12 @@ test('calcular entrega: cotação pública por CEP no produto e no carrinho, igu
   assert.equal(ok.body.cep, '01001-000');
   assert.deepEqual(ok.body.local, { cidade: 'São Paulo', uf: 'SP' });
   assert.deepEqual(ok.body.itens, [{ sku: 'SC-campo-teste-40', numeracao: '40', quantidade: 2 }]);
-  assert.deepEqual(ok.body.opcoes.map((o) => o.linha), ['Frete grátis · Grátis · 8 a 10 dias úteis', 'Frete expresso · R$ 30,00 · até 3 dias úteis']);
+  assert.deepEqual(ok.body.opcoes.map((o) => o.linha), ['Frete grátis · Grátis · 8 a 10 dias', 'Frete expresso · R$ 30,00 · até 3 dias']);
   assert.deepEqual(ok.body.opcoes.map((o) => [o.id, o.centavos, o.gratis, o.diasMin, o.diasMax]), [['gratis', 0, true, 8, 10], ['expresso', 3000, false, null, 3]]);
-  // Relógio do teste: domingo 06/12/2026. Só dias úteis (seg. a sex., sem feriados nacionais) a partir de amanhã.
+  // Relógio do teste: domingo 06/12/2026. Todos os dias contam (inclusive fim de semana), menos feriados nacionais, a partir de amanhã.
   assert.equal(ok.body.calculadoEm, '2026-12-06');
   assert.deepEqual(ok.body.opcoes.map((o) => o.previsao), [
-    { de: '2026-12-16', ate: '2026-12-18', texto: 'Receba entre 16/12 e 18/12' }, { de: null, ate: '2026-12-09', texto: 'Receba até 09/12' }]);
+    { de: '2026-12-14', ate: '2026-12-16', texto: 'Receba entre 14/12 e 16/12' }, { de: null, ate: '2026-12-09', texto: 'Receba até 09/12' }]);
   // Sem numeração escolhida: cota o produto (o Comprar continua exigindo a numeração).
   assert.equal((await quote({ cep: '01001000', slug: 'campo-teste' })).body.itens[0].quantidade, 1);
 
@@ -244,7 +244,7 @@ test('cart → checkout → Pix → verified payment confirms the order once', a
   const cart = await s.request('/carrinho');
   assert.match(cart.html, /Numeração 40/);
   assert.match(cart.html, /R\$\s?298,00/, '2 × 149,00');
-  assert.match(cart.html, /Frete expresso: entrega em até 3 dias úteis \(R\$\s?30,00\)/);
+  assert.match(cart.html, /Frete expresso: entrega em até 3 dias \(R\$\s?30,00\)/);
 
   const checkout = await s.request('/finalizar');
   assert.ok(s.jar.has('sc_ck'), 'checkout scope cookie');
@@ -312,7 +312,7 @@ test('cart → checkout → Pix → verified payment confirms the order once', a
 
   const paid = await s.request(orderPath);
   assert.match(paid.html, /Pagamento confirmado/);
-  assert.match(paid.html, /Frete expresso: até 3 dias úteis após a confirmação do pagamento/);
+  assert.match(paid.html, /Frete expresso: até 3 dias após a confirmação do pagamento/);
   assert.match(paid.html, /data-analytics-event="purchase"/);
 });
 
@@ -968,7 +968,7 @@ test('after-sale page: real stages, delivery estimate, address, tracking and rev
   assert.match(html, /Seu pedido está a caminho!/);
   assert.ok(html.includes('<b>AB123456789BR</b>'));
   assert.match(html, /Objeto postado/);
-  assert.ok(html.includes('Previsão: <b>até 14/12</b>'), '5 business days after posting on 07/12');
+  assert.ok(html.includes('Previsão: <b>até 12/12</b>'), '5 dias após a postagem em 07/12 (fim de semana conta)');
 
   // Entregue: convite para avaliar com o nº do pedido (sem e-mail na URL).
   await s.db.query("UPDATE sports.orders SET status = 'delivered' WHERE id = $1", [orderId]);
