@@ -60,7 +60,9 @@ export function parsePopupLead(body = {}) {
     ttclid: /^[A-Za-z0-9._-]{1,200}$/.test(ttclid) ? ttclid : null } };
 }
 
-export function createLeads({ db, log = console.error }) {
+export function createLeads({ db, log = console.error, notify = null }) {
+  // Aviso no painel (push) só para contato novo; nunca atrasa nem quebra o cadastro.
+  const avisar = (ev) => { if (!notify) return; try { Promise.resolve(notify(ev)).catch(() => {}); } catch { /* opcional */ } };
   const router = express.Router();
   let ready = null; let checkedAt = 0;
   async function isReady() {
@@ -75,6 +77,10 @@ export function createLeads({ db, log = console.error }) {
     if (!(await isReady())) return null;
     const { rows: [r] } = await db.query('SELECT sports.registrar_lead($1, $2, $3, $4, $5, $6, $7, $8) AS id',
       [lead.nome, lead.email, lead.whatsapp, lead.origem, lead.pagina, utm?.source || null, utm?.medium || null, utm?.campaign || null]);
+    if (notify) {
+      const novo = await db.query('SELECT cadastros = 1 AS novo FROM sports.leads WHERE id = $1', [r.id]).then((x) => x.rows[0]?.novo === true).catch(() => false);
+      if (novo) avisar({ tipo: 'lead', id: r.id, novo: true, origem: lead.origem, campanha: utm?.campaign || null, pagina: lead.pagina });
+    }
     return r.id;
   }
 
@@ -152,7 +158,8 @@ export function createLeads({ db, log = console.error }) {
       if (!(await popupReady())) return res.status(503).json({ ok: false, mensagem: 'Cadastro indisponível no momento. Tente mais tarde.' });
       // Sem UTM da primeira visita, usa a campanha do último clique (cookie da loja).
       if (!v.lead.utm.source) { const c = utmFrom(req); if (c) v.lead.utm = { source: c.source, medium: c.medium || null, campaign: c.campaign, content: c.content || null, term: c.term || null }; }
-      await recordPopup(v.lead, ua);
+      const gravado = await recordPopup(v.lead, ua);
+      if (gravado?.novo) avisar({ tipo: 'lead', id: gravado.id, novo: true, origem: 'popup', campanha: v.lead.utm.campaign, pagina: v.lead.pagina });
       if (cupom) saveCoupon(req, res, cupom.code);
       return res.status(201).json(resposta());
     } catch (error) {

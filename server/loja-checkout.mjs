@@ -182,7 +182,9 @@ const carrierNote = `<div class="carrier-note">${correiosMark}<p><strong>Frete g
  * @param o.webhookToken (compatibilidade) token do webhook da Paradise
  * @param o.render       (res, layoutOptions, status?) => envia a página com o layout da loja
  */
-export function createLojaCheckout({ db, gateways, client, shipping = shippingOptions, origin, webhookToken, render, thumb = () => '', proof = async () => '', fetchImpl = fetch, now = () => new Date(), log = console.error, merch = null, card = null, cpfKey = null, onPaid = null, installments = null, pixMercadoPago = 'principal' }) {
+export function createLojaCheckout({ db, gateways, client, shipping = shippingOptions, origin, webhookToken, render, thumb = () => '', proof = async () => '', fetchImpl = fetch, now = () => new Date(), log = console.error, merch = null, card = null, cpfKey = null, onPaid = null, notify = null, installments = null, pixMercadoPago = 'principal' }) {
+  // Notificações do painel (push): nunca esperadas e nunca propagam erro para a compra.
+  const avisar = (ev) => { if (!notify) return; try { Promise.resolve(notify(ev)).catch(() => {}); } catch { /* aviso é opcional */ } };
   // Campanhas de brinde/desconto (migração 020). Sem ela, nenhum benefício e o fluxo é o mesmo de antes.
   const promo = merch ?? merchRepository(db, { log });
   const recordAttribution = attributionRecorder(db, { log });
@@ -278,7 +280,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
    * pedido, mas que caiu em revisão (ex.: pago depois do prazo local) confirma o pedido se ele ainda aguarda pagamento.
    */
   async function applyVerifiedCharge(charge, eventId, { aceitarRevisao = false } = {}) {
-    let pago = null;
+    let pago = null, revisao = null;
     const result = await inTransaction(db, async (tx) => {
       const lock = () => tx.query(
         `SELECT p.id AS payment_id, p.order_id, p.provider_charge_id, p.amount_cents, p.status AS payment_status, p.expires_at,
@@ -331,9 +333,13 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       const type = decision.action === 'transition' ? decision.paymentStatus : `${decision.action}:${decision.reason}`;
       await tx.query('INSERT INTO sports.payment_events (provider, event_id, payment_id, event_type) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
         [charge.provider, eventId, row.payment_id, type.slice(0, 80)]);
-      if (decision.action === 'review') log('checkout.pix.revisao', decision.reason, row.order_id);
+      if (decision.action === 'review') {
+        log('checkout.pix.revisao', decision.reason, row.order_id);
+        if (charge.status === 'paid' && row.order_status === 'awaiting_payment') revisao = row.order_id;
+      }
       return decision;
     });
+    if (revisao) avisar({ tipo: 'revisao', orderId: revisao });
     // Confirmação pelo WhatsApp só depois de gravar: uma falha no envio nunca desfaz o pagamento.
     if (pago && onPaid) await Promise.resolve().then(() => onPaid(pago)).catch(() => log('checkout.aviso_pago', 'SEM_CODIGO'));
     return result;
@@ -759,8 +765,8 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       await saveCustomer(order.order_id);
       try {
         // Cartão: a sessão da Stripe é criada aqui, com o total final do pedido (itens, promoções, cupom e frete).
-        if (byCard) await ensureCard(order, buyer.email);
-        else await ensurePix(order, buyer);
+        const cobranca = byCard ? await ensureCard(order, buyer.email) : await ensurePix(order, buyer);
+        if (cobranca && !cobranca.reused) avisar({ tipo: 'pagamento', orderId: order.order_id, metodo: byCard ? 'cartao' : 'pix' });
       } catch (error) {
         log(byCard ? 'checkout.cartao.erro' : 'checkout.pix.erro', error?.code ?? error?.type ?? 'SEM_CODIGO', error?.detail || '', order.order_id);
         // O pedido existe; a página dele mostra a situação e permite refazer o pedido.

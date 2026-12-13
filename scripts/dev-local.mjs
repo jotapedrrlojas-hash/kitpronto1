@@ -29,6 +29,8 @@ import { cpfKey } from '../server/cpf-cripto.mjs';
 import { createPainelRoutes } from '../server/painel-api.mjs';
 import { mercadoPagoSettings, createMercadoPagoCardClient } from '../server/mercadopago-card.mjs';
 import { createInstallments, maxInstallments } from '../server/parcelas.mjs';
+import { vapidConfig, generateVapidKeys, createWebPush } from '../server/web-push.mjs';
+import { createNotificacoesPainel } from '../server/notificacoes-painel.mjs';
 
 const root = new URL('../', import.meta.url);
 const PORT = Number(process.env.PORT) || 3030;
@@ -158,9 +160,11 @@ const localOrigin = (req) => (req.get('host') === `localhost:${PORT}` ? `http://
 app.get('/admin/conexao.js', (req, res) => res.type('application/javascript').send(
   `export const endpoint=${JSON.stringify(localOrigin(req) + '/local-supabase')};\nexport const loja=${JSON.stringify(localOrigin(req))};\nexport const key="local";\n`));
 app.get('/admin/:file', async (req, res) => {
-  if (!/^[a-z-]+\.(js|css|ico)$/.test(req.params.file)) return res.status(404).end();
+  if (!/^[a-z0-9-]+\.(js|css|ico|png|webmanifest)$/.test(req.params.file)) return res.status(404).end();
   const ext = req.params.file.split('.').pop();
-  try { res.type({ css: 'text/css', ico: 'image/x-icon' }[ext] || 'application/javascript').send(await readFile(new URL(req.params.file, adminDir), ext === 'ico' ? undefined : 'utf8')); }
+  if (req.params.file === 'sw.js') res.set('Service-Worker-Allowed', '/admin');
+  const binario = ext === 'ico' || ext === 'png';
+  try { res.type({ css: 'text/css', ico: 'image/x-icon', png: 'image/png', webmanifest: 'application/manifest+json' }[ext] || 'application/javascript').send(await readFile(new URL(req.params.file, adminDir), binario ? undefined : 'utf8')); }
   catch { res.status(404).end(); }
 });
 const api = express.Router();
@@ -234,6 +238,16 @@ app.use(createRastrocodePainel({
   verifyToken: async (token) => (token === 'local-' + adminId ? adminId : null),
 }));
 
+// Notificações push (migração 039): chaves VAPID do .env ou, sem elas, um par novo só deste processo
+// (as inscrições locais somem ao reiniciar). O envio é real, pelo serviço de push do navegador.
+const chavesLocais = process.env.VAPID_PUBLIC_KEY ? null : generateVapidKeys();
+const vapidLocal = vapidConfig(chavesLocais ? { VAPID_PUBLIC_KEY: chavesLocais.publicKey, VAPID_PRIVATE_KEY: chavesLocais.privateKey, VAPID_SUBJECT: 'mailto:dev@local.test' } : process.env);
+const notificacoes = createNotificacoesPainel({ db, push: vapidLocal && !vapidLocal.error ? createWebPush({ vapid: vapidLocal }) : null,
+  allowedOrigins: [ORIGIN, `http://localhost:${PORT}`], cronSecret: process.env.CRON_SECRET || '',
+  verifyToken: async (token) => (token === 'local-' + adminId ? adminId : null) });
+app.use(notificacoes.router);
+const notify = (ev) => notificacoes.evento(ev);
+
 let loja;
 // Cartão Mercado Pago com credenciais de TESTE (node --env-file-if-exists=.env scripts/dev-local.mjs). Sem as chaves, sem cartão.
 const mpLocal = mercadoPagoSettings({ ...process.env, APP_ORIGIN: ORIGIN });
@@ -243,8 +257,9 @@ if (cardLocal) console.log('Cartão e Pix de teste: Mercado Pago (credenciais do
 app.use(createPixAvulsoPainel({ db, client: cardLocal, allowedOrigins: [ORIGIN, `http://localhost:${PORT}`],
   verifyToken: async (token) => (token === 'local-' + adminId ? adminId : null), log: (...a) => console.error(...a) }));
 app.use(createStorefront({
-  db, productMediaBaseUrl: 'https://fotos.local.invalid/produtos/', videoBaseUrl: ORIGIN + '/local-media/',
-  checkout: ({ render, thumb, proof }) => (loja = createLojaCheckout({ db, gateways: {}, origin: ORIGIN, render, thumb, proof, cpfKey: chaveCpfLocal, card: cardLocal,
+  db, productMediaBaseUrl: 'https://fotos.local.invalid/produtos/', videoBaseUrl: ORIGIN + '/local-media/', notify,
+  checkout: ({ render, thumb, proof }) => (loja = createLojaCheckout({ db, gateways: {}, origin: ORIGIN, render, thumb, proof, cpfKey: chaveCpfLocal, card: cardLocal, notify,
+    onPaid: (orderId) => notify({ tipo: 'venda', orderId }),
     installments: cardLocal ? createInstallments({ publicKey: mpLocal.publicKey, max: maxInstallments() }) : null })),
 }));
 

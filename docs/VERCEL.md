@@ -64,3 +64,17 @@ Como funciona: preços e frete são recalculados no servidor; o pedido é criado
 ## Visão geral do painel
 - **Uma vez**, no Supabase → SQL Editor: rodar `db/migrations/016_visao_geral.sql` (cria `sc_pendencias`, só leitura). Sem isso, a visão geral continua igual, sem o bloco "Precisa de atenção agora".
 - Mostra, com dados reais: pedidos pagos para preparar (e há quanto tempo o mais antigo espera), em preparação, em transporte, Pix válidos aguardando, pagamentos marcados para conferência, chamados abertos, SKUs esgotados, conversão de Pix em 7 dias e os últimos pagamentos.
+
+## Notificações push do painel (celular)
+
+1. Rode `db/migrations/039_notificacoes_push.sql` no SQL Editor do Supabase.
+2. Gere as chaves uma única vez: `node scripts/gerar-chaves-vapid.mjs`.
+3. No projeto da **loja** na Vercel (o que serve www.sportschuteiras.com), cadastre em Production:
+   `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (ex.: `mailto:contato@sportschuteiras.com`) e
+   `CRON_SECRET` (se ainda não existir; 32+ caracteres aleatórios). Faça um novo deploy da loja e do painel.
+4. Cada admin abre o painel no celular → **Notificações no celular** → "Ativar notificações neste aparelho"
+   (no iPhone: Safari → Compartilhar → Adicionar à Tela de Início, e ativar pelo app instalado; iOS 16.4+).
+
+Resumos automáticos: `vercel.json` agenda `/api/cron/resumo-painel/{manha,tarde,noite}` às 12h, 18h e 0h UTC
+(9h, 15h e 21h em Brasília). No plano Hobby a Vercel pode disparar em qualquer minuto daquela hora.
+Trocar as chaves VAPID desativa os aparelhos inscritos: é preciso ativar de novo.

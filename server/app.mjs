@@ -19,6 +19,8 @@ import { tiktokAdsConfig, createTikTokAdsClient, createTikTokAdsRoutes } from '.
 import { cpfKey as lerChaveCpf } from './cpf-cripto.mjs';
 import { whatsappCloudConfig, createWhatsAppCloudClient, createPaymentWhatsApp } from './whatsapp-cloud.mjs';
 import { createPainelRoutes } from './painel-api.mjs';
+import { vapidConfig, createWebPush } from './web-push.mjs';
+import { createNotificacoesPainel } from './notificacoes-painel.mjs';
 
 /**
  * Proxy confiável para req.ip (limites de tentativas).
@@ -79,6 +81,18 @@ export async function createServerApp(env = process.env) {
   if (whats?.error) console.error('WhatsApp (confirmação) desligado:', whats.error);
   const avisoPago = createPaymentWhatsApp({ db, client: whats && !whats.error ? createWhatsAppCloudClient(whats) : null });
   const panelOrigins = (env.ADMIN_PANEL_ORIGIN || 'https://www.sportschuteiras.org,https://sportschuteiras.org').split(',').map((v) => v.trim()).filter(Boolean);
+  // Notificações push do painel (migração 039): chaves VAPID só na Vercel; sem elas, nada é enviado.
+  const vapid = vapidConfig(env);
+  if (vapid?.error) console.error(vapid.error);
+  const verifyToken = async (token) => {
+    const { data, error } = await auth.getUser(token);
+    if (error) { if ([400, 401, 403].includes(error.status)) return null; throw new Error('Serviço de autenticação indisponível.'); }
+    return data?.user?.id ?? null;
+  };
+  const notificacoes = createNotificacoesPainel({ db, push: vapid && !vapid.error ? createWebPush({ vapid }) : null,
+    verifyToken, allowedOrigins: [APP_ORIGIN, ...panelOrigins], cronSecret: env.CRON_SECRET || '' });
+  app.use(notificacoes.router);
+  const notify = (ev) => notificacoes.evento(ev);
   // Checkout da loja (criado mais abaixo): o painel usa para conferir pagamentos no gateway.
   let lojaPagamentos = null;
   app.use(createPainelRoutes({ db, auth: api, express, panelOrigins, cpfKey, pagamentos: () => lojaPagamentos }));
@@ -111,14 +125,21 @@ export async function createServerApp(env = process.env) {
       if (!mp.webhookSecret) console.error('Mercado Pago sem MERCADOPAGO_WEBHOOK_SECRET: avisos aceitos sem assinatura (o pagamento é sempre relido na API).');
       // Mesmo webhook para pedidos da loja e Pix avulso do painel (referência "avulso-…").
       app.use(createMercadoPagoWebhook({ client: card, secret: mp.webhookSecret, onVerifiedCharge: (charge, eventId) =>
-        String(charge.orderId).startsWith(PREFIXO_AVULSO) ? aplicarPixAvulso(db, charge, { log: console.error }) : loja.applyVerifiedCharge(charge, eventId) }));
+        String(charge.orderId).startsWith(PREFIXO_AVULSO)
+          ? aplicarPixAvulso(db, charge, { log: console.error }).then((r) => {
+            if (r?.situacao === 'paid') notify({ tipo: 'pix_avulso', id: String(charge.orderId).slice(PREFIXO_AVULSO.length), cents: charge.amountCents });
+            return r;
+          })
+          : loja.applyVerifiedCharge(charge, eventId) }));
       console.log('Cartão ligado: Mercado Pago');
     } else if (env.MERCADOPAGO_PUBLIC_KEY || env.MERCADOPAGO_ACCESS_TOKEN) console.error('Cartão (Mercado Pago) desligado:', mp.error);
     if (mp.error && stripe.error) console.error('Cartão (Stripe) desligado:', stripe.error);
     else if (!stripe.webhookSecret) console.error('Stripe sem STRIPE_WEBHOOK_SECRET: pagamentos só serão confirmados quando o cliente abrir a página do pedido.');
     else app.use(createStripeWebhook({ stripe: stripe.stripe, secret: stripe.webhookSecret, client: card,
       onVerifiedCharge: (charge, eventId) => loja.applyVerifiedCharge(charge, eventId) }));
-    checkout = ({ render, thumb, proof }) => (loja = lojaPagamentos = createLojaCheckout({ db, ...settings, render, thumb, proof, card, cpfKey, onPaid: avisoPago,
+    checkout = ({ render, thumb, proof }) => (loja = lojaPagamentos = createLojaCheckout({ db, ...settings, render, thumb, proof, card, cpfKey, notify,
+      // Venda paga: aviso no painel (push, em segundo plano) e confirmação ao cliente pelo WhatsApp.
+      onPaid: (orderId) => { notify({ tipo: 'venda', orderId }); return avisoPago(orderId); },
       installments: mp.error ? null : createInstallments({ publicKey: mp.publicKey, max: maxInstallments(env) }) }));
     const hooks = { vizzionpay: createVizzionPayWebhook, paradise: createParadiseWebhook, omegapay: createOmegaPayWebhook };
     for (const [name, g] of Object.entries(settings.gateways)) {
@@ -163,7 +184,7 @@ export async function createServerApp(env = process.env) {
     app.use(createTikTokAdsRoutes({ db, express, auth: api, panelOrigins, cronSecret: env.CRON_SECRET || '',
       client: createTikTokAdsClient({ token: tiktokAds.token, advertiserId: tiktokAds.advertiserId }) }));
   } else if (tiktokAds?.error) console.error(tiktokAds.error);
-  app.use(createStorefront({ db, productMediaBaseUrl: env.PRODUCT_MEDIA_BASE_URL, checkout }));
+  app.use(createStorefront({ db, productMediaBaseUrl: env.PRODUCT_MEDIA_BASE_URL, checkout, notify }));
   app.use(createAdminApp({ origin: APP_ORIGIN, auth: api, db, trustProxy: ingressCidrs }));
   return app;
 }
