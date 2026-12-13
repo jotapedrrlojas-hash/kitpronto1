@@ -89,7 +89,9 @@ export async function createServerApp(env = process.env) {
     if (error) { if ([400, 401, 403].includes(error.status)) return null; throw new Error('Serviço de autenticação indisponível.'); }
     return data?.user?.id ?? null;
   };
-  const notificacoes = createNotificacoesPainel({ db, push: vapid && !vapid.error ? createWebPush({ vapid }) : null,
+  // Motivo (sem valores) mostrado no painel quando as notificações não ligam: facilita achar a variável que falta.
+  const pushMotivo = vapid?.error ?? (vapid ? null : 'O servidor da loja não encontrou VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY nem VAPID_SUBJECT neste deploy. Confira se foram cadastradas no projeto da Vercel que tem o domínio da loja, em Production, e faça um Redeploy.');
+  const notificacoes = createNotificacoesPainel({ db, push: vapid && !vapid.error ? createWebPush({ vapid }) : null, pushMotivo,
     verifyToken, allowedOrigins: [APP_ORIGIN, ...panelOrigins], cronSecret: env.CRON_SECRET || '' });
   app.use(notificacoes.router);
   const notify = (ev) => notificacoes.evento(ev);
