@@ -791,3 +791,8 @@ ol.pick-list { list-style: none; padding: 0; margin-inline: 0; }
 .notif-tipos { border: 0; padding: 0; margin: 0 0 1rem; min-inline-size: 0; }
 .notif-tipos legend { padding: 0; margin-bottom: .5rem; }
 .notif-tipos .check { align-items: flex-start; }
+/* Logos das marcas (Página inicial): quadro escuro igual ao do menu da loja. */
+.marca-logos { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
+.marca-logo { display: grid; gap: 8px; }
+.marca-drop.has-image { aspect-ratio: 16 / 9; background: #05070D; padding: 14px; }
+.marca-drop.has-image img { width: 100%; height: 100%; object-fit: contain; }

@@ -4,7 +4,7 @@
  * Tudo aqui degrada com segurança: enquanto a migração 017 não roda no banco, a loja usa a
  * configuração padrão, não mostra avaliações e não aplica promoções — nunca quebra a página.
  */
-import { categoryGuide, shortcutGuide } from './store-markup.mjs';
+import { categoryGuide, shortcutGuide, brandKey } from './store-markup.mjs';
 import { cardPayments } from './store-config.mjs';
 
 const KEY = /^[A-Za-z0-9][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9][A-Za-z0-9_.-]*){0,3}$/;
@@ -79,6 +79,7 @@ export const defaultHome = () => ({
   featured: [],
   promo_banners: [],
   perks: defaultPerks(),
+  brands: [],
 });
 
 /** Itens padrão da barra do topo (giram da direita para a esquerda quando há mais de um). */
@@ -148,6 +149,9 @@ export function normalizeHome(raw) {
     sections,
     featured: Array.isArray(raw.featured) ? [...new Set(raw.featured.map((s) => str(s, 100)).filter((s) => SLUG.test(s)))].slice(0, 12) : [],
     perks: Array.isArray(raw.perks) ? raw.perks.slice(0, 8).map((p) => ({ icon: PERK_ICONS.includes(p?.icon) ? p.icon : 'check', text: str(p?.text, 90), ...(p?.href ? { href: safeHref(p.href, '') } : {}) })).filter((p) => p.text) : d.perks,
+    // Logos das marcas no menu: { key (nome da marca normalizado), name, image_key }.
+    brands: Array.isArray(raw.brands) ? raw.brands.slice(0, 40).map((b) => ({ key: brandKey(str(b?.key, 80)), name: str(b?.name, 60), image_key: imageKey(b?.image_key) }))
+      .filter((b) => b.key && b.image_key) : [],
     promo_banners: Array.isArray(raw.promo_banners) ? raw.promo_banners.slice(0, 3).map((p) => ({
       active: bool(p?.active), name: str(p?.name, 60), starts_at: when(p?.starts_at), ends_at: when(p?.ends_at), title: str(p?.title, 60), text: str(p?.text, 140),
       label: str(p?.label, 32) || 'Ver produtos', href: safeHref(p?.href), image_key: imageKey(p?.image_key),

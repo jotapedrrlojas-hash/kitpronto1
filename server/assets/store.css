@@ -1129,6 +1129,40 @@ body:has(.card-box) .whatsapp { display: none; }
 .mega-feature b { font: 800 1.5rem/1.05 var(--display); text-transform: uppercase; letter-spacing: -.02em; }
 .mega-feature span { color: rgb(255 255 255 / 72%); font-size: .9rem; }
 .mega-feature em { margin-top: 10px; font-style: normal; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; color: var(--white); }
+/* Cards com foto no menu (capa do painel ou foto do produto mais vendido da categoria). */
+.mega-cols--cards { display: flex; flex-wrap: wrap; gap: 28px 36px; align-items: flex-start; }
+.mega-cols--cards .mega-col { flex: 0 1 200px; }
+.mega-cols--cards .mega-col--cards { flex: 0 0 auto; }
+.mega-cards--2 { --cards: 2; } .mega-cards--3 { --cards: 3; } .mega-cards--4 { --cards: 4; } .mega-cards--5 { --cards: 5; }
+.mega-cols--cards ~ .mega-feature { align-self: flex-start; min-height: 220px; flex-basis: 260px; }
+.mega .mega-cards { display: grid; grid-template-columns: repeat(var(--cards, 1), 150px); gap: 14px; margin-bottom: 8px; }
+.nav .mega a.menu-card { display: grid; gap: 8px; padding: 0; color: var(--ink); text-decoration: none; }
+.nav .mega a.menu-card:hover, .nav .mega a.menu-card:focus-visible { color: var(--blue); transform: none; }
+.menu-card-media { display: block; aspect-ratio: 16 / 10; border-radius: var(--r-md); overflow: hidden; background: var(--blue-soft); }
+.menu-card-media img, .menu-card-media .placeholder { width: 100%; height: 100%; object-fit: cover; transition: transform .35s var(--ease); }
+.menu-card:hover .menu-card-media img, .menu-card:focus-visible .menu-card-media img { transform: scale(1.05); }
+.menu-card-name { font: 800 .82rem/1.15 var(--font); letter-spacing: .06em; text-transform: uppercase; }
+.nav .mega .mega-cards li:last-child a { color: var(--ink); font-size: inherit; }
+.nav .mega .mega-cards li:last-child a:hover { color: var(--blue); }
+.mnav-cards { list-style: none; margin: 6px 0 10px; padding: 0 0 0 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mnav nav .mnav-group a.menu-card { display: grid; gap: 6px; padding: 0; color: var(--white); font: 800 .78rem/1.15 var(--font); letter-spacing: .06em; text-transform: uppercase; }
+.mnav nav .mnav-group a.menu-card[aria-current="page"] { color: var(--blue-light); }
+.mnav-cards .menu-card-media { background: rgb(255 255 255 / 8%); }
+@media (prefers-reduced-motion: reduce) { .menu-card-media img { transition: none; } .menu-card:hover .menu-card-media img { transform: none; } }
+/* Aba Marcas: quadros escuros com o logo (enviado no painel) ou o nome da marca. */
+.mega-brands { flex: 1; }
+.brand-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; }
+.nav .mega a.brand-tile, .mnav nav .mnav-group a.brand-tile { display: grid; place-items: center; aspect-ratio: 16 / 9; padding: 14px 18px; border-radius: var(--r-md);
+  background: radial-gradient(120% 120% at 100% 0%, rgb(39 166 255 / 22%) 0%, transparent 60%), var(--ink); color: var(--white); text-decoration: none; transition: transform .2s var(--ease), box-shadow .2s; }
+.nav .mega a.brand-tile:hover, .nav .mega a.brand-tile:focus-visible { color: var(--white); transform: translateY(-2px); box-shadow: 0 12px 24px -14px rgb(5 7 13 / 60%); }
+.nav .mega .brand-tiles li:last-child a { color: var(--white); font-size: inherit; }
+.brand-tile-logo { display: grid; place-items: center; width: 100%; height: 100%; }
+.brand-tile-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.brand-tile-name { font: 800 1.05rem/1.1 var(--display); letter-spacing: .02em; text-transform: uppercase; text-align: center; }
+.brand-tile[aria-current="page"] { outline: 2px solid var(--blue-light); outline-offset: 2px; }
+.brand-tiles--m { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 4px 0 10px 14px; }
+.mnav nav .mnav-group a.brand-tile { background: rgb(255 255 255 / 8%); padding: 12px; }
+@media (prefers-reduced-motion: reduce) { .nav .mega a.brand-tile { transition: none; } .nav .mega a.brand-tile:hover { transform: none; } }
 .mnav-sub { margin: 10px 0 2px 14px; font: 800 .7rem/1 var(--font); letter-spacing: .14em; text-transform: uppercase; color: var(--cyan); }
 .mnav nav a.is-hot { color: var(--cyan); }
 .mnav-help .fav-count { position: static; margin-left: auto; }

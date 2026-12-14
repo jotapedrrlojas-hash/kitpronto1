@@ -148,22 +148,25 @@ const staticMenu = () => ({
 });
 /** Departamentos agrupados em "Equipamentos" no menu (bolsas, porta-chuteiras, garrafas, acessórios). */
 const GEAR = ['bolsas', 'garrafas', 'acessorios'];
+/** Chave da marca na configuração da loja (nome sem acento, minúsculo, com hífens): a mesma regra do painel. */
+export const brandKey = (name) => String(name ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 /**
  * Menu em grupos com colunas (mega menu no desktop, sanfona no celular). Só entra o que tem produto publicado:
  * o menu do banco já chega sem categorias, departamentos e coleções vazios.
- * Cada grupo: { key, label, href, columns: [{ title, links: [[href, label, key]] }], feature? }.
+ * Cada grupo: { key, label, href, columns: [{ title, links: [[href, label, key, imagem?]] }], feature? }.
+ * Link com imagem (capa do painel ou foto de produto da categoria) vira card com foto no menu.
  */
 const navItems = (menu) => {
   const m = menu?.departments?.length ? menu : staticMenu();
   const dept = (k) => m.departments.find((d) => d.key === k);
-  const catLinks = (d) => d.categories.map((c) => [c.href, c.short ?? c.name, c.slug]);
+  const catLinks = (d) => d.categories.map((c) => [c.href, c.short ?? c.name, c.slug, c.image]);
   const cols = (m.collections ?? []).filter((c) => c.slug !== 'ofertas');
   const offers = (m.collections ?? []).find((c) => c.slug === 'ofertas');
   const groups = [];
   const boots = dept('chuteiras');
   if (boots) {
     const columns = [{ title: 'Modalidade', links: [...catLinks(boots), [boots.href, 'Todas as chuteiras', 'chuteiras']] }];
-    if (cols.length) columns.push({ title: 'Coleções', links: cols.map((c) => [c.href, c.name, 'colecao-' + c.slug]) });
+    if (cols.length) columns.push({ title: 'Coleções', links: cols.map((c) => [c.href, c.name, 'colecao-' + c.slug, c.image]) });
     columns.push({ title: 'Ajuda para escolher', links: [['/guia', 'Qual chuteira para cada piso', 'guia'], ['/guia#tamanhos', 'Guia de tamanhos', 'guia-tamanhos'], ['/comparar', 'Comparar modelos', 'comparar']] });
     const premium = cols.find((c) => c.slug === 'premium');
     groups.push({ key: 'chuteiras', label: 'Chuteiras', href: boots.href, columns,
@@ -171,13 +174,17 @@ const navItems = (menu) => {
   }
   const balls = dept('bolas');
   if (balls) groups.push({ key: 'bolas', label: 'Bolas', href: balls.href, columns: [{ title: 'Bolas por modalidade', links: [...catLinks(balls), [balls.href, 'Todas as bolas', 'bolas']] }] });
+  const shirts = dept('camisas');
+  if (shirts) groups.push({ key: 'camisas', label: 'Camisas', href: shirts.href, columns: [{ title: 'Camisas', links: shirts.categories.length > 1 ? [...catLinks(shirts), [shirts.href, 'Todas as camisas', 'camisas']] : [[shirts.href, shirts.categories[0]?.short ?? shirts.name, 'camisas', shirts.categories[0]?.image || shirts.image]] }] });
   const gear = GEAR.map(dept).filter(Boolean);
   if (gear.length) {
     groups.push({ key: 'equipamentos', label: 'Equipamentos', href: gear[0].href,
-      columns: gear.map((d) => ({ title: d.name, href: d.href, links: d.categories.length > 1 ? [...catLinks(d), [d.href, 'Ver tudo', d.key]] : [[d.href, d.categories[0]?.short ?? d.name, d.key]] })) });
+      columns: gear.map((d) => ({ title: d.name, href: d.href, links: d.categories.length > 1 ? [...catLinks(d), [d.href, 'Ver tudo', d.key]] : [[d.href, d.categories[0]?.short ?? d.name, d.key, d.categories[0]?.image || d.image]] })) });
   }
-  if (cols.length) groups.push({ key: 'colecoes', label: 'Coleções', href: cols[0].href, columns: [{ title: 'Coleções da loja', links: cols.map((c) => [c.href, c.name, 'colecao-' + c.slug]) }] });
+  if (cols.length) groups.push({ key: 'colecoes', label: 'Coleções', href: cols[0].href, columns: [{ title: 'Coleções da loja', links: cols.map((c) => [c.href, c.name, 'colecao-' + c.slug, c.image]) }] });
   if (offers) groups.push({ key: 'ofertas', label: 'Ofertas', href: offers.href, columns: [], hot: true });
+  if (m.brands?.length > 1) groups.push({ key: 'marcas', label: 'Marcas', href: '/catalogo', brands: true,
+    columns: [{ title: 'Compre por marca', links: m.brands.map((b) => [b.href, b.name, 'marca-' + b.slug, b.image]) }] });
   groups.push({ key: 'clientes', label: 'Quem recebeu', href: '/clientes', columns: [] });
   groups.push({ key: 'guia', label: 'Guia', href: '/guia', columns: [] });
   for (const g of groups) g.links = g.columns.flatMap((c) => c.links);
@@ -217,18 +224,36 @@ export function siteHeader({ q = '', cart = null, preview = false, active = '', 
   const current = (key) => active && active === key ? ' aria-current="page"' : '';
   const inGroup = (g) => g.key === active || g.links.some(([, , key]) => key === active);
   const linkList = (links) => `<ul>${links.map(([href, label, key]) => `<li><a href="${esc(href)}"${current(key)}>${esc(label)}</a></li>`).join('')}</ul>`;
+  // Cards com foto: só quando há base de imagens (loja publicada) e o link tem foto; o resto continua em texto.
+  const mediaBase = menu?.mediaBase ?? null;
+  const withPhoto = (links) => (mediaBase ? links.filter((l) => l[3]) : []);
+  const cardList = (links, cls, sizes) => `<ul class="${cls} ${cls}--${Math.min(links.length, 5)}">${links.map(([href, label, key, img]) => `<li><a class="menu-card" href="${esc(href)}"${current(key)}>` +
+    `<span class="menu-card-media">${imageFor({ storage_key: img, alt_text: '' }, mediaBase, { sizes })}</span><span class="menu-card-name">${esc(label)}</span></a></li>`).join('')}</ul>`;
+  const megaBody = (links) => { const cards = withPhoto(links), rest = links.filter((l) => !cards.includes(l));
+    return (cards.length ? cardList(cards, 'mega-cards', '180px') : '') + (rest.length ? linkList(rest) : ''); };
+  const hasCards = (g) => g.columns.some((c) => withPhoto(c.links).length);
+  // Marcas: sempre em quadros; com logo enviado no painel mostra o logo, sem logo mostra o nome.
+  const brandList = (links, cls) => `<ul class="${cls}">${links.map(([href, label, key, img]) => `<li><a class="brand-tile" href="${esc(href)}"${current(key)}>` +
+    (img && mediaBase ? `<span class="brand-tile-logo">${imageFor({ storage_key: img, alt_text: label }, mediaBase, { sizes: '160px' })}</span>` : `<span class="brand-tile-name">${esc(label)}</span>`) +
+    '</a></li>').join('')}</ul>`;
   // Desktop: mega menu abre no passar do mouse ou no foco do teclado (sem JavaScript); Esc fecha (ui.js).
-  const desktop = groups.map((g) => g.columns.length
+  const desktop = groups.map((g) => g.brands
+    ? `<div class="nav-group${inGroup(g) ? ' is-current' : ''}" data-nav-group><a class="nav-top" href="${esc(g.href)}" aria-haspopup="true"${current(g.key)}>${esc(g.label)}${icon('down', 14)}</a>` +
+      `<div class="mega" role="group" aria-label="${esc(g.label)}"><div class="wrap mega-inner"><div class="mega-brands"><p class="mega-title">${esc(g.columns[0].title)}</p>${brandList(g.links, 'brand-tiles')}</div></div></div></div>`
+    : g.columns.length
     ? `<div class="nav-group${inGroup(g) ? ' is-current' : ''}" data-nav-group><a class="nav-top" href="${esc(g.href)}" aria-haspopup="true"${current(g.key)}>${esc(g.label)}${icon('down', 14)}</a>` +
       `<div class="mega" role="group" aria-label="${esc(g.label)}"><div class="wrap mega-inner">` +
-      `<div class="mega-cols mega-cols--${Math.min(g.columns.length, 4)}">${g.columns.map((c) => `<div class="mega-col"><p class="mega-title">${c.href ? `<a href="${esc(c.href)}">${esc(c.title)}</a>` : esc(c.title)}</p>${linkList(c.links)}</div>`).join('')}</div>` +
+      `<div class="mega-cols mega-cols--${Math.min(g.columns.length, 4)}${hasCards(g) ? ' mega-cols--cards' : ''}">${g.columns.map((c) => `<div class="mega-col${withPhoto(c.links).length ? ' mega-col--cards' : ''}"><p class="mega-title">${c.href ? `<a href="${esc(c.href)}">${esc(c.title)}</a>` : esc(c.title)}</p>${megaBody(c.links)}</div>`).join('')}</div>` +
       (g.feature ? `<a class="mega-feature" href="${esc(g.feature.href)}"><small>${esc(g.feature.kicker)}</small><b>${esc(g.feature.title)}</b><span>${esc(g.feature.text)}</span><em>Ver agora ${icon('arrow', 16)}</em></a>` : '') +
       '</div></div></div>'
     : `<a class="nav-top${g.hot ? ' nav-top--hot' : ''}" href="${esc(g.href)}"${current(g.key)}>${g.hot ? icon('tag', 15) : ''}${esc(g.label)}</a>`).join('');
   // Celular: cada grupo é uma sanfona com as subcategorias (sem rolar a página inteira).
-  const mobile = groups.map((g) => g.columns.length
+  const mobile = groups.map((g) => g.brands
+    ? `<details class="mnav-group"${inGroup(g) ? ' open' : ''}><summary>${esc(g.label)}${icon('down', 18)}</summary>${brandList(g.links, 'brand-tiles brand-tiles--m')}</details>`
+    : g.columns.length
     ? `<details class="mnav-group"${inGroup(g) ? ' open' : ''}><summary>${esc(g.label)}${icon('down', 18)}</summary>${g.columns.map((c) =>
-      (g.columns.length > 1 ? `<p class="mnav-sub">${esc(c.title)}</p>` : '') + c.links.map(([href, label, key]) => `<a href="${esc(href)}"${current(key)}>${esc(label)}${icon('chevron', 16)}</a>`).join('')).join('')}</details>`
+      (g.columns.length > 1 ? `<p class="mnav-sub">${esc(c.title)}</p>` : '') + (() => { const cards = withPhoto(c.links);
+        return (cards.length ? cardList(cards, 'mnav-cards', '42vw') : '') + c.links.filter((l) => !cards.includes(l)).map(([href, label, key]) => `<a href="${esc(href)}"${current(key)}>${esc(label)}${icon('chevron', 16)}</a>`).join(''); })()).join('')}</details>`
     : `<a href="${esc(g.href)}"${current(g.key)}${g.hot ? ' class="is-hot"' : ''}>${esc(g.label)}${icon('chevron', 18)}</a>`).join('');
   return `${topBar(topbar)}<header class="site-head" data-site-head>
   <div class="wrap head">
