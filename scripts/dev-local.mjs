@@ -160,7 +160,7 @@ const localOrigin = (req) => (req.get('host') === `localhost:${PORT}` ? `http://
 app.get('/admin/conexao.js', (req, res) => res.type('application/javascript').send(
   `export const endpoint=${JSON.stringify(localOrigin(req) + '/local-supabase')};\nexport const loja=${JSON.stringify(localOrigin(req))};\nexport const key="local";\n`));
 app.get('/admin/:file', async (req, res) => {
-  if (!/^[a-z0-9-]+\.(js|css|ico|png|webmanifest)$/.test(req.params.file)) return res.status(404).end();
+  if (!/^[a-z0-9-]+\.(m?js|css|ico|png|webmanifest)$/.test(req.params.file)) return res.status(404).end();
   const ext = req.params.file.split('.').pop();
   if (req.params.file === 'sw.js') res.set('Service-Worker-Allowed', '/admin');
   const binario = ext === 'ico' || ext === 'png';

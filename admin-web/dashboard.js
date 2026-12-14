@@ -1,5 +1,5 @@
 // Dashboard e relatórios: somente números reais do banco. Sem dados, mostra zero ou estado vazio.
-import { esc, icon, brl, num, badgePedido, empty, cabecalho, graficoBarras, dataHora, relativo, situacoesPedido, tabela } from './ui.js';
+import { esc, icon, brl, num, badgePedido, gatewayForma, empty, cabecalho, graficoBarras, dataHora, relativo, situacoesPedido, tabela } from './ui.js';
 import { exportar } from './relatorios.js';
 
 const hojeSP = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -113,7 +113,7 @@ export async function dashboard(box, ctx) {
       { chave: 'numero', titulo: 'Pedido', html: (r) => `<b>#${esc(r.numero)}</b>`, sort: false },
       { chave: 'pago', titulo: 'Pago em', html: (r) => esc(dataHora(r.pago)), sort: false },
       { chave: 'status', titulo: 'Situação', html: (r) => badgePedido(r.status), sort: false },
-      { chave: 'gateway', titulo: 'Gateway', html: (r) => esc(r.gateway === 'vizzionpay' ? 'VizzionPay' : r.gateway === 'omegapay' ? 'OmegaPay' : r.gateway === 'paradise' ? 'Paradise' : r.gateway), sort: false },
+      { chave: 'gateway', titulo: 'Gateway / forma', html: (r) => esc(gatewayForma(r.gateway, r.metodo)), sort: false },
       { chave: 'centavos', titulo: 'Valor', classe: 'num', html: (r) => `<b>${esc(brl(r.centavos))}</b>${r.desconto ? `<small class="muted"> (−${esc(brl(r.desconto))} cupom)</small>` : ''}`, sort: false },
     ], pend.ultimos_pagos, { vazio: 'Nenhum pagamento confirmado ainda.' }) : '<div class="card-body">' + empty({ icone: 'card', titulo: 'Sem acesso aos pagamentos' }) + '</div>'}</div></section>` +
     `<section class="card"><div class="card-head"><h2>Atividade recente</h2></div><div class="card-body">${ativ ? (feed ? `<ul class="feed">${feed}</ul>` : empty({ icone: 'clock', titulo: 'Nenhum evento ainda', texto: 'Mudanças de situação dos pedidos e avaliações enviadas pelo site aparecem aqui.' })) :

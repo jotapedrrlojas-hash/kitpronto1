@@ -84,6 +84,7 @@ export const icon = (name, size = 20) =>
 /** Logotipo do painel (mesmo símbolo da loja). */
 export const logo = '<svg class="logo-mark" aria-hidden="true" viewBox="0 0 40 40" width="34" height="34"><rect width="40" height="40" rx="10" fill="#086BFF"/><path d="M11 26 19.5 9h10L21 26z" fill="#fff"/><path d="M9 31h19" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg>';
 
+export { gatewayForma } from './forma-pagamento.mjs';
 export const badge = (texto, tom = 'neutral') => `<span class="badge badge--${tom}">${esc(texto)}</span>`;
 
 export const situacoesPedido = {

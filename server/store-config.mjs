@@ -58,6 +58,9 @@ export const cardPayments = (() => {
   const mp = /^(APP_USR|TEST)-/.test(env('MERCADOPAGO_PUBLIC_KEY')) && /^(APP_USR|TEST)-/.test(env('MERCADOPAGO_ACCESS_TOKEN'));
   return Boolean((sk && pk && sk[1] === pk[1]) || mp);
 })();
+/** Quem processa o cartão na loja (mesma prioridade de server/app.mjs: com as chaves do Mercado Pago, ele; senão, Stripe). */
+export const cardProviderName = !cardPayments ? null
+  : /^(APP_USR|TEST)-/.test(env('MERCADOPAGO_PUBLIC_KEY')) && /^(APP_USR|TEST)-/.test(env('MERCADOPAGO_ACCESS_TOKEN')) ? 'Mercado Pago' : 'Stripe';
 /**
  * Bandeiras de cartão exibidas na loja (ícones). Só mostre o que o gateway realmente aceita.
  * Conta Stripe no Brasil: Visa e Mastercard (a documentação da Stripe exclui American Express no Brasil e não
@@ -165,6 +168,15 @@ export const rastrocode = {
 };
 
 /** Link de atendimento com mensagem inicial. Sem número configurado, não há botão. */
+/**
+ * Nome com que o recebedor do Pix do Mercado Pago aparece no app do banco (MERCADOPAGO_PIX_RECEBEDOR).
+ * Só preencha depois de conferir num pagamento real; vazio, a tela do Pix não cita nome (nunca deduzido do QR Code).
+ */
+export const pixRecipientName = (() => {
+  const v = env('MERCADOPAGO_PIX_RECEBEDOR').replace(/\s+/g, ' ').trim();
+  return /^[\p{L}][\p{L}0-9 .,'&-]{2,79}$/u.test(v) ? v : '';
+})();
+
 export function whatsappLink(message) {
   if (!site.whatsapp) return null;
   const text = typeof message === 'string' && message.trim() ? message.trim().slice(0, 400) : 'Olá! Vim pelo site da SportsChuteiras e gostaria de tirar uma dúvida.';

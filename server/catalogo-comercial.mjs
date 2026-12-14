@@ -8,6 +8,8 @@
 import { categoryGuide, categoryLink } from './store-markup.mjs';
 
 /** Departamentos na ordem do menu. As chuteiras são as protagonistas e vêm primeiro. */
+import { textoRegra } from '../admin-web/regra-promocao.mjs';
+
 export const DEPARTMENTS = [
   ['chuteiras', 'Chuteiras'],
   ['bolas', 'Bolas'],
@@ -95,7 +97,13 @@ export function merchRepository(db, { log = console.error, ttl = 60_000 } = {}) 
     try {
       const { rows } = await db.query('SELECT id, combo_label FROM sports.public_campaign_combos WHERE id = ANY($1::bigint[])', [[...new Set(result.rows.map((r) => r[key]))]]);
       const label = new Map(rows.map((r) => [String(r.id), r.combo_label]));
-      return { rows: result.rows.map((r) => ({ ...r, combo_label: label.get(String(r[key])) ?? null })) };
+      result = { rows: result.rows.map((r) => ({ ...r, combo_label: label.get(String(r[key])) ?? null })) };
+    } catch { /* sem a migração 021: sem combo */ }
+    // Promoção principal e nome curto do brinde (migração 043); sem ela, nenhuma é a principal.
+    try {
+      const { rows } = await db.query('SELECT id, featured, gift_label FROM sports.public_campaign_promo WHERE id = ANY($1::bigint[])', [[...new Set(result.rows.map((r) => r[key]))]]);
+      const extra = new Map(rows.map((r) => [String(r.id), r]));
+      return { rows: result.rows.map((r) => ({ ...r, featured: Boolean(extra.get(String(r[key]))?.featured), gift_label: extra.get(String(r[key]))?.gift_label ?? null })) };
     } catch { return result; }
   };
   return {
@@ -137,10 +145,21 @@ export function merchRepository(db, { log = console.error, ttl = 60_000 } = {}) 
       for (const r of rows) (out[r.slug] ??= []).push(r);
       return out;
     }),
-    /** Campanhas vigentes para a vitrine "Promoções especiais". */
+    /** Campanhas vigentes para a vitrine "Promoções especiais" (a principal primeiro). */
     activeCampaigns: () => safe([], async () => {
-      const { rows } = await withCombos(await db.query('SELECT * FROM sports.public_campaigns ORDER BY ends_at, id LIMIT 6'), 'id');
-      return rows;
+      const { rows } = await withCombos(await db.query('SELECT * FROM sports.public_campaigns ORDER BY ends_at, id LIMIT 20'), 'id');
+      return rows.sort((a, b) => Number(b.featured) - Number(a.featured)).slice(0, 6);
+    }),
+    /** Promoção principal em vigor (migração 043), com o primeiro produto participante; null sem ela. */
+    featuredCampaign: () => safe(null, async () => {
+      const { rows } = await withCombos(await db.query('SELECT pc.* FROM sports.public_campaigns pc JOIN sports.public_campaign_promo pp ON pp.id = pc.id AND pp.featured'), 'id');
+      const c = rows[0];
+      if (!c) return null;
+      if (c.scope === 'products') {
+        const { rows: [p] } = await db.query('SELECT slug FROM sports.products WHERE slug = ANY($1::text[]) AND published_at <= now() ORDER BY array_position($1::text[], slug) LIMIT 1', [c.product_slugs ?? []]).catch(() => ({ rows: [] }));
+        c.first_product = p?.slug ?? null;
+      }
+      return c;
     }),
     /**
      * Benefícios do carrinho calculados pelo banco: { discount_cents, discount, gifts[], hints[] }.
@@ -156,24 +175,13 @@ export function merchRepository(db, { log = console.error, ttl = 60_000 } = {}) 
 }
 export const noBenefits = () => ({ discount_cents: 0, discount: null, gifts: [], hints: [] });
 
-/** Texto curto e verdadeiro da campanha (selo do card e lista da página do produto). */
-export function campaignLabel(c, brl) {
-  // Onde a regra vale, dito como a regra realmente é (departamento, coleção ou produtos selecionados).
-  const dept = DEPARTMENTS.find(([k]) => k === c.scope_value)?.[1];
-  const scopeText = c.scope === 'department' && dept ? `na compra de ${dept.toLowerCase()}`
-    : c.scope === 'collection' ? `na compra de produtos da coleção ${c.scope_value === 'premium' ? 'Premium' : c.scope_value}`
-    : c.scope === 'products' || c.scope === 'category' ? 'na compra de produtos selecionados' : '';
-  const cond = [
-    c.min_quantity > 1 ? `na compra de ${c.min_quantity} itens${c.scope === 'all' ? '' : ' participantes'}` : scopeText,
-    c.min_subtotal_cents > 0 ? `em compras a partir de ${brl(c.min_subtotal_cents)}` : '',
-  ].filter(Boolean).join(' e ');
-  // Combo (migração 021): a regra só vale levando também um item do segundo grupo.
-  const combo = c.combo_label ? ` levando também ${c.combo_label}` : '';
-  if (c.benefit === 'gift') return `Ganhe ${c.gift_name ?? 'um brinde'}${cond ? ' ' + cond : ''}${combo}`;
-  if (combo && c.benefit === 'percent') return `${c.value}% off no combo${cond ? ' ' + cond : ''}${combo}`;
-  if (combo) return `${brl(c.value)} off no combo${cond ? ' ' + cond : ''}${combo}`;
-  if (c.benefit === 'percent') return `${c.value}% off no carrinho${cond ? ' ' + cond : ''}`;
-  return `${brl(c.value)} off no carrinho${cond ? ' ' + cond : ''}`;
-}
+/**
+ * Texto da regra da campanha (selo, página do produto, home e carrinho): o mesmo texto do painel
+ * (admin-web/regra-promocao.mjs), escrito a partir dos campos da regra, nunca de um texto livre.
+ */
+export const campaignLabel = (c, brl) => textoRegra(promoShape(c), brl);
+/** Campanha da loja (public_campaigns / campaigns_for_products) no formato de admin-web/regra-promocao.mjs. */
+export const promoShape = (c) => ({ benefit: c.benefit, value: c.value, scope: c.scope, scope_value: c.scope_value, min_quantity: c.min_quantity,
+  min_subtotal_cents: c.min_subtotal_cents, gift: c.gift_label || c.gift_name || '', combo_label: c.combo_label || '' });
 /** Selo curto para os cards. */
 export const campaignBadge = (c) => (c.combo_label && c.benefit !== 'gift' ? 'Combo com desconto' : c.benefit === 'gift' ? 'Ganhe brinde' : c.benefit === 'percent' ? `−${c.value}% no carrinho` : 'Desconto no carrinho');

@@ -4,7 +4,7 @@
  * Identidade oficial: azul #086BFF · preto #101214 · branco (apoio: grafite, off-white e cinza).
  * Azul = marca e navegação. Verde #22C55E só nas ações de compra (.button--buy). O produto é o protagonista.
  */
-import { site, whatsappLink, needsConsent, hasAnalytics, analytics, shippingOptions, publicOrigin, cardPayments, payMethodsText } from './store-config.mjs';
+import { site, whatsappLink, needsConsent, hasAnalytics, analytics, shippingOptions, publicOrigin, cardPayments, cardProviderName, payMethodsText } from './store-config.mjs';
 import { IMAGE_WIDTHS, imagePath } from './imagens.mjs';
 import { paymentBadges } from './pagamento-icones.mjs';
 
@@ -570,7 +570,7 @@ export function trustGrid(c = {}) {
     ['box', 'Pedido acompanhado', 'Consulte as etapas registradas do seu pedido na página de rastreio.', '/rastrear-pedido'],
     ['swap', 'Trocas e devoluções', 'Arrependimento em até 7 dias do recebimento, conforme o CDC.', '/trocas-e-devolucoes'],
     ['chat', 'Atendimento', `${site.support.hours}.`, '/contato'],
-    ['shield', 'Compra segura', 'Preço e estoque conferidos no servidor; pagamento processado ' + (cardPayments ? 'pelo provedor Pix ou pela Stripe (cartão).' : 'pelo provedor Pix.'), '/termos'],
+    ['shield', 'Compra segura', 'Preço e estoque conferidos no servidor; pagamento processado ' + (cardPayments ? `pelo provedor Pix ou pelo ${cardProviderName} (cartão).` : 'pelo provedor Pix.'), '/termos'],
   ];
   return `<section class="wrap section trust" aria-labelledby="trust-title"><div class="sec-head"><div><p class="kicker">${esc(c.kicker || 'Compre com tranquilidade')}</p><h2 id="trust-title">${esc(c.title || 'Do clique ao gramado')}</h2>${c.text ? `<p class="sec-lede">${esc(c.text)}</p>` : ''}</div></div><ul class="trust-grid">${items.map(([ic, title, text, href]) =>
     `<li><a href="${href}">${icon(ic, 24)}<b>${esc(title)}</b><span>${esc(text)}</span></a></li>`).join('')}</ul></section>`;

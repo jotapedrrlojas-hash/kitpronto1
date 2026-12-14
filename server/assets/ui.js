@@ -893,6 +893,49 @@
     if (!first || (has && !first.has)) store.set(FIRST, { has: has, utm: utm, pagina: location.pathname, em: Date.now() });
   })();
 
+  /* Brinde ganho no carrinho: confetes uma vez por brinde (some sozinho; sem animação para quem prefere menos movimento). */
+  (function () {
+    var box = $('[data-gift-won]');
+    if (!box) return;
+    var key = 'sc_brinde_festa', sku = box.getAttribute('data-gift-won');
+    try { if (sessionStorage.getItem(key) === sku) return; sessionStorage.setItem(key, sku); } catch (e) { /* sem storage: festeja mesmo assim */ }
+    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var layer = document.createElement('div');
+    layer.className = 'confetti';
+    layer.setAttribute('aria-hidden', 'true');
+    var colors = ['#FFD84D', '#16A34A', '#2563EB', '#EF4444', '#F97316', '#FFFFFF'];
+    for (var i = 0; i < 90; i++) {
+      var p = document.createElement('i');
+      p.style.setProperty('--x', (Math.random() * 100).toFixed(1) + 'vw');
+      p.style.setProperty('--dx', ((Math.random() - 0.5) * 30).toFixed(1) + 'vw');
+      p.style.setProperty('--r', Math.round(Math.random() * 720 - 360) + 'deg');
+      p.style.setProperty('--d', (1.6 + Math.random() * 1.4).toFixed(2) + 's');
+      p.style.setProperty('--w', (Math.random() * 0.35).toFixed(2) + 's');
+      p.style.setProperty('--c', colors[i % colors.length]);
+      layer.appendChild(p);
+    }
+    document.body.appendChild(layer);
+    box.classList.add('is-celebrating');
+    setTimeout(function () { layer.remove(); box.classList.remove('is-celebrating'); }, 3600);
+  })();
+
+  /* Tabela de medidas: abre a janela (sem JavaScript o link leva ao guia) e destaca a numeração escolhida. */
+  (function () {
+    var dialog = $('[data-size-chart]');
+    if (!dialog || typeof dialog.showModal !== 'function') return;
+    var mark = function () {
+      var sel = document.querySelector('.size-option input:checked');
+      var size = sel ? sel.value.split('|')[0] : '';
+      dialog.querySelectorAll('[data-chart-size]').forEach(function (tr) { tr.classList.toggle('is-on', tr.getAttribute('data-chart-size') === size); });
+    };
+    document.addEventListener('click', function (e) {
+      var link = e.target.closest && e.target.closest('[data-size-chart-open]');
+      if (!link) return;
+      e.preventDefault(); mark(); dialog.showModal();
+    });
+    dialog.addEventListener('click', function (e) { if (e.target === dialog) dialog.close(); });
+  })();
+
   /* Pop-up "Ganhe 15% OFF" (WhatsApp). */
   (function () {
     var dialog = $('[data-wpop]');

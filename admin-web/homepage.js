@@ -5,11 +5,19 @@ import { escolherProdutos, baseProdutos } from './seletor-produtos.js';
 import { slugify } from './pastas-plano.js';
 import { carregarHome, barraPublicacao, ligarBarra, SECOES, CATS, TEXTOS, LIMITE, ICONES_VANTAGEM, vantagensPadrao, topoPadrao } from './home-estado.js';
 
+/** Tabela inicial (Adidas), a mesma da loja enquanto nada for salvo: [BR, EUR, US, CM]. */
+const TABELA_PADRAO = () => [{ key: 'adidas', name: 'Adidas', rows: [['36', '38 2/3', '6', '24'], ['37', '39 1/3', '6.5', '24.5'], ['38', '40', '7', '25'], ['39', '41 1/3', '8', '26'],
+  ['40', '42', '8.5', '26.5'], ['41', '43 1/3', '9.5', '27.5'], ['42', '44', '10', '28'], ['43', '45 1/3', '11', '29'], ['44', '46', '11.5', '29.5']] }];
+/** Texto do painel (uma linha por numeração: "40; 42; 8.5; 26.5") ↔ linhas da tabela. */
+const tabelaTexto = (rows) => rows.map((r) => r.join('; ')).join('\n');
+const lerTabela = (txt) => String(txt).split('\n').map((l) => l.split(/[;\t]/).map((x) => x.trim().slice(0, 10))).filter((r) => r[0]).map((r) => [0, 1, 2, 3].map((i) => r[i] || ''));
+
 export async function homepage(box, ctx) {
   const h = await carregarHome(ctx);
   if (!ctx.ativo()) return;
   let cfg = structuredClone(h.config);
   if (!Array.isArray(cfg.brands)) cfg.brands = [];
+  if (!Array.isArray(cfg.size_charts)) cfg.size_charts = TABELA_PADRAO();
   const inicial = JSON.stringify(cfg);
   let marcas = []; // nomes das marcas com produto na base (para enviar o logo de cada uma)
   const info = new Map(); // slug → produto da base (nome, foto, categoria, preço)
@@ -73,6 +81,12 @@ export async function homepage(box, ctx) {
             : `<div class="row"><button type="button" class="btn btn--secondary btn--sm" data-cat-produto="${i}">${icon('image', 16)} Escolher produto</button></div>`) +
           '<small class="field-help">Se ficar vazio, a loja escolhe um modelo da categoria.</small></div>') +
         '</div>'; }).join('') + '</div></section>' +
+      // Tabelas de medidas por marca (página do produto → "Tabela de medidas")
+      `<section class="card"><div class="card-head"><div><h2>Tabelas de medidas</h2><p>Aparecem no botão “Tabela de medidas” da página de cada chuteira, pela marca do produto. Uma linha por numeração, com as colunas separadas por ponto e vírgula: <b>BR; EUR/FR; US; CM</b> (ex.: <span class="mono">40; 42; 8.5; 26.5</span>). Marca sem tabela mostra só o passo a passo de como medir. Use a tabela oficial de cada marca.</p></div></div><div class="card-body form">` +
+      [...new Set([...cfg.size_charts.map((c) => c.name), ...marcas])].filter(Boolean).map((nome) => { const k = slugify(nome), c = cfg.size_charts.find((x) => x.key === k);
+        return `<details class="fieldset"${c ? ' open' : ''}><summary><b>${esc(nome)}</b> <small class="muted">${c ? c.rows.length + ' numerações' : 'sem tabela'}</small></summary>` +
+          campo('Linhas (BR; EUR/FR; US; CM)', `<textarea rows="${Math.min(16, Math.max(4, (c?.rows.length || 0) + 1))}" class="mono" data-tabela="${esc(k)}" data-tabela-nome="${esc(nome)}" placeholder="40; 42; 8.5; 26.5">${esc(c ? tabelaTexto(c.rows) : '')}</textarea>`, 'Deixe vazio para não mostrar tabela desta marca.') + '</details>'; }).join('') +
+      '</div></section>' +
       // Logos das marcas (aba "Marcas" do menu da loja)
       `<section class="card"><div class="card-head"><div><h2>Logos das marcas</h2><p>Aba “Marcas” do menu da loja: aparecem as marcas com produto publicado (até 12). Marca sem logo aparece com o nome. Use logo <b>branco com fundo transparente</b> (PNG ou WebP), porque o quadro é escuro.</p></div></div><div class="card-body">` +
       (marcas.length ? `<div class="marca-logos">${marcas.map((nome) => { const k = slugify(nome), b = cfg.brands.find((x) => x.key === k); return `<div class="marca-logo">` +
@@ -136,6 +150,12 @@ export async function homepage(box, ctx) {
       z.ondragleave = () => z.classList.remove('is-over');
       z.ondrop = (e) => { e.preventDefault(); z.classList.remove('is-over'); enviar(e.dataTransfer.files[0]); };
     }
+    for (const t of box.querySelectorAll('[data-tabela]')) t.oninput = () => {
+      const rows = lerTabela(t.value), k = t.dataset.tabela;
+      cfg.size_charts = cfg.size_charts.filter((c) => c.key !== k);
+      if (rows.length) cfg.size_charts.push({ key: k, name: t.dataset.tabelaNome, rows });
+      marcar();
+    };
     for (const b of box.querySelectorAll('[data-marca-limpar]')) b.onclick = () => { cfg.brands = cfg.brands.filter((x) => x.key !== b.dataset.marcaLimpar); desenhar(); };
     for (const z of box.querySelectorAll('[data-marca-drop]')) {
       const enviar = async (arquivo) => {
@@ -182,7 +202,7 @@ export async function homepage(box, ctx) {
       try {
         // Mescla com a versão mais recente dos banners (a tela Banners pode ter salvo antes).
         const atual = structuredClone(h.config);
-        await h.salvar({ ...atual, topbar: cfg.topbar, sections: cfg.sections, featured: cfg.featured, categories: cfg.categories, brands: cfg.brands, perks: cfg.perks.map((k) => ({ ...k, text: k.text.trim() })).filter((k) => k.text) });
+        await h.salvar({ ...atual, topbar: cfg.topbar, sections: cfg.sections, featured: cfg.featured, categories: cfg.categories, brands: cfg.brands, size_charts: cfg.size_charts, perks: cfg.perks.map((k) => ({ ...k, text: k.text.trim() })).filter((k) => k.text) });
         ctx.sujo = null; ctx.aviso('Rascunho salvo. Abra a prévia e publique quando estiver pronto.'); ctx.recarregar();
       } catch (e) { ctx.falha(e); }
     });

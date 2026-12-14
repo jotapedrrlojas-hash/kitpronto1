@@ -167,16 +167,46 @@ function campaignHref(c, firstProduct) {
   return '/catalogo';
 }
 
+const promoDate = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+/** Letra miúda da promoção: validade, estoque do brinde e como entra no carrinho (o mesmo texto em toda a loja). */
+const promoFine = (c) => `Válido até ${promoDate(c.ends_at)}` + (c.benefit === 'gift' ? ', enquanto durar o estoque do brinde. O brinde entra sozinho no carrinho, por R$ 0,00.' : '. O desconto aparece no carrinho.');
+
+/**
+ * Promoção principal (migração 043): a regra do painel, em destaque logo abaixo do banner da home.
+ * O texto é o mesmo da página do produto e do carrinho (admin-web/regra-promocao.mjs).
+ */
+function promoMain(c, base) {
+  if (!c) return '';
+  return `<section class="wrap promo-main" aria-label="Promoção em vigor"><a class="promo-main-card" href="${esc(campaignHref(c, c.first_product))}">` +
+    (c.benefit === 'gift' && c.gift_image && base ? `<span class="promo-main-art">${imageFor({ storage_key: c.gift_image, alt_text: '' }, base, { sizes: '120px' })}</span>` : `<span class="promo-main-art promo-main-art--icon" aria-hidden="true">${icon(c.benefit === 'gift' ? 'gift' : 'tag', 30)}</span>`) +
+    `<span class="promo-main-copy"><small>${c.benefit === 'gift' ? 'Promoção automática · brinde' : 'Promoção automática'}</small><b>${esc(campaignLabel(c, brl))}.</b><span>${esc(promoFine(c))}</span></span>` +
+    `<em>Ver produtos participantes ${icon('arrow', 16)}</em></a></section>`;
+}
+
+/**
+ * Promessas de pagamento que o checkout cumpre: textos do painel com parcelas ("6x sem juros") viram o
+ * parcelamento real do Mercado Pago; brinde fica a cargo da promoção (nunca uma promessa solta).
+ */
+const INSTALLMENT_CLAIM = /\b\d{1,2}\s*x\b|parcel|sem\s+juros/i;
+export function truthfulPerk(text, q) {
+  if (/brinde/i.test(text)) return null;
+  if (!INSTALLMENT_CLAIM.test(text)) return text;
+  if (!cardPayments) return null;
+  if (q?.maxInterestFree > 1) return `Em até ${q.maxInterestFree}x sem juros no cartão`;
+  if (q?.last?.n > 1) return `Parcele em até ${q.last.n}x no cartão`;
+  return 'Cartão de crédito à vista ou parcelado';
+}
+
 /** "Promoções especiais": campanhas vigentes de brinde ou desconto, com a condição real e a data de fim. */
 function campaignCards(campaigns, base, c = {}) {
+  campaigns = campaigns.filter((c) => !c.featured);
   if (!campaigns.length) return '';
-  const date = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
   return `<section class="wrap section campaigns" aria-labelledby="camp-title"><div class="sec-head"><div><p class="kicker">${esc(c.kicker || 'Promoções especiais')}</p>` +
     `<h2 id="camp-title">${esc(c.title || 'Vantagens em vigor')}</h2>${c.text ? `<p class="sec-lede">${esc(c.text)}</p>` : ''}</div></div><div class="campaign-cards">` +
     campaigns.map((c) => `<a class="campaign-card campaign-card--${c.benefit === 'gift' ? 'gift' : 'off'}" href="${esc(campaignHref(c, c.first_product))}">` +
       (c.benefit === 'gift' && c.gift_image && base ? `<span class="campaign-art">${imageFor({ storage_key: c.gift_image, alt_text: '' }, base, { sizes: '160px' })}</span>` : `<span class="campaign-art campaign-art--icon" aria-hidden="true">${icon(c.benefit === 'gift' ? 'box' : 'tag', 36)}</span>`) +
       `<span class="campaign-copy"><small>${c.benefit === 'gift' ? 'Brinde' : 'Desconto no carrinho'}</small><b>${esc(c.headline || c.name)}</b>` +
-      `<span>${esc(campaignLabel(c, brl))}. Válido até ${esc(date(c.ends_at))}${c.benefit === 'gift' ? ', enquanto durar o estoque do brinde' : ''}.</span>` +
+      `<span>${esc(campaignLabel(c, brl))}. ${esc(promoFine(c))}</span>` +
       `<em>Ver produtos ${icon('arrow', 16)}</em></span></a>`).join('') + '</div></section>';
 }
 
@@ -273,6 +303,7 @@ function home({ settings, recent, bestSellers, offers, featured, heroPool = [], 
     bodyClass: 'page-home',
     body: (preview ? '<p class="preview-flag">Pré-visualização do rascunho · não publicado</p>' : '') +
       (hero(settings.banners, heroProducts, base) || `<h1 class="visually-hidden">${esc(site.name)}: chuteiras de campo, society, futsal e trava mista</h1>`) + '<!--lembrete-carrinho-->' +
+      promoMain(settings.promo, base) +
       (conversion.countdown?.places.includes('home') ? countdownBlock(conversion.countdown) : '') +
       homeSections(settings.sections.filter((s) => s.active).map((s) => [s.id, blocks[s.id]?.() ?? ''])),
   });
@@ -408,6 +439,28 @@ function catalog(f, data, meta, base, ui = {}, { ratings = {}, promos = {}, tags
 }
 
 /* ------------------------------------------------------------------ PRODUTO */
+/**
+ * Janela "Tabela de medidas": tabela da marca (Painel → Página inicial → Tabelas de medidas) e como medir.
+ * Sem tabela cadastrada para a marca, mostra só o passo a passo e o atendimento (nunca uma tabela inventada).
+ */
+function sizeChartDialog(p, chart, availableSizes = []) {
+  const brand = chart?.name || p.brand_name || '';
+  const help = whatsappLink() ? whatsappLink(`Olá! Quero ajuda com a numeração do produto ${p.product_name}.`) : '/contato';
+  const table = chart?.rows?.length
+    ? `<p class="muted">Medidas ${esc(brand ? 'da ' + brand : '')}. Entre dois números, escolha o maior.</p><div class="size-table-wrap"><table class="size-table">` +
+      `<thead><tr><th scope="col">Tamanho${brand ? ' ' + esc(brand) : ''} BR</th><th scope="col">EUR/FR</th><th scope="col">US</th><th scope="col">CM</th></tr></thead><tbody>` +
+      chart.rows.map(([br, eur, us, cm]) => `<tr data-chart-size="${esc(br)}"${availableSizes.includes(br) ? '' : ' class="is-off"'}><th scope="row">${esc(br)}</th><td>${esc(eur)}</td><td>${esc(us)}</td><td>${esc(cm)}</td></tr>`).join('') +
+      '</tbody></table></div>'
+    : `<p class="notice">Ainda não temos a tabela de medidas${brand ? ' da ' + esc(brand) : ''}. Meça a palmilha (passo 1) e <a href="${esc(help)}"${whatsappLink() ? ' target="_blank" rel="noopener"' : ''}>fale com o atendimento</a>: indicamos a numeração certa.</p>`;
+  return `<dialog class="size-chart" data-size-chart aria-labelledby="size-chart-title"><div class="size-chart-head"><h2 id="size-chart-title">Tabela de medidas</h2>` +
+    `<form method="dialog"><button class="icon-btn" aria-label="Fechar">${icon('close', 22)}</button></form></div><div class="size-chart-body">${table}` +
+    '<h3 class="size-chart-how">Como medir</h3><ol class="size-steps">' +
+    `<li><span class="size-step-ico">${icon('ruler', 22)}</span><div><b>Meça a palmilha</b><p>Tire a palmilha de uma chuteira ou tênis que fica confortável e meça com uma régua do calcanhar à ponta. Compare os centímetros com a coluna CM.</p></div></li>` +
+    `<li><span class="size-step-ico">${icon('tag', 22)}</span><div><b>Confira a etiqueta</b><p>A etiqueta dentro da lingueta de um calçado seu mostra os tamanhos BR, US, EUR e os centímetros (CM). Use como referência.</p></div></li>` +
+    `<li><span class="size-step-ico">${icon('check', 22)}</span><div><b>Ou meça o pé</b><p>Com a meia de jogo, apoie o calcanhar na parede, marque a ponta do dedo mais comprido e meça até a parede. Use o pé maior.</p></div></li>` +
+    `</ol><p class="size-chart-help">O ajuste varia por modelo. Em dúvida, <a href="${esc(help)}"${whatsappLink() ? ' target="_blank" rel="noopener"' : ''}>pergunte ao atendimento</a> antes de comprar.</p></div></dialog>`;
+}
+
 /** Caixa de compra: botões de numeração (esgotadas desativadas), quantidade, carrinho ou compra direta.
  * O preço exibido é só informativo: o servidor recalcula tudo no carrinho e na finalização. */
 function buyForm(p, variants, ui) {
@@ -421,11 +474,9 @@ function buyForm(p, variants, ui) {
   return '<form class="buy-box" id="comprar" method="post" action="/carrinho/adicionar" data-track-add-to-cart data-track-payload="' + esc(JSON.stringify(payload)) + '">' +
     `<input type="hidden" name="slug" value="${esc(p.slug)}">` +
     (ui.sizeError ? `<p class="notice notice--error" role="alert">Escolha uma ${word} disponível para continuar.</p>` : '') +
-    `<fieldset class="size-picker"><legend><span>${footwear ? 'Numeração <small>(BR)</small>' : 'Tamanho'}</span></legend>` +
-    (footwear ? `<details class="size-help"><summary>${icon('ruler', 16)} Guia de tamanhos: como acertar a numeração</summary><ol>` +
-    '<li>Com a meia de jogo, apoie o calcanhar na parede, em pé sobre uma folha.</li><li>Marque a ponta do dedo mais comprido e meça até a parede, em centímetros.</li>' +
-    '<li>Repita no outro pé e use a maior medida. Entre dois números, escolha o maior.</li></ol>' +
-    `<p>O ajuste varia por modelo. Em dúvida, ${whatsappLink() ? `<a href="${esc(whatsappLink(`Olá! Quero ajuda com a numeração do produto ${p.product_name}.`))}" target="_blank" rel="noopener">pergunte ao atendimento</a>` : '<a href="/contato">pergunte ao atendimento</a>'} antes de comprar. <a href="/guia#tamanhos">Guia completo</a></p></details>` : '') +
+    `<fieldset class="size-picker"><legend><span>${footwear ? 'Numeração <small>(BR)</small>' : 'Tamanho'}</span>` +
+    // Sem JavaScript o link leva ao guia; com JavaScript abre a janela "Tabela de medidas" (ui.js).
+    (footwear ? `<a class="link size-chart-open" href="/guia#tamanhos" data-size-chart-open>${icon('ruler', 16)} Tabela de medidas</a>` : '') + '</legend>' +
     '<div class="size-options">' +
     variants.map((v) => {
       const cents = v.sale ?? v.price;
@@ -524,14 +575,15 @@ export function volumeTotal(rules, n, unit) {
  */
 function campaignBlock(campaigns, unit = null, footwear = true) {
   if (!campaigns.length) return '';
-  const gifts = campaigns.filter((c) => c.benefit === 'gift').slice(0, 2);
+  const gifts = campaigns.filter((c) => c.benefit === 'gift').sort((a, b) => Number(b.featured) - Number(a.featured)).slice(0, 2);
   const discounts = campaigns.filter((c) => c.benefit !== 'gift' && !c.combo_label);
   const volume = discounts.filter((c) => c.min_quantity >= 2);
   const others = campaigns.filter((c) => !gifts.includes(c) && !volume.includes(c));
   const giftCards = gifts.map((c) => {
     const always = c.scope === 'all' && c.min_quantity <= 1 && !c.min_subtotal_cents && !c.combo_label;
-    return `<div class="offer-card offer-card--gift">${icon('gift', 26)}<div><p class="offer-title">${always ? 'Brinde em toda compra' : 'Ganhe um brinde'}</p>` +
-      `<p>${esc(c.headline || campaignLabel(c, brl) + '.')}</p><small>Enquanto durar o estoque do brinde. Entra sozinho no carrinho.</small></div></div>`;
+    // A regra é sempre o texto gerado dos campos da campanha (o mesmo da home e do carrinho), nunca um texto livre.
+    return `<div class="offer-card offer-card--gift${c.featured ? ' offer-card--main' : ''}">${icon('gift', 26)}<div><p class="offer-title">${c.featured ? 'Promoção automática' : always ? 'Brinde em toda compra' : 'Ganhe um brinde'}</p>` +
+      `<p>${esc(campaignLabel(c, brl))}.</p><small>${esc(promoFine(c))}</small></div></div>`;
   }).join('');
   let tiers = '';
   if (volume.length && unit) {
@@ -597,12 +649,12 @@ function product(p, base, ui = {}, related = [], { perks = [], reviews = null, p
   const priceBlock = `<div class="pdp-price${off ? ' is-sale' : ''}">${off ? `<p class="was"><span>De <del>${esc(brl(list))}</del></span><span class="badge badge--sale">−${off}%</span></p>` : ''}` +
     `<div class="price-hero"><span class="price-flag">${off ? 'Oferta' : 'Melhor preço'}</span>` +
     `<p class="big-price">${lowest == null ? '' : (off ? '<small>por </small>' : prices.every((x) => x === prices[0]) ? '' : '<small>a partir de </small>') + esc(brl(lowest))}</p>` +
-    `<span class="price-hero-note">${cardPayments ? 'no Pix ou no cartão' : 'à vista no Pix'}</span></div>` +
+    `<span class="price-hero-note">${!cardPayments ? 'à vista no Pix' : installments?.maxInterestFree > 1 ? `no Pix ou em até ${installments.maxInterestFree}x sem juros` : 'no Pix ou à vista no cartão'}</span></div>` +
     // Parcelamento real do Mercado Pago (valor da parcela com os juros da conta; "sem juros" só com taxa zero).
     (cardPayments && installmentText(installments, brl) ? `<p class="installments-line">${icon('card', 16)} ou <b>${esc(installmentText(installments, brl))}</b> no cartão` +
-      (installments.last.interestFree ? '' : ` <small>(total ${esc(brl(installments.last.totalCents))}${installments.maxInterestFree > 1 ? ` · até ${installments.maxInterestFree}x sem juros` : ' · à vista sem juros'})</small>`) + '</p>' : '') +
+      (installments.last.interestFree ? '' : ` <small>(total ${esc(brl(installments.last.totalCents))} com juros${installments.maxInterestFree > 1 ? ` · até ${installments.maxInterestFree}x sem juros` : ' · sem juros só à vista'})</small>`) + '</p>' : '') +
     (off ? `<p class="save-line">${icon('tag', 16)} Você economiza <b>${esc(brl(savings(list, lowest)))}</b> (${off}% de desconto)</p>` : '') +
-    `<p class="pay-line">${icon('pix', 16)} ${cardPayments ? `Pix ou ${icon('card', 16)} cartão de crédito, com aprovação automática` : 'Pagamento via Pix, com aprovação automática'}</p>${paymentBadges({ className: 'pay-badges--sm' })}` +
+    `<p class="pay-line">${icon('pix', 16)} ${cardPayments ? `Pix ou ${icon('card', 16)} cartão de crédito, com confirmação automática` : 'Pagamento via Pix, com confirmação automática'}</p>${paymentBadges({ className: 'pay-badges--sm' })}` +
     (ends ? `<p class="promo-ends" data-ends="${esc(ends.toISOString())}">${icon('clock', 16)} ${esc(promo.name)}: termina em <b data-countdown>${esc(ends.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }))}</b></p>`
       : conversion.countdown?.places.includes('produto') ? countdownBlock(conversion.countdown, 'inline') : '') +
     (conversion.message ? `<p class="urgency-note">${icon('bolt', 16)} ${esc(conversion.message.text)}</p>` : '') + '</div>';
@@ -634,7 +686,7 @@ function product(p, base, ui = {}, related = [], { perks = [], reviews = null, p
       (ui.buy ? buyForm(p, variants, ui) + (availableSizes.length ? shippingCalcBox({ origem: 'produto' }) : '')
         : `<p class="product-color">${availableSizes.length ? `Numerações disponíveis: <strong>${esc(availableSizes.join(', '))}</strong>` + (availableSizes.length < variants.length ? ` · Sem estoque: ${esc(variants.filter((v) => !v.available).map((v) => v.size).join(', '))}` : '') : 'Sem estoque no momento.'}</p>` +
           (whatsappLink() ? `<p class="notice">A compra online deste modelo ainda não está disponível. <a href="${esc(whatsappLink(`Olá! Tenho interesse no produto ${p.product_name}.`))}" target="_blank" rel="noopener">Fale com o atendimento</a> para consultar.</p>` : '<p class="notice">A compra online deste modelo ainda não está disponível.</p>')) +
-      perksList(perks) + customersBlock + deliveryBox() +
+      perksList(perks.map((k) => ({ ...k, text: truthfulPerk(k.text, installments) })).filter((k) => k.text)) + customersBlock + deliveryBox() +
       '<div class="pdp-details">' +
       `<details open><summary>Descrição</summary><div class="description">${desc ? `<p>${esc(desc)}</p>` : (footwear ? `<p>${esc(p.product_name)}${p.brand_name ? ' da ' + esc(p.brand_name) : ''}, chuteira de ${esc((p.category_name ?? 'futebol').toLowerCase())}${story ? ' indicada para ' + esc(story.surface.toLowerCase()) : ''}. Fotos reais do modelo e numeração do 32 ao 46 conforme o estoque.</p>` : `<p>${esc(p.product_name)}${p.brand_name ? ' da ' + esc(p.brand_name) : ''}. Fotos reais do produto; tamanhos e estoque conforme a disponibilidade mostrada acima.</p>`)}${story ? `<p>${esc(story.text)}</p>` : ''}</div></details>` +
       (specs.length ? `<details><summary>Características</summary><dl class="specs">${specs.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></details>` : '') +
@@ -645,6 +697,7 @@ function product(p, base, ui = {}, related = [], { perks = [], reviews = null, p
       (ui.buy && availableSizes.length ? `<div class="buybar" data-buybar hidden><div class="wrap"><span><small>${esc(p.product_name)}</small><b>${lowest == null ? '' : esc(brl(lowest))}</b></span><a class="button button--primary" href="#comprar" data-buybar-go>${footwear ? 'Escolher numeração' : 'Comprar'}</a></div></div>` : '') +
       reviewsBlock(p, reviews, ui) +
       (related.length ? shelf({ id: 'related-title', kicker: 'Veja também', title: 'Você também pode gostar', href: category ? categoryLink(category[0]) : '/catalogo', linkText: 'Ver todos', products: related, base, ratings, promos, tags }) : '') +
+      (footwear ? sizeChartDialog(p, ui.sizeChart, availableSizes) : '') +
       (gallery.length ? `<dialog class="zoom-dialog" data-zoom-dialog aria-label="Foto ampliada"><form method="dialog"><button class="icon-btn" aria-label="Fechar">${icon('close', 22)}</button></form><div class="zoom-stage">${imageFor({ ...gallery[0], alt_text: gallery[0].alt_text }, base, { sizes: '100vw' })}</div></dialog>` : ''),
   });
 }
@@ -766,11 +819,30 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
     return !dept || dept.key === 'chuteiras';
   };
 
+  /** Tabela de medidas da marca do produto (Painel → Página inicial → Tabelas de medidas). */
+  const sizeChartFor = async (p) => {
+    const charts = (await homeSettings().catch(() => null))?.size_charts ?? [];
+    const key = brandKey(p.brand_name);
+    return key ? charts.find((c) => c.key === key) ?? null : null;
+  };
   // Configuração da home (barra superior etc.) com cache curto por instância.
   let homeCache = { at: 0, value: null };
+  /**
+   * Promoção principal na configuração da loja: a regra vira o primeiro aviso da barra do topo e os avisos
+   * soltos de brinde (texto livre do painel) saem, para a loja nunca anunciar duas regras de brinde.
+   * Avisos de parcelas seguem o parcelamento real (sem a cotação do valor, o máximo configurado).
+   */
+  const withPromo = (settings, promo) => {
+    const parcelas = cardPayments ? `Parcele em até ${maxInstallments()}x no cartão` : null;
+    const items = (settings.topbar?.items ?? []).map((i) => ({ ...i, text: INSTALLMENT_CLAIM.test(i.text) ? parcelas : i.text }))
+      .filter((i) => i.text && !(promo && /brinde/i.test(i.text)));
+    const head = promo ? [{ icon: promo.benefit === 'gift' ? 'gift' : 'tag', text: campaignLabel(promo, brl), href: campaignHref(promo, promo.first_product) }] : [];
+    return { ...settings, promo, topbar: { ...settings.topbar, items: [...head, ...items].slice(0, 8) } };
+  };
   const homeSettings = async () => {
     if (homeCache.value && Date.now() - homeCache.at < 30_000) return homeCache.value;
-    homeCache = { at: Date.now(), value: await vitrine.home() };
+    const [settings, promo] = await Promise.all([vitrine.home(), merch.featuredCampaign()]);
+    homeCache = { at: Date.now(), value: withPromo(settings, promo) };
     return homeCache.value;
   };
   // Promoções agendadas entram e saem sozinhas (no máximo 1 min de atraso por instância).
@@ -1058,7 +1130,7 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
     const eventId = conversions ? eventIdFrom(null, 'ver') : '';
     if (conversions) conversions.pageEvent(q, { name: 'ViewContent', eventId, url: (publicOrigin ?? '') + route(p.slug),
       custom: { content_ids: [p.slug], content_type: 'product', content_name: p.product_name, currency: 'BRL', ...(p.variants.length ? { value: lowestCents / 100 } : {}) } });
-    return send(r, product(p, base, { ...uiNow(), eventId, footwear: footwearCategory(p.category_slug), sizeError: q.query.erro === 'numeracao', reviewOrder: order, reviewStars, reviewVerified, reviewSent: ['ok', 'verificada'].includes(q.query.avaliacao) ? q.query.avaliacao : '', stock, lowStock: conversion.lowStock,
+    return send(r, product(p, base, { ...uiNow(), eventId, footwear: footwearCategory(p.category_slug), sizeChart: await sizeChartFor(p), sizeError: q.query.erro === 'numeracao', reviewOrder: order, reviewStars, reviewVerified, reviewSent: ['ok', 'verificada'].includes(q.query.avaliacao) ? q.query.avaliacao : '', stock, lowStock: conversion.lowStock,
       // Vindo da página de pós-venda: abre o formulário com o nº do pedido (o e-mail nunca vai na URL).
       reviewPedido: /^\d{1,12}$/.test(String(q.query.pedido ?? '')) ? String(q.query.pedido) : '' },
       related, { reviews, promo: promoMap[p.slug], ...(await extras(related)), premium: Boolean(members[p.slug]?.includes('premium')), campaigns: camps[p.slug] ?? [], attributes, conversion, colors, customersBlock, installments: parcelas, perks: (await homeSettings()).perks }));
@@ -1085,7 +1157,7 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
       const p = await repo.product(slug);
       if (!p) return notFound(r);
       const [reviews, promoMap] = await Promise.all([vitrine.reviews(slug), vitrine.promotions([slug])]);
-      return send(r, product(p, base, { ...uiNow(), footwear: footwearCategory(p.category_slug), reviewErrors: errors, reviewDraft: review }, [], { reviews, promo: promoMap[slug], perks: (await homeSettings()).perks }), 422);
+      return send(r, product(p, base, { ...uiNow(), footwear: footwearCategory(p.category_slug), sizeChart: await sizeChartFor(p), reviewErrors: errors, reviewDraft: review }, [], { reviews, promo: promoMap[slug], perks: (await homeSettings()).perks }), 422);
     } catch (error) { next(error); }
   });
 
