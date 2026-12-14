@@ -24,6 +24,7 @@ import { vitrineRepository, parseReviewForm, isLive } from './vitrine-data.mjs';
 import { createFunnel } from './funil.mjs';
 import { createLeads } from './leads.mjs';
 import { customersRepository, customerStrip, customerProof, customersPage, CUSTOMER_TEXTS } from './clientes-galeria.mjs';
+import { ofertaBody, parseQuiz, quizTarget, quizSizes, QUIZ_CATEGORIES } from './oferta.mjs';
 import { merchRepository, DEPARTMENTS, departmentLink, collectionLink, campaignLabel, campaignBadge } from './catalogo-comercial.mjs';
 
 const css = readFileSync(new URL('./assets/store.css', import.meta.url), 'utf8');
@@ -906,6 +907,8 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
   router.get('/assets/store.css', (_, r) => asset(r, css, 'text/css'));
   router.get('/assets/store.js', (_, r) => asset(r, storeJs, 'application/javascript'));
   router.get('/assets/ui.js', (_, r) => asset(r, uiJs, 'application/javascript'));
+  const ofertaJs = readFileSync(new URL('./assets/oferta.js', import.meta.url), 'utf8');
+  router.get('/assets/oferta.js', (_, r) => asset(r, ofertaJs, 'application/javascript'));
   const stripeFormJs = readFileSync(new URL('./assets/stripe-form.js', import.meta.url), 'utf8');
   router.get('/assets/stripe-form.js', (_, r) => asset(r, stripeFormJs, 'application/javascript'));
   const mpCardJs = readFileSync(new URL('./assets/mercadopago-card.js', import.meta.url), 'utf8');
@@ -988,6 +991,39 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
       active: 'guia',
       body: guideBody(categoryTiles(picks, base, settings)),
     }));
+  });
+
+  // Pré-página de oferta para anúncios (/oferta): quiz de piso e numeração → catálogo filtrado, com a promoção principal.
+  router.get('/oferta', async (_, r) => {
+    const [picks, settings, meta] = await Promise.all([categoryPicks(), homeSettings(), repo.facets(menuNow?.ready ? 'chuteiras' : '').catch(() => ({ sizes: [] }))]);
+    const config = new Map((settings?.categories ?? []).map((c) => [c.slug, c]));
+    const categories = categoryGuide.filter(([slug]) => QUIZ_CATEGORIES.includes(slug) && config.get(slug)?.active !== false).map(([slug, name, detail]) => {
+      const c = config.get(slug) ?? {};
+      const sample = picks.find((p) => p.slug === c.product_slug) ?? picks.find((p) => p.slug === categorySample[slug]) ?? picks.find((p) => slugify(p.category_name) === slug);
+      const image = c.image_key && base ? imageFor({ storage_key: c.image_key, alt_text: '' }, base, { sizes: '(min-width: 900px) 220px, 45vw' })
+        : sample ? imageFor({ ...sample, alt_text: '' }, base, { sizes: '(min-width: 900px) 220px, 45vw' }) : '';
+      return { slug, name, detail, image };
+    });
+    const p = settings.promo;
+    const promo = p ? { label: campaignLabel(p, brl), fine: promoFine(p), gift: p.benefit === 'gift',
+      image: p.benefit === 'gift' && p.gift_image && base ? imageFor({ storage_key: p.gift_image, alt_text: '' }, base, { sizes: '96px' }) : '' } : null;
+    send(r, page({
+      title: 'Encontre a sua chuteira',
+      description: 'Responda duas perguntas e veja as chuteiras do seu piso e da sua numeração, com estoque.',
+      robots: 'noindex,follow', minimal: true, bodyClass: 'page-oferta', scripts: ['/assets/oferta.js'],
+      body: ofertaBody({ categories, sizes: quizSizes(meta?.sizes), promo }) + benefitsBar(),
+    }));
+  });
+  // Resposta do quiz: catálogo filtrado. Sem estoque na numeração escolhida, mostra o piso inteiro (nunca uma lista vazia).
+  router.get('/oferta/ir', async (q, r) => {
+    const quiz = parseQuiz(q.query);
+    if (quiz.categoria && quiz.numero) {
+      try {
+        const { total } = await repo.list(scoped(parseCatalogQuery({ categoria: quiz.categoria, numero: quiz.numero, disponivel: '1' })));
+        if (!total) quiz.numero = '';
+      } catch { /* sem banco: segue com o filtro escolhido */ }
+    }
+    r.set('Cache-Control', 'no-store').redirect(302, quizTarget(quiz));
   });
 
   async function renderHome(res, settings, options) {
