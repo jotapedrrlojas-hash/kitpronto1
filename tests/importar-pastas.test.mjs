@@ -70,6 +70,16 @@ test('categoria, marca e nome deduzidos do título', () => {
   assert.equal(categoriaDe('Nike Phantom GX Academy TF'), 'society');
   assert.equal(categoriaDe("Adidas F50 'Lamine Yamal' SG"), 'trava-mista');
   assert.equal(categoriaDe('Predator League FG-MG'), 'campo');
+  // Tipo de produto pelo começo do nome vem antes da sigla da trava (bola de futsal não é chuteira de futsal).
+  assert.equal(categoriaDe('Bola Penalty Max 500 Futsal'), 'bola-futsal');
+  assert.equal(categoriaDe('Bola de Futebol Society Nike'), 'bola-society');
+  assert.equal(categoriaDe('Bola Adidas Trionda Pro'), 'bola-campo');
+  assert.equal(categoriaDe('Luva de Goleiro Poker Bolt'), 'luvas-goleiro');
+  assert.equal(categoriaDe('Camisa Brasil Torcedor 2026'), 'camisas');
+  assert.equal(categoriaDe('Bolsa porta-chuteiras Puma'), 'bolsas-mochilas');
+  assert.equal(categoriaDe('Caneleira personalizada'), 'acessorios');
+  assert.equal(categoriaDe('Kit de meia antiderrapante'), 'acessorios');
+  assert.equal(categoriaDe('Nike Phantom Luna Elite FG'), 'campo');
   assert.equal(marcaDe('Hypervenom Phantom RGN'), 'Nike');
   assert.equal(marcaDe('Jude Bellingham x adidas Predator'), 'Adidas');
   assert.equal(marcaDe('Chuteira genérica'), '');

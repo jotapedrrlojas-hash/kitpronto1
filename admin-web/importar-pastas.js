@@ -1,9 +1,9 @@
 // Importar produtos por pastas: o lojista arrasta ZIPs (ou escolhe uma pasta), confere a lista e cria tudo como rascunho.
-// Cada pasta vira um produto (modelo + cor) com numeração 32 a 46 e as fotos na ordem 01, 02, 03… (01 = capa).
+// Cada pasta vira um produto (modelo + cor) com os tamanhos do tipo (chuteira 32 a 46, luva 5 a 12, camisa P a XGG, resto único) e as fotos na ordem 01, 02, 03… (01 = capa).
 // As fotos vão para o Storage (fotos/<produto>/) e o produto é criado pela função sc_importar_produtos (migração 026).
 import { esc, icon, num, cabecalho, carregando, confirmar, badge, empty } from './ui.js';
 import { lerZip } from './zip.js';
-import { planejar, definirSlugs, descricaoFoto, CATEGORIAS_CHUTEIRA, IMAGEM } from './pastas-plano.js';
+import { planejar, definirSlugs, descricaoFoto, opcoesCategoria, IMAGEM } from './pastas-plano.js';
 
 const PERFIS = ['superadmin', 'store_admin', 'gerente', 'estoque'];
 export const podeImportarPastas = (ctx) => PERFIS.includes(ctx.role) && ctx.pode('catalogo');
@@ -17,7 +17,7 @@ let lista = [], urls = [];
 
 export async function importarPastas(box, ctx) {
   let importando = false;
-  box.innerHTML = cabecalho('Importar produtos por pastas', 'Arraste os ZIPs das galerias: cada pasta vira um produto (modelo + cor) com as fotos na ordem. Tudo entra como rascunho, do 32 ao 46, para você revisar e publicar.') +
+  box.innerHTML = cabecalho('Importar produtos por pastas', 'Arraste os ZIPs das galerias: cada pasta vira um produto (modelo + cor) com as fotos na ordem. A categoria é sugerida pelo nome (bola, luva, camisa, chuteira…) e dá para trocar. Tudo entra como rascunho para você revisar e publicar.') +
     `<section class="card"><div class="card-body">
       <div class="dropzone" data-drop><input type="file" multiple accept=".zip,application/zip" aria-label="Arquivos ZIP" data-zips>${icon('upload', 24)}<b>Escolha ou arraste um ou mais ZIPs</b><span>Dentro de cada ZIP: uma pasta por modelo + cor, fotos 01, 02, 03… e o <span class="mono">indice-galerias.csv</span> na raiz (opcional).</span></div>
       <div class="row mt-2"><label class="btn btn--secondary btn--sm imp-pasta">${icon('file', 16)} Escolher uma pasta do computador<input type="file" webkitdirectory multiple class="visually-hidden" data-pasta></label><span class="muted small">Mesma organização, sem compactar.</span></div>
@@ -85,7 +85,7 @@ export async function importarPastas(box, ctx) {
         <b>${num(lista.length)} produto(s) encontrados</b><span class="muted">${num(sel.length)} marcado(s) · ${num(fotos)} foto(s)</span>
         <span class="imp-progresso muted" data-progresso aria-live="polite"></span><span class="imp-grow"></span>
         <label class="imp-lote">Preço dos marcados <input inputmode="decimal" data-lote-preco placeholder="149,90" aria-label="Preço para os marcados"${importando ? ' disabled' : ''}></label>
-        <label class="imp-lote">Categoria dos marcados <select class="select" data-lote-cat aria-label="Categoria para os marcados"${importando ? ' disabled' : ''}><option value="">—</option>${CATEGORIAS_CHUTEIRA.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
+        <label class="imp-lote">Categoria dos marcados <select class="select" data-lote-cat aria-label="Categoria para os marcados"${importando ? ' disabled' : ''}><option value="">—</option>${opcoesCategoria('', esc)}</select></label>
         <button type="button" class="btn btn--primary" data-criar${!sel.length || importando ? ' disabled' : ''}>${icon('check', 16)} Criar ${num(sel.length)} rascunho(s)</button>
       </div><div class="table-wrap"><table class="table imp-tabela"><thead><tr>
         <th><input type="checkbox" data-todos aria-label="Marcar todos"${sel.length && sel.length === lista.filter((p) => p.estado === 'novo').length ? ' checked' : ''}${importando ? ' disabled' : ''}></th>
@@ -95,11 +95,11 @@ export async function importarPastas(box, ctx) {
         <td><div class="cell-main"><span class="thumb"><img data-capa="${i}" alt="" ${p.capa ? `src="${esc(p.capa)}"` : 'hidden'}></span><small>${num(p.fotos.length)} foto(s)</small></div></td>
         <td class="imp-nome"><input data-c="nome" maxlength="150" value="${esc(p.nome)}" aria-label="Nome do modelo"${travado(p)}><small class="mono" title="${esc(p.fonte + ' › ' + p.pasta)}">${esc(p.slug)}</small></td>
         <td><input data-c="marca" maxlength="80" value="${esc(p.marca)}" aria-label="Marca"${travado(p)}></td>
-        <td><select class="select" data-c="categoria" aria-label="Categoria"${travado(p)}>${CATEGORIAS_CHUTEIRA.map(([v, t]) => `<option value="${v}"${p.categoria === v ? ' selected' : ''}>${t}</option>`).join('')}</select></td>
+        <td><select class="select" data-c="categoria" aria-label="Categoria"${travado(p)}>${opcoesCategoria(p.categoria, esc)}</select></td>
         <td><input data-c="cor" maxlength="55" value="${esc(p.cor)}" aria-label="Cor"${travado(p)}></td>
         <td><input data-c="preco" inputmode="decimal" class="imp-preco" value="${esc(emReais(p.preco))}" aria-label="Preço"${travado(p)}></td>
         <td>${situacao(p)}${p.estado === 'feito' ? ` <a class="small" href="${esc(ctx.loja + '/produto/' + p.slug)}" target="_blank" rel="noopener" title="Rascunho: só aparece depois de publicado">${icon('external', 14)}</a>` : ''}</td></tr>`).join('') +
-      '</tbody></table></div><p class="muted small imp-rodape">Os produtos entram como <b>rascunho</b>, com estoque ilimitado do 32 ao 46. As cores com o mesmo nome de modelo ficam agrupadas na loja. Publique em Produtos depois de revisar.</p></div>';
+      '</tbody></table></div><p class="muted small imp-rodape">Os produtos entram como <b>rascunho</b>, com estoque ilimitado e os tamanhos do tipo: chuteira 32 ao 46, luva 5 ao 12, camisa P ao XGG; bolas, bolsas, garrafas e acessórios em tamanho único. As cores com o mesmo nome de modelo ficam agrupadas na loja. Publique em Produtos depois de revisar.</p></div>';
 
     const tabela = listaBox.querySelector('tbody');
     tabela.addEventListener('change', (e) => {

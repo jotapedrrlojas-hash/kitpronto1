@@ -2,13 +2,16 @@
 // Banners ficam na tela Banners. Tudo vai para o mesmo rascunho (sc_home) e só muda a loja ao publicar.
 import { esc, icon, brl, cabecalho, carregando, empty, campo } from './ui.js';
 import { escolherProdutos, baseProdutos } from './seletor-produtos.js';
+import { slugify } from './pastas-plano.js';
 import { carregarHome, barraPublicacao, ligarBarra, SECOES, CATS, TEXTOS, LIMITE, ICONES_VANTAGEM, vantagensPadrao, topoPadrao } from './home-estado.js';
 
 export async function homepage(box, ctx) {
   const h = await carregarHome(ctx);
   if (!ctx.ativo()) return;
   let cfg = structuredClone(h.config);
+  if (!Array.isArray(cfg.brands)) cfg.brands = [];
   const inicial = JSON.stringify(cfg);
+  let marcas = []; // nomes das marcas com produto na base (para enviar o logo de cada uma)
   const info = new Map(); // slug → produto da base (nome, foto, categoria, preço)
   const nomeSecao = (id) => SECOES.find((x) => x[0] === id)?.[1] || id;
 
@@ -70,6 +73,15 @@ export async function homepage(box, ctx) {
             : `<div class="row"><button type="button" class="btn btn--secondary btn--sm" data-cat-produto="${i}">${icon('image', 16)} Escolher produto</button></div>`) +
           '<small class="field-help">Se ficar vazio, a loja escolhe um modelo da categoria.</small></div>') +
         '</div>'; }).join('') + '</div></section>' +
+      // Logos das marcas (aba "Marcas" do menu da loja)
+      `<section class="card"><div class="card-head"><div><h2>Logos das marcas</h2><p>Aba “Marcas” do menu da loja: aparecem as marcas com produto publicado (até 12). Marca sem logo aparece com o nome. Use logo <b>branco com fundo transparente</b> (PNG ou WebP), porque o quadro é escuro.</p></div></div><div class="card-body">` +
+      (marcas.length ? `<div class="marca-logos">${marcas.map((nome) => { const k = slugify(nome), b = cfg.brands.find((x) => x.key === k); return `<div class="marca-logo">` +
+        `<div class="dropzone marca-drop${b?.image_key ? ' has-image' : ''}" data-marca-drop="${esc(k)}" data-marca-nome="${esc(nome)}">` +
+        (b?.image_key ? `<img src="${esc(ctx.imagem(b.image_key, 480))}" alt="Logo atual de ${esc(nome)}">` : `${icon('upload', 20)}<b>${esc(nome)}</b><span>Enviar logo</span>`) +
+        `<input type="file" accept="image/png,image/webp,image/jpeg" aria-label="Enviar logo de ${esc(nome)}"></div>` +
+        `<div class="row"><b class="grow">${esc(nome)}</b>${b?.image_key ? `<button type="button" class="btn btn--ghost btn--sm" data-marca-limpar="${esc(k)}">${icon('close', 14)} Remover</button>` : ''}</div></div>`; }).join('')}</div>`
+        : empty({ icone: 'tag', titulo: 'Nenhuma marca encontrada', texto: 'As marcas aparecem aqui quando houver produtos com marca cadastrada.' })) +
+      '</div></section>' +
       '</div></div>' +
       `<div class="publish-bar${JSON.stringify(cfg) === inicial ? ' is-clean' : ''}" data-salvar-barra>${icon('edit', 20)}<p><b data-estado>${JSON.stringify(cfg) === inicial ? 'Sem alterações neste formulário.' : 'Alterações não salvas.'}</b> Salvar gera um rascunho com link de prévia (válido por 2 horas).</p><button type="button" class="btn btn--primary btn--sm" data-salvar${JSON.stringify(cfg) === inicial ? ' disabled' : ''}>${icon('check', 15)} Salvar rascunho</button></div>` +
       barraPublicacao(h);
@@ -124,6 +136,23 @@ export async function homepage(box, ctx) {
       z.ondragleave = () => z.classList.remove('is-over');
       z.ondrop = (e) => { e.preventDefault(); z.classList.remove('is-over'); enviar(e.dataTransfer.files[0]); };
     }
+    for (const b of box.querySelectorAll('[data-marca-limpar]')) b.onclick = () => { cfg.brands = cfg.brands.filter((x) => x.key !== b.dataset.marcaLimpar); desenhar(); };
+    for (const z of box.querySelectorAll('[data-marca-drop]')) {
+      const enviar = async (arquivo) => {
+        if (!arquivo) return;
+        z.classList.add('is-over'); z.innerHTML = '<b>Enviando logo…</b>';
+        try {
+          const chave = await ctx.enviarFoto('banners', arquivo);
+          cfg.brands = [...cfg.brands.filter((x) => x.key !== z.dataset.marcaDrop), { key: z.dataset.marcaDrop, name: z.dataset.marcaNome, image_key: chave }];
+          ctx.aviso('Logo enviado. Salve o rascunho para aplicar.');
+        } catch (e) { ctx.falha(e); }
+        desenhar();
+      };
+      z.querySelector('input').onchange = (e) => enviar(e.target.files[0]);
+      z.ondragover = (e) => { e.preventDefault(); z.classList.add('is-over'); };
+      z.ondragleave = () => z.classList.remove('is-over');
+      z.ondrop = (e) => { e.preventDefault(); z.classList.remove('is-over'); enviar(e.dataTransfer.files[0]); };
+    }
     for (const b of box.querySelectorAll('[data-fmover]')) b.onclick = () => { const [i, dlt] = b.dataset.fmover.split(':').map(Number); const a = cfg.featured; [a[i], a[i + dlt]] = [a[i + dlt], a[i]]; desenhar(); };
     for (const b of box.querySelectorAll('[data-ftirar]')) b.onclick = () => { cfg.featured.splice(Number(b.dataset.ftirar), 1); desenhar(); };
     // Destaques: escolha visual na base de produtos (só publicados fazem sentido na vitrine).
@@ -153,17 +182,21 @@ export async function homepage(box, ctx) {
       try {
         // Mescla com a versão mais recente dos banners (a tela Banners pode ter salvo antes).
         const atual = structuredClone(h.config);
-        await h.salvar({ ...atual, topbar: cfg.topbar, sections: cfg.sections, featured: cfg.featured, categories: cfg.categories, perks: cfg.perks.map((k) => ({ ...k, text: k.text.trim() })).filter((k) => k.text) });
+        await h.salvar({ ...atual, topbar: cfg.topbar, sections: cfg.sections, featured: cfg.featured, categories: cfg.categories, brands: cfg.brands, perks: cfg.perks.map((k) => ({ ...k, text: k.text.trim() })).filter((k) => k.text) });
         ctx.sujo = null; ctx.aviso('Rascunho salvo. Abra a prévia e publique quando estiver pronto.'); ctx.recarregar();
       } catch (e) { ctx.falha(e); }
     });
     ligarBarra(box, h, ctx);
     marcar();
   };
-  // Nome e foto dos produtos já escolhidos (destaques e cards), vindos da base de produtos.
-  if (cfg.featured.length || cfg.categories.some((c) => c.product_slug)) {
-    try { for (const p of (await baseProdutos(ctx)).itens) info.set(p.slug, p); } catch { /* mostra o identificador */ }
-    if (!ctx.ativo()) return;
-  }
+  // Nome e foto dos produtos já escolhidos (destaques e cards) e as marcas, vindos da base de produtos.
+  try {
+    const itens = (await baseProdutos(ctx)).itens;
+    for (const p of itens) info.set(p.slug, p);
+    const porChave = new Map();
+    for (const p of itens) if (p.marca && slugify(p.marca) && !porChave.has(slugify(p.marca))) porChave.set(slugify(p.marca), String(p.marca).trim());
+    marcas = [...porChave.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  } catch { /* mostra o identificador */ }
+  if (!ctx.ativo()) return;
   desenhar();
 }

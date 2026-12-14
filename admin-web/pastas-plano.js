@@ -6,6 +6,17 @@
 export const IMAGEM = /\.(jpe?g|png|webp)$/i;
 export const MAX_FOTOS = 16;
 export const CATEGORIAS_CHUTEIRA = [['campo', 'Campo'], ['society', 'Society'], ['futsal', 'Futsal'], ['trava-mista', 'Trava mista']];
+/** Todas as categorias da importação, por departamento (o tamanho criado depende do tipo: ver migração 042). */
+export const CATEGORIAS_IMPORTACAO = [
+  ['Chuteiras (32 ao 46)', [...CATEGORIAS_CHUTEIRA, ['infantil', 'Infantil']]],
+  ['Bolas (tamanho único)', [['bola-campo', 'Bola de campo'], ['bola-society', 'Bola de society'], ['bola-futsal', 'Bola de futsal'], ['bola-treino', 'Bola de treino']]],
+  ['Luvas (5 ao 12)', [['luvas-goleiro', 'Luvas de goleiro']]],
+  ['Camisas (P ao XGG)', [['camisas', 'Camisas']]],
+  ['Outros (tamanho único)', [['acessorios', 'Acessórios'], ['bolsas-mochilas', 'Bolsas e mochilas'], ['garrafas-hidratacao', 'Garrafas e hidratação']]],
+];
+/** <option>s agrupados por departamento para os seletores de categoria. */
+export const opcoesCategoria = (atual = '', esc = (x) => x) => CATEGORIAS_IMPORTACAO.map(([grupo, cats]) =>
+  `<optgroup label="${esc(grupo)}">${cats.map(([v, t]) => `<option value="${v}"${atual === v ? ' selected' : ''}>${esc(t)}</option>`).join('')}</optgroup>`).join('');
 
 export const slugify = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 const chaveColuna = (s) => slugify(s).replace(/-/g, '_');
@@ -44,9 +55,17 @@ export function marcaDe(nome) {
   return '';
 }
 
-// Categoria pela sigla da trava: IC/IN → futsal, TF → society, SG → trava mista; FG, MG, AG e o resto → campo.
+// Primeiro o tipo de produto pelo começo do nome (bola, luva, camisa, bolsa, garrafa, caneleira…).
+// Chuteira, pela sigla da trava: IC/IN → futsal, TF → society, SG → trava mista; FG, MG, AG e o resto → campo.
 export function categoriaDe(nome) {
   const n = String(nome ?? '');
+  const t = n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  if (/^bola\b/.test(t)) return /\bsociety\b/.test(t) ? 'bola-society' : /\bfutsal\b/.test(t) ? 'bola-futsal' : /\b(treino|train)\b/.test(t) ? 'bola-treino' : 'bola-campo';
+  if (/^luvas?\b/.test(t)) return 'luvas-goleiro';
+  if (/^(camisa|camiseta|uniforme)\b/.test(t)) return 'camisas';
+  if (/^(bolsa|mala|mochila|sacola|porta[- ]chuteiras?)\b/.test(t)) return 'bolsas-mochilas';
+  if (/^(garrafa|squeeze|cantil|coqueteleira)\b/.test(t)) return 'garrafas-hidratacao';
+  if (/^(barreira|bomba de ar|bracadeira|caneleira|canelito|colete|cones?|escada|kit|meias?|meiao|mini caneleira|prancheta|rede|apito|bandagem|faixa|munhequeira|toalha|tornozeleira|joelheira|cotoveleira)\b/.test(t)) return 'acessorios';
   if (/\b(ic|in|futsal|indoor)\b/i.test(n)) return 'futsal';
   if (/\b(tf|turf|society)\b/i.test(n)) return 'society';
   if (/\bsg\b|trava[\s-]+mista/i.test(n)) return 'trava-mista';

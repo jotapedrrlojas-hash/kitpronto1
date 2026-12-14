@@ -4,12 +4,20 @@ import { esc, icon, brl, num, badge, cabecalho, tabelaViva, paginacao, painelLat
 import { escolherProdutos } from './seletor-produtos.js';
 import { podeImportarPastas } from './importar-pastas.js';
 import { podeEditarLote } from './editar-lote.js';
+import { opcoesCategoria } from './pastas-plano.js';
 
-export const CATEGORIAS = [['campo', 'Campo'], ['society', 'Society'], ['futsal', 'Futsal'], ['trava-mista', 'Trava mista'], ['infantil', 'Chuteiras infantis'], ['bola-campo', 'Bolas de campo'], ['bola-society', 'Bolas de society'], ['bola-futsal', 'Bolas de futsal'], ['bola-treino', 'Bolas de treino'], ['bolsas-mochilas', 'Bolsas e mochilas'], ['garrafas-hidratacao', 'Garrafas e hidratação'], ['acessorios', 'Acessórios']];
+export const CATEGORIAS = [['campo', 'Campo'], ['society', 'Society'], ['futsal', 'Futsal'], ['trava-mista', 'Trava mista'], ['infantil', 'Chuteiras infantis'], ['bola-campo', 'Bolas de campo'], ['bola-society', 'Bolas de society'], ['bola-futsal', 'Bolas de futsal'], ['bola-treino', 'Bolas de treino'], ['bolsas-mochilas', 'Bolsas e mochilas'], ['garrafas-hidratacao', 'Garrafas e hidratação'], ['acessorios', 'Acessórios'], ['luvas-goleiro', 'Luvas de goleiro'], ['camisas', 'Camisas']];
 const TAMANHOS = Array.from({ length: 15 }, (_, i) => String(32 + i));
 const TAMANHOS_LUVA = Array.from({ length: 8 }, (_, i) => String(5 + i));
-/** Luvas de goleiro usam tamanho de luva (5 a 12), não numeração de chuteira. */
-const tamanhosDe = (p) => (/^luvas?(\s|$)/i.test(String(p?.nome ?? '').trim()) ? TAMANHOS_LUVA : TAMANHOS);
+const TAMANHOS_CAMISA = ['P', 'M', 'G', 'GG', 'XGG'];
+/** Tamanhos oferecidos por tipo: luva 5 a 12, camisa P a XGG, bola/bolsa/garrafa/acessório "Único", chuteira 32 a 46. */
+const tamanhosDe = (p) => {
+  const cat = String(p?.categoria ?? '').toLowerCase(), nome = String(p?.nome ?? '').trim();
+  if (/^luvas?(\s|$)/i.test(nome) || /luva/.test(cat)) return TAMANHOS_LUVA;
+  if (/camis/.test(cat) || /^(camisa|camiseta)(\s|$)/i.test(nome)) return TAMANHOS_CAMISA;
+  if (/bola|bolsa|mochila|garrafa|hidrata|acess/.test(cat)) return ['Único'];
+  return TAMANHOS;
+};
 let filtro = { busca: '', categoria: '', situacao: '', estoque: '', ordem: '' }, pagina = 0;
 const slugify = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 150);
 const reais = (v) => { const n = Number(String(v).replace(/\./g, '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : null; };
@@ -115,13 +123,30 @@ async function abaDados(painel, p, ctx, d, marcar) {
   }
   painel.innerHTML = '<form class="form mt-2">' + campo('Nome', `<input name="nome" required maxlength="150" value="${esc(p.nome)}">`) +
     campo('Descrição', `<textarea name="descricao" maxlength="4000" rows="10">${esc(p.descricao || '')}</textarea>`, '<span data-cont></span>') +
-    `<dl class="dl"><dt>Identificador</dt><dd class="mono">${esc(p.slug)}</dd><dt>Categoria</dt><dd>${esc(p.categoria || '—')}</dd>${p.marca ? `<dt>Marca</dt><dd>${esc(p.marca)}</dd>` : ''}</dl>` +
-    `<div class="drawer-foot"><button class="btn btn--primary" disabled>${icon('check', 16)} Salvar alterações</button></div></form>`;
+    `<dl class="dl"><dt>Identificador</dt><dd class="mono">${esc(p.slug)}</dd><dt>Categoria</dt><dd data-cat-atual>${esc(p.categoria || '—')}</dd>${p.marca ? `<dt>Marca</dt><dd>${esc(p.marca)}</dd>` : ''}</dl>` +
+    `<div class="drawer-foot"><button class="btn btn--primary" disabled>${icon('check', 16)} Salvar alterações</button></div></form>` +
+    (ctx.pode('criar_variante') ? `<form class="form mt-3 fieldset" data-cat-form><b>Trocar categoria</b>` +
+      campo('Nova categoria', `<select class="select" name="categoria" required><option value="">Escolha…</option>${opcoesCategoria('', esc)}</select>`,
+        'Ao tirar um produto de Chuteiras, a numeração 32 ao 46 vira o tamanho do tipo: luva 5 ao 12, camisa P ao XGG, bola, bolsa, garrafa e acessório tamanho único (preço e estoque são mantidos).') +
+      `<div class="row"><button class="btn btn--secondary" disabled>${icon('swap', 16)} Trocar categoria</button></div></form>` : '');
   const f = painel.querySelector('form'), salvar = f.querySelector('.btn--primary'), cont = f.querySelector('[data-cont]');
   const sujo = () => f.nome.value !== p.nome || f.descricao.value !== (p.descricao || '');
   const upd = () => { salvar.disabled = !sujo(); cont.textContent = f.descricao.value.length + ' / 4.000 caracteres'; };
   f.oninput = upd; upd();
   d.sujo = sujo; d.proteger(sujo);
+  const fc = painel.querySelector('[data-cat-form]');
+  if (fc) {
+    const ok = fc.querySelector('.btn');
+    fc.categoria.onchange = () => { ok.disabled = !fc.categoria.value; };
+    fc.onsubmit = (e) => { e.preventDefault(); const nome = fc.categoria.selectedOptions[0]?.textContent || fc.categoria.value; carregando(ok, async () => {
+      if (!(await confirmar({ titulo: 'Trocar categoria?', texto: `"${p.nome}" vai para ${nome}. Os tamanhos podem mudar conforme o tipo do produto.`, ok: 'Trocar' }))) return;
+      try {
+        const r = await ctx.request('/rest/v1/rpc/sc_produto_categoria', { produto: p.slug, categoria: fc.categoria.value });
+        p.categoria = nome; painel.querySelector('[data-cat-atual]').textContent = nome; fc.reset(); ok.disabled = true; marcar();
+        ctx.aviso(`Categoria trocada para ${nome}.` + (r?.cores_ajustadas ? ` Tamanhos agora: ${(r.tamanhos || []).join(', ')}.` : ''));
+      } catch (err) { ctx.falha(/sc_produto_categoria|function|404/i.test(err.message) ? Error('Rode a migração 042_categorias_produtos.sql no SQL Editor do Supabase para trocar categorias.') : err); }
+    }); };
+  }
   f.onsubmit = (e) => { e.preventDefault(); carregando(salvar, async () => {
     try {
       await ctx.operacao('editar_produto', { slug: p.slug, nome_anterior: p.nome, descricao_anterior: p.descricao || '', nome: f.nome.value, descricao: f.descricao.value });

@@ -11,6 +11,7 @@ import {
   brl, esc, icon, imageFor, mediaBase, pageLayout, productCard, emptyState, favicon, guideBody, stars, discountPercent, savings,
   categoryGuide, categoryLink, categoryStory, route, categorySample, inlineScriptHashes, trustGrid, benefitsBar, topBar, shortcutGuide,
   withSeo, siteJsonLd, productJsonLd, robotsTxt, sitemapXml, staticSitemapPaths,
+  brandKey,
 } from './store-markup.mjs';
 import { shippingCalcBox } from './frete.mjs';
 import { shippingOptions, site, needsConsent, hasAnalytics, analytics, applyPanelPixels, rastrocode, whatsappLink, publicOrigin, cardPayments, payMethodsText } from './store-config.mjs';
@@ -741,7 +742,22 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
   const merch = merchRepository(db);
   const exp = experienceRepository(db);
   let menuNow = null;
-  router.use(async (_req, _res, next) => { try { menuNow = await merch.menu(); } catch { /* menu fixo */ } next(); });
+  router.use(async (_req, _res, next) => {
+    try { menuNow = withMenuCovers(await merch.menu(), await homeSettings().catch(() => null)); } catch { /* menu fixo */ }
+    next();
+  });
+  /** Cards do menu: a capa enviada no painel (Página inicial → Cards de categorias) vale mais que a foto de produto. */
+  const withMenuCovers = (menu, settings) => {
+    if (!menu?.ready || !base) return menu;
+    const covers = new Map((settings?.categories ?? []).filter((c) => c.image_key && c.active !== false).map((c) => [c.slug, c.image_key]));
+    // Logos das marcas (Painel → Página inicial → Logos das marcas).
+    const logos = new Map((settings?.brands ?? []).filter((b) => b.image_key).map((b) => [b.key, b.image_key]));
+    return { ...menu, mediaBase: base,
+      departments: menu.departments.map((d) => ({ ...d, image: covers.get(d.key) || d.image,
+        categories: d.categories.map((c) => ({ ...c, image: covers.get(c.slug) || c.image })) })),
+      collections: menu.collections.map((c) => ({ ...c, image: covers.get(c.slug) || '' })),
+      brands: (menu.brands ?? []).map((b) => ({ ...b, image: logos.get(brandKey(b.name)) || logos.get(b.slug) || '' })) };
+  };
   const uiNow = () => ({ ...baseUi, menu: menuNow });
   const page = (options) => layout({ cart: baseUi.cart, menu: menuNow, ...options });
   /** Departamento de uma categoria pelo menu real (sem migração: tudo é chuteira). */

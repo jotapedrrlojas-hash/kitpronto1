@@ -14,6 +14,7 @@ export const DEPARTMENTS = [
   ['bolsas', 'Bolsas e Mochilas'],
   ['garrafas', 'Garrafas e Hidratação'],
   ['acessorios', 'Acessórios'],
+  ['camisas', 'Camisas'],
 ];
 export const departmentLink = (key) => '/catalogo?departamento=' + encodeURIComponent(key);
 export const collectionLink = (slug) => '/colecao/' + encodeURIComponent(slug);
@@ -67,14 +68,25 @@ export function merchRepository(db, { log = console.error, ttl = 60_000 } = {}) 
         FROM sports.collections c WHERE c.visible ORDER BY c.position, c.name`),
       collectionCounts(),
     ]);
+    // Foto de capa de cada categoria no menu: a 1ª foto do produto mais vendido dela (a capa do painel, quando
+    // houver, entra por cima na loja). Sem foto, o menu continua em texto.
+    const photos = new Map(await db.query(`SELECT DISTINCT ON (ci.category_slug) ci.category_slug AS slug, img.storage_key
+        FROM sports.catalog_items ci JOIN sports.catalog_images img ON img.product_id = ci.product_id
+        ORDER BY ci.category_slug, ci.units_sold DESC, ci.product_id, img.position`)
+      .then(({ rows }) => rows.map((r) => [r.slug, r.storage_key]), () => []));
     const departments = DEPARTMENTS.map(([key, name]) => {
       const categories = cats.filter((c) => c.department === key && c.products > 0)
-        .map((c) => ({ slug: c.slug, name: c.name, short: c.short_name, href: categoryLink(c.slug), count: c.products }));
-      return { key, name, href: departmentLink(key), count: categories.reduce((s, c) => s + c.count, 0), categories };
+        .map((c) => ({ slug: c.slug, name: c.name, short: c.short_name, href: categoryLink(c.slug), count: c.products, image: photos.get(c.slug) ?? '' }));
+      return { key, name, href: departmentLink(key), count: categories.reduce((s, c) => s + c.count, 0), categories,
+        image: [...categories].sort((a, b) => b.count - a.count).find((c) => c.image)?.image ?? '' };
     }).filter((d) => d.count > 0);
     const collections = cols.map((c) => ({ slug: c.slug, name: c.name, description: c.description, mode: c.mode, href: collectionLink(c.slug),
       count: c.mode === 'manual' ? c.manual : Number(counts[c.mode] ?? 0) })).filter((c) => c.count > 0);
-    return { ready: true, departments, collections };
+    // Aba "Marcas": só marcas com produto publicado, das que têm mais produtos para as que têm menos (até 12).
+    const brands = await db.query(`SELECT brand_slug AS slug, min(brand_name) AS name, count(DISTINCT product_id)::int AS count
+        FROM sports.catalog_items WHERE brand_slug IS NOT NULL GROUP BY brand_slug ORDER BY count DESC, name LIMIT 12`)
+      .then(({ rows }) => rows.map((b) => ({ slug: b.slug, name: b.name, count: b.count, href: '/catalogo?marca=' + encodeURIComponent(b.slug), image: '' })), () => []);
+    return { ready: true, departments, collections, brands };
   }
 
   /** Nome do combo (migração 021, view separada). Sem a migração, as campanhas seguem sem combo. */
