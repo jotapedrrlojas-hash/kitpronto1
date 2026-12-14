@@ -153,8 +153,13 @@ test('gift needs stock, leaves when the condition fails, and is reserved and con
   const pdp = (await s.request('/produto/chuteira-campo')).html;
   assert.match(pdp, /offer-card--gift/);
   assert.match(pdp, /Ganhe um brinde/, 'department-only gift is not called "toda compra"');
-  assert.match(pdp, /Compre uma chuteira e ganhe uma garrafa/);
-  assert.match((await s.request('/')).html, /Compre uma chuteira e ganhe uma garrafa/);
+  // Regra única: a loja descreve a regra pelos campos da campanha (admin-web/regra-promocao.mjs); o texto livre é só o título.
+  const regra = /Na compra de 1 chuteira, ganhe Garrafa/;
+  assert.match(pdp, regra);
+  assert.doesNotMatch(pdp, /<p>Compre uma chuteira e ganhe uma garrafa<\/p>/, 'o texto livre não substitui a regra');
+  const home = (await s.request('/')).html;
+  assert.match(home, /Compre uma chuteira e ganhe uma garrafa/, 'título da campanha na vitrine');
+  assert.match(home, regra);
 
   // Carrinho: brinde aparece; tirando a chuteira, some.
   await s.request('/carrinho/adicionar', { method: 'POST', form: { slug: 'chuteira-campo', variante: '40|Preta' } });

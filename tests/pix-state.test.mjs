@@ -65,9 +65,15 @@ test('authoritative amount, currency, account, method and order identity must ma
   expect(missingCurrency,'reject','currency-mismatch');
 });
 
+test('Pix paid before the deadline confirms even when the notice arrives after it', () => {
+  const data=fixture(); data.now=expiresAt;
+  const result=expect(data,'transition','verified-provider-state');
+  assert.equal(result.orderStatus,'confirmed');
+  assert.equal(result.paymentStatus,'paid');
+});
+
 test('expiry, invalid dates and released/cancelled order require review, never re-open', () => {
   for(const mutate of [
-    d=>{d.now=expiresAt},
     d=>{d.now='2026-12-03T13:15:00.000Z';d.charge.paidAt='2026-12-03T13:05:00.000Z'},
     d=>{d.order.status='cancelled'}, d=>{d.order.canConfirmPayment=false}, d=>{d.payment.status='expired'},
     d=>{d.payment.status='refused'}, d=>{d.payment.status='cancelled'},

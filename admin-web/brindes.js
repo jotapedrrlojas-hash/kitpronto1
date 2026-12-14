@@ -4,9 +4,10 @@
 // brinde só com estoque, reservado junto do pedido; se a condição deixa de valer, o benefício sai.
 import { esc, icon, brl, num, badge, cabecalho, tabelaViva, painelLateral, carregando, campo, dataHora, confirmar } from './ui.js';
 import { ligarCampoProdutos } from './seletor-produtos.js';
+import { textoRegra } from './regra-promocao.mjs';
 
 const BENEFICIO = { gift: 'Brinde', percent: 'Desconto %', fixed: 'Desconto em R$' };
-const DEPARTAMENTOS = [['chuteiras', 'Chuteiras'], ['bolas', 'Bolas'], ['bolsas', 'Bolsas e mochilas'], ['garrafas', 'Garrafas e hidratação'], ['acessorios', 'Acessórios']];
+const DEPARTAMENTOS = [['chuteiras', 'Chuteiras'], ['bolas', 'Bolas'], ['bolsas', 'Bolsas e mochilas'], ['garrafas', 'Garrafas e hidratação'], ['acessorios', 'Acessórios'], ['camisas', 'Camisas']];
 const TOM = { 'Em andamento': 'success', Agendada: 'info', Encerrada: 'neutral', Desativada: 'neutral' };
 const centavos = (v) => (v === '' || v == null ? '' : String(Math.round(Number(String(v).replace(',', '.')) * 100)));
 
@@ -23,6 +24,10 @@ const regraTexto = (c) => {
     : c.beneficio === 'percent' ? c.valor + '% de desconto' : brl(c.valor) + ' de desconto';
   return (cond ? 'Comprando ' + cond + ': ' : 'Na compra: ') + ben;
 };
+
+/** A regra como a loja escreve (mesmo arquivo usado na home, na página do produto e no carrinho). */
+const naLoja = (c) => textoRegra({ benefit: c.beneficio, value: Number(c.valor) || 0, scope: c.escopo, scope_value: c.alvo, min_quantity: Number(c.qtd_minima) || 1,
+  min_subtotal_cents: Number(c.minimo) || 0, gift: c.brinde_rotulo || c.brinde_nome || '', combo_label: c.combo_nome || '' }, brl) + '.';
 
 export async function brindes(box, ctx) {
   const call = (acao, dados = {}) => ctx.request('/rest/v1/rpc/sc_campanha', { acao, dados });
@@ -43,16 +48,37 @@ export async function brindes(box, ctx) {
     `<section class="card mt-3"><div data-tabela></div></section>`;
 
   tabelaViva(box.querySelector('[data-tabela]'), [
-    { chave: 'nome', titulo: 'Regra', classe: 'cell-first', html: (c) => `<b>${esc(c.nome)}</b> ${badge(BENEFICIO[c.beneficio], c.beneficio === 'gift' ? 'success' : 'info')}<br><small class="campaign-rule">${esc(regraTexto(c))}</small>` },
+    { chave: 'nome', titulo: 'Regra', classe: 'cell-first', html: (c) => `<b>${esc(c.nome)}</b> ${badge(BENEFICIO[c.beneficio], c.beneficio === 'gift' ? 'success' : 'info')}${c.principal ? ' ' + badge('Principal', 'warning') : ''}<br><small class="campaign-rule">${esc(regraTexto(c))}</small><br><small class="muted">Na loja: “${esc(naLoja(c))}”</small>` },
     { chave: 'alvo', titulo: 'Vale para', sort: false, html: (c) => esc(alvoTexto(c, cats, cols)) + (c.combo_nome ? `<br><small class="muted">+ combo: ${esc(c.combo_nome)}</small>` : '') },
     { chave: 'inicio', titulo: 'Período', html: (c) => esc(dataHora(c.inicio)) + '<br><small class="muted">até ' + esc(dataHora(c.fim)) + '</small>' },
     { chave: 'estoque', titulo: 'Brinde', sort: false, html: (c) => (c.beneficio !== 'gift' ? '<span class="muted">—</span>' : c.brinde_disponivel === -1 ? 'Estoque livre' : c.brinde_disponivel > 0 ? esc(num(c.brinde_disponivel)) + ' disponível(is)' : badge('Sem estoque', 'danger')) + (c.brinde_sku ? `<br><small class="muted mono">${esc(c.brinde_sku)}</small>` : '') },
     { chave: 'res', titulo: 'Resultados', classe: 'num', valor: (c) => Number(c.pedidos_pagos || 0), html: (c) => `${esc(num(c.pedidos_pagos))} pedido(s)` + (c.desconto_concedido ? `<br><small class="muted">${esc(brl(c.desconto_concedido))} em desconto</small>` : '') },
     { chave: 'situacao', titulo: 'Situação', html: (c) => badge(c.situacao, TOM[c.situacao] || 'neutral') },
-    { chave: 'acao', titulo: '', sort: false, classe: 'actions-col', html: (c) => `<button type="button" class="btn ${c.ativa ? 'btn--secondary' : 'btn--success'} btn--sm" data-id="${esc(c.id)}">${c.ativa ? 'Desativar' : 'Ativar'}</button>` },
+    { chave: 'acao', titulo: '', sort: false, classe: 'actions-col', html: (c) => `<button type="button" class="btn ${c.ativa ? 'btn--secondary' : 'btn--success'} btn--sm" data-id="${esc(c.id)}">${c.ativa ? 'Desativar' : 'Ativar'}</button>` +
+      (c.situacao === 'Encerrada' ? '' : ` <button type="button" class="btn btn--ghost btn--sm" data-principal="${esc(c.id)}">${c.principal ? 'Editar principal' : 'Tornar principal'}</button>`) },
   ], lista, { vazio: 'Nenhuma regra criada. Exemplo: “Compre uma chuteira e ganhe uma garrafa”.' });
   box.querySelector('[data-tabela] table')?.classList.add('table--cards');
+  // Promoção principal: a regra que a home, a página do produto e o carrinho mostram em destaque (uma por vez).
+  const abrirPrincipal = (c) => {
+    const d = painelLateral({ titulo: c.principal ? 'Promoção principal' : 'Tornar promoção principal', subtitulo: c.nome });
+    d.corpo.innerHTML = '<form class="form">' +
+      '<p class="muted">A promoção principal aparece em destaque na home (logo abaixo do banner e no primeiro aviso da barra do topo), na página dos produtos participantes e no topo do carrinho, com quanto falta para ganhar. Só uma regra é a principal; a anterior deixa de ser. Avisos de brinde escritos à mão na barra do topo saem enquanto houver promoção principal, para a loja não anunciar duas regras.</p>' +
+      (c.beneficio === 'gift' ? campo('Nome do brinde na loja', `<input name="rotulo" maxlength="40" value="${esc(c.brinde_rotulo || '')}" placeholder="a Society">`, `Como o brinde aparece nas frases (“ganhe <b>a Society</b>”, “Falta 1 item para ganhar <b>a Society</b>”). Vazio: ${esc(c.brinde_nome || 'nome do produto')}.`) : '') +
+      `<p class="notice notice--info">Como aparece na loja: <b data-previa>${esc(naLoja(c))}</b></p>` +
+      `<div class="drawer-foot">${c.principal ? '<button type="button" class="btn btn--secondary" data-remover>Deixar de ser principal</button>' : '<button type="button" class="btn btn--secondary" data-fechar>Cancelar</button>'}<button class="btn btn--primary">${icon('check', 16)} ${c.principal ? 'Salvar' : 'Tornar principal'}</button></div></form>`;
+    const f = d.corpo.querySelector('form');
+    if (f.rotulo) f.rotulo.oninput = () => { d.corpo.querySelector('[data-previa]').textContent = naLoja({ ...c, brinde_rotulo: f.rotulo.value.trim() }); };
+    d.corpo.querySelector('[data-remover]')?.addEventListener('click', (e) => carregando(e.currentTarget, async () => {
+      try { await call('principal_remover', { id: c.id }); d.fechar(); ctx.aviso(c.nome + ' deixou de ser a promoção principal.'); ctx.recarregar(); } catch (err) { ctx.falha(err); }
+    }));
+    f.onsubmit = (e) => { e.preventDefault(); carregando(f.querySelector('.btn--primary'), async () => {
+      try { await call('principal', { id: c.id, brinde_rotulo: f.rotulo ? f.rotulo.value.trim() : '' }); d.fechar(); ctx.aviso(c.nome + ' é a promoção principal da loja.'); ctx.recarregar(); }
+      catch (err) { ctx.falha(err); }
+    }); };
+  };
   box.querySelector('[data-tabela]').addEventListener('click', async (e) => {
+    const p = e.target.closest('[data-principal]');
+    if (p) return abrirPrincipal(lista.find((x) => String(x.id) === p.dataset.principal));
     const b = e.target.closest('[data-id]'); if (!b) return;
     const c = lista.find((x) => String(x.id) === b.dataset.id);
     if (c.ativa && !(await confirmar({ titulo: 'Desativar regra?', texto: 'Carrinhos deixam de receber o benefício na hora. Pedidos já criados não mudam.', ok: 'Desativar', perigo: true }))) return;
@@ -85,6 +111,9 @@ export async function brindes(box, ctx) {
       `<label class="field" data-combo-col hidden><span class="field-label">Coleção do combo</span><select name="combo_col">${opt(manuais.map((c) => [c.slug, c.nome]))}</select></label></div>` +
       `<div data-combo-nome hidden>${campo('Como o item aparece para o cliente', '<input name="combo_nome" maxlength="40" placeholder="uma garrafa">', 'Ex.: “uma garrafa”, “um par de meias”. Aparece em “levando também uma garrafa”.')}</div></fieldset>` +
       '<div class="form-grid">' + campo('Começa em', '<input name="inicio" type="datetime-local" required>') + campo('Termina em', '<input name="fim" type="datetime-local" required>') + '</div>' +
+      `<div data-rotulo-brinde>${campo('Nome do brinde na loja (opcional)', '<input name="brinde_rotulo" maxlength="40" placeholder="a Society">', 'Como o brinde aparece nas frases: “ganhe a Society”, “Falta 1 item para ganhar a Society”. Vazio: nome do produto do brinde.')}</div>` +
+      '<label class="check"><input type="checkbox" name="principal"> <span><b>Promoção principal</b>: destaque na home, na página dos produtos participantes e no topo do carrinho (só uma por vez).</span></label>' +
+      '<p class="notice notice--info">Como aparece na loja: <b data-previa>—</b></p>' +
       `<div class="drawer-foot"><button type="button" class="btn btn--secondary" data-fechar>Cancelar</button><button class="btn btn--primary">${icon('check', 16)} Criar regra</button></div></form>`;
     const f = d.corpo.querySelector('form');
     const escolha = ligarCampoProdutos(ctx, d.corpo.querySelector('[data-produtos]'), { titulo: 'Produtos da regra' });
@@ -103,7 +132,19 @@ export async function brindes(box, ctx) {
       d.corpo.querySelector('[data-combo-cat]').hidden = c !== 'category';
       d.corpo.querySelector('[data-combo-col]').hidden = c !== 'collection';
       d.corpo.querySelector('[data-combo-nome]').hidden = !c;
+      d.corpo.querySelector('[data-rotulo-brinde]').hidden = b !== 'gift';
+      previa();
     };
+    // Prévia com o mesmo texto da loja (admin-web/regra-promocao.mjs).
+    let brindeNome = '';
+    const previa = () => {
+      const v = Object.fromEntries(new FormData(f));
+      const valor = v.beneficio === 'fixed' ? Number(centavos(v.valor)) || 0 : Number(String(v.valor).replace(',', '.')) || 0;
+      d.corpo.querySelector('[data-previa]').textContent = naLoja({ beneficio: v.beneficio, valor, escopo: v.escopo,
+        alvo: { department: v.alvo_dep, category: v.alvo_cat, collection: v.alvo_col }[v.escopo] || '', qtd_minima: v.qtd_minima, minimo: Number(centavos(v.minimo)) || 0,
+        brinde_rotulo: (v.brinde_rotulo || '').trim(), brinde_nome: brindeNome, combo_nome: v.combo_escopo ? v.combo_nome : '' });
+    };
+    f.addEventListener('input', previa);
     f.beneficio.onchange = f.escopo.onchange = f.combo_escopo.onchange = ajustar;
     const agora = new Date(), mes = new Date(Date.now() + 30 * 864e5);
     const local = (x) => new Date(x - x.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
@@ -145,6 +186,7 @@ export async function brindes(box, ctx) {
     sug.addEventListener('click', (e) => {
       const b = e.target.closest('[data-sku]'); if (!b) return;
       f.brinde_sku.value = b.dataset.sku;
+      brindeNome = b.dataset.nome.split(' · ')[0]; previa();
       d.corpo.querySelector('[data-brinde-escolhido]').innerHTML = `Escolhido: <b>${esc(b.dataset.nome)}</b> <span class="mono">(${esc(b.dataset.sku)})</span>`;
       sug.hidden = true;
     });
@@ -163,6 +205,7 @@ export async function brindes(box, ctx) {
           valor: v.beneficio === 'fixed' ? centavos(v.valor) : v.beneficio === 'percent' ? String(Math.round(Number(String(v.valor).replace(',', '.')))) : '',
           brinde_sku: v.brinde_sku, escopo: v.escopo, alvo, produtos, qtd_minima: v.qtd_minima, minimo: centavos(v.minimo) || '0',
           inicio: new Date(v.inicio).toISOString(), fim: new Date(v.fim).toISOString(),
+          principal: Boolean(v.principal), brinde_rotulo: v.beneficio === 'gift' ? (v.brinde_rotulo || '').trim() : '',
           combo_escopo: v.combo_escopo, combo_alvo: { department: v.combo_dep, category: v.combo_cat, collection: v.combo_col }[v.combo_escopo] || '', combo_nome: v.combo_escopo ? v.combo_nome : '',
         });
         d.proteger(null); d.fechar(); ctx.aviso('Regra ' + v.nome + ' criada.'); ctx.recarregar();

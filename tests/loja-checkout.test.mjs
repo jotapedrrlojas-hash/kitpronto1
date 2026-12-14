@@ -411,7 +411,9 @@ test('order page checks Paradise itself (no webhook needed) and never trusts a w
 
   Object.assign(s.paradise.charges.get(orderId), { status: 'approved', amount: 100 });
   const tampered = await s.request(orderPath);
-  assert.match(tampered.html, /Pague com Pix/, 'amount mismatch is not accepted');
+  // Não confirma, e também não pede para pagar de novo: o cliente vê "em conferência" e o painel é avisado.
+  assert.match(tampered.html, /Pagamento em conferência/, 'amount mismatch is not accepted');
+  assert.doesNotMatch(tampered.html, /Pagamento confirmado/);
   assert.ok(s.logs.some((l) => l[1] === 'amount-mismatch'));
 
   Object.assign(s.paradise.charges.get(orderId), { amount: 14900, updated_at: '2026-12-06 10:04:30' });
@@ -1145,4 +1147,115 @@ test('painel: "Conferir pagamento" relê o Mercado Pago quando o aviso não cheg
   assert.deepEqual(r.confirmados, [c.numero]);
   assert.deepEqual(await situacao(c.id), ['confirmed', 'paid']);
   assert.equal((await post('tk-atend', { acao: 'pendentes' }))[1].conferidos, 0, 'throttled');
+});
+
+// ---- Pix do Mercado Pago: tela e confirmação (aguardando, expirado, pago com pedido pendente, valor divergente, aviso repetido)
+async function mpPixOrder({ notify = null, onPaid = null, withMethod = false } = {}) {
+  const mp = fakeMercadoPago();
+  const s = await setup({ mp, notify, onPaid });
+  if (withMethod) await s.db.exec('ALTER TABLE sports.payments ADD COLUMN method text'); // migração 044
+  await s.request('/carrinho/adicionar', { method: 'POST', form: { slug: 'campo-teste', variante: '40|Preta, branca' } });
+  const orderPath = (await s.request('/finalizar', { method: 'POST', form: { ...buyerFor((await s.request('/finalizar')).html), pagamento: 'pix' } })).res.headers.get('location');
+  const orderId = orderPath.split('/').pop();
+  const state = async () => (await s.db.query(
+    'SELECT o.status AS order_status, p.status AS pay_status FROM sports.orders o JOIN sports.payments p ON p.order_id = o.id WHERE o.id = $1', [orderId])).rows[0];
+  const confirmations = async () => (await s.db.query("SELECT count(*)::int AS n FROM sports.order_history WHERE order_id = $1 AND status = 'confirmed'", [orderId])).rows[0].n;
+  const hook = () => s.request('/webhooks/mercadopago?type=order&data.id=ordtst0000000001', { method: 'POST', json: {} });
+  return { mp, s, orderPath, orderId, state, confirmations, hook };
+}
+
+test('Pix MP aguardando: valor, aviso do Mercado Pago e copiar antes do QR Code; validade e "Já paguei" mantidos', async (t) => {
+  const p = await mpPixOrder();
+  t.after(p.s.close);
+  const html = (await p.s.request(p.orderPath)).html;
+  const box = html.slice(html.indexOf('<div class="pix-box pix-box--pix">'));
+  assert.ok(box.length > 50, 'Pix box rendered');
+  // Sem nome confirmado (MERCADOPAGO_PIX_RECEBEDOR vazio): só o texto curto, sem nome deduzido do QR Code.
+  assert.match(box, /Seu Pix é processado pelo Mercado Pago\. Confira o valor antes de pagar\./);
+  assert.doesNotMatch(box, /recebedor pode aparecer/);
+  assert.match(box, /Valor do Pix<\/span><strong>R\$\s?149,00<\/strong>/);
+  const at = (needle) => box.indexOf(needle);
+  assert.ok(at('Valor do Pix') < at('processado pelo Mercado Pago'));
+  assert.ok(at('processado pelo Mercado Pago') < at('Copiar código Pix'));
+  assert.ok(at('Copiar código Pix') < at('class="pix-qr"'), 'copy button comes before the QR Code');
+  assert.match(box, /Válido até/);
+  assert.match(box, /Já paguei — atualizar/);
+  assert.deepEqual(await p.state(), { order_status: 'awaiting_payment', pay_status: 'pending' });
+});
+
+test('forma de pagamento gravada na cobrança quando a migração 044 existe (Pix e cartão do Mercado Pago)', async (t) => {
+  const p = await mpPixOrder({ withMethod: true });
+  t.after(p.s.close);
+  assert.equal((await p.s.db.query('SELECT method FROM sports.payments WHERE order_id = $1', [p.orderId])).rows[0].method, 'pix');
+  await p.s.request('/carrinho/adicionar', { method: 'POST', form: { slug: 'campo-teste', variante: '41|Preta, branca' } });
+  const cardPath = (await p.s.request('/finalizar', { method: 'POST', form: { ...buyerFor((await p.s.request('/finalizar')).html), pagamento: 'cartao' } })).res.headers.get('location');
+  assert.equal((await p.s.db.query('SELECT method FROM sports.payments WHERE order_id = $1', [cardPath.split('/').pop()])).rows[0].method, 'cartao');
+});
+
+test('Pix MP expirado sem pagamento: nada é confirmado, nenhuma revisão', async (t) => {
+  const p = await mpPixOrder();
+  t.after(p.s.close);
+  p.s.setClock(new Date('2026-12-06T14:30:00.000Z'));
+  await p.hook();
+  const html = (await p.s.request(p.orderPath)).html;
+  assert.notEqual((await p.state()).order_status, 'confirmed');
+  assert.equal(await p.confirmations(), 0);
+  assert.doesNotMatch(html, /Pagamento em conferência/);
+  assert.equal((await p.s.db.query("SELECT count(*)::int AS n FROM sports.payment_events WHERE event_type LIKE 'review:%'")).rows[0].n, 0);
+});
+
+test('Pix MP aprovado no prazo, webhook perdido: "Já paguei" após o vencimento consulta o servidor e confirma uma vez', async (t) => {
+  const paid = [];
+  const p = await mpPixOrder({ onPaid: (o) => paid.push(o) });
+  t.after(p.s.close);
+  p.mp.payPix('ORDTST0000000001'); // pago às 13:05:10, dentro do prazo (13:34:50); nenhum webhook chegou
+  p.s.setClock(new Date('2026-12-06T13:50:00.000Z')); // cliente volta depois do vencimento
+  const html = (await p.s.request(p.orderPath)).html; // "Já paguei — atualizar" = esta mesma página
+  assert.deepEqual(await p.state(), { order_status: 'confirmed', pay_status: 'paid' });
+  assert.match(html, /Recebemos seu Pix/);
+  await p.s.request(p.orderPath);
+  await p.hook();
+  assert.equal(await p.confirmations(), 1);
+  assert.equal(paid.length, 1, 'WhatsApp/aviso de pago só uma vez');
+});
+
+test('Pix MP pago com valor divergente: pedido não é confirmado, painel avisado uma vez, cliente vê "em conferência"', async (t) => {
+  const avisos = [];
+  const p = await mpPixOrder({ notify: (ev) => avisos.push(ev) });
+  t.after(p.s.close);
+  p.mp.payPix('ORDTST0000000001');
+  const o = p.mp.orders.get('ORDTST0000000001');
+  o.total_amount = '1.49'; o.transactions.payments[0].amount = '1.49';
+  for (let i = 0; i < 2; i++) await p.hook();
+  const html = (await p.s.request(p.orderPath)).html;
+  await p.s.request(p.orderPath);
+  assert.deepEqual(await p.state(), { order_status: 'awaiting_payment', pay_status: 'pending' });
+  assert.equal(await p.confirmations(), 0);
+  assert.match(html, /Pagamento em conferência/);
+  assert.match(html, /Não pague de novo/);
+  assert.doesNotMatch(html, /Copiar código Pix/);
+  const { rows } = await p.s.db.query("SELECT event_type FROM sports.payment_events WHERE event_type LIKE 'review:%'");
+  assert.deepEqual(rows.map((r) => r.event_type), ['review:amount-mismatch']);
+  assert.equal(avisos.filter((a) => a.tipo === 'revisao').length, 1);
+});
+
+test('Pix MP: notificação repetida e consultas repetidas não duplicam confirmação, aviso nem baixa de estoque', async (t) => {
+  const paid = [], avisos = [];
+  const p = await mpPixOrder({ onPaid: (o) => paid.push(o), notify: (ev) => avisos.push(ev) });
+  t.after(p.s.close);
+  await p.s.db.query("UPDATE sports.variants SET unlimited_stock = false WHERE sku = 'SC-campo-teste-40'");
+  await p.s.db.query("INSERT INTO sports.inventory (variant_id, on_hand, reserved) SELECT id, 5, 0 FROM sports.variants WHERE sku = 'SC-campo-teste-40' ON CONFLICT (variant_id) DO UPDATE SET on_hand = 5");
+  const { rows: [v] } = await p.s.db.query("SELECT id FROM sports.variants WHERE sku = 'SC-campo-teste-40'");
+  await p.s.db.query("INSERT INTO sports.stock_reservations (order_id, variant_id, quantity, expires_at) VALUES ($1, $2, 1, now() + interval '1 hour')", [p.orderId, v.id]);
+  await p.s.db.query('UPDATE sports.inventory SET reserved = reserved + 1 WHERE variant_id = $1', [v.id]);
+  p.mp.payPix('ORDTST0000000001');
+  for (let i = 0; i < 3; i++) await p.hook();
+  for (let i = 0; i < 2; i++) await p.s.request(p.orderPath);
+  assert.deepEqual(await p.state(), { order_status: 'confirmed', pay_status: 'paid' });
+  assert.equal(await p.confirmations(), 1);
+  assert.equal(paid.length, 1);
+  assert.equal(avisos.filter((a) => a.tipo === 'revisao').length, 0);
+  const { rows: [inv] } = await p.s.db.query('SELECT on_hand, reserved FROM sports.inventory WHERE variant_id = $1', [v.id]);
+  assert.deepEqual([inv.on_hand, inv.reserved], [4, 0], 'stock consumed exactly once');
+  assert.equal((await p.s.db.query("SELECT count(*)::int AS n FROM sports.stock_reservations WHERE order_id = $1 AND state = 'consumed'", [p.orderId])).rows[0].n, 1);
 });

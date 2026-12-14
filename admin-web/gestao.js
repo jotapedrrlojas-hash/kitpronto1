@@ -1,6 +1,6 @@
 // Telas de consulta e gestão (migrações 008–011): estoque, movimentações, clientes, entregas, histórico,
 // pagamentos, imagens, usuários, auditoria, atendimento e campanhas. Tabelas com busca e ordenação locais.
-import { esc, icon, brl, num, badge, badgePedido, situacoesPedido, cabecalho, tabelaViva, paginacao, painelLateral, carregando, campo, dataHora } from './ui.js';
+import { esc, icon, brl, num, badge, badgePedido, gatewayForma, situacoesPedido, cabecalho, tabelaViva, paginacao, painelLateral, carregando, campo, dataHora } from './ui.js';
 
 export const perfis = { superadmin: 'Superadministrador', store_admin: 'Administrador da loja', gerente: 'Gerente', estoque: 'Estoque', atendimento: 'Atendimento', marketing: 'Marketing', financeiro: 'Financeiro' };
 const MOTIVOS = { receipt: ['Entrada', 'success'], adjustment: ['Ajuste', 'info'], sale: ['Venda', 'blue'], reservation: ['Reserva', 'warning'], release: ['Liberação', 'neutral'], return: ['Devolução', 'warning'] };
@@ -26,9 +26,9 @@ const CONFIG = {
     { chave: 'servico', titulo: 'Serviço', html: (r) => esc(r.servico || '—') }, { chave: 'rastreio', titulo: 'Rastreio', html: (r) => (r.rastreio ? `<span class="mono">${esc(r.rastreio)}</span>` : '—') }, data('envio'), { chave: 'status', titulo: 'Situação', html: (r) => badgePedido(r.status) }] },
   historico: { titulo: 'Histórico dos pedidos', desc: 'Cada mudança de situação dos pedidos, da mais recente para a mais antiga.', cols: [
     { chave: 'pedido', titulo: 'Pedido', classe: 'cell-first', valor: (r) => Number(r.pedido), html: (r) => `<b>#${esc(r.pedido)}</b>` }, { chave: 'status', titulo: 'Nova situação', valor: (r) => (situacoesPedido[r.status] || [r.status])[0], html: (r) => badgePedido(r.status) }, data('data')] },
-  financeiro: { titulo: 'Pagamentos', desc: 'Cobranças registradas pelos gateways de pagamento (Pix).', cols: [
+  financeiro: { titulo: 'Pagamentos', desc: 'Cobranças registradas pelos gateways, com a forma de pagamento (Pix ou cartão).', cols: [
     { chave: 'pedido', titulo: 'Pedido', classe: 'cell-first', valor: (r) => Number(r.pedido), html: (r) => `<b>#${esc(r.pedido)}</b>` },
-    { chave: 'provedor', titulo: 'Gateway', html: (r) => esc(r.provedor === 'vizzionpay' ? 'VizzionPay' : r.provedor === 'omegapay' ? 'OmegaPay' : r.provedor === 'paradise' ? 'Paradise' : r.provedor === 'mercado_pago' ? 'Mercado Pago' : r.provedor) },
+    { chave: 'provedor', titulo: 'Gateway / forma', valor: (r) => gatewayForma(r.provedor, r.metodo), html: (r) => esc(gatewayForma(r.provedor, r.metodo)) },
     { chave: 'status', titulo: 'Situação', html: (r) => badge(...(PAGTO[r.status] || [r.status, 'neutral'])) },
     { chave: 'valor_centavos', titulo: 'Valor', classe: 'num', valor: (r) => Number(r.valor_centavos), html: (r) => `<b>${esc(brl(r.valor_centavos))}</b>` }, data('criado'), data('pago')] },
   arquivos: { titulo: 'Imagens do catálogo', desc: 'Fotos dos produtos no armazenamento da loja (importadas do catálogo).', cols: [

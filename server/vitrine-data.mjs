@@ -80,7 +80,23 @@ export const defaultHome = () => ({
   promo_banners: [],
   perks: defaultPerks(),
   brands: [],
+  size_charts: defaultSizeCharts(),
 });
+
+/**
+ * Tabelas de medidas por marca (página do produto → "Tabela de medidas"). Linhas: [BR, EUR, US, CM].
+ * Ponto de partida: tabela Adidas enviada pela loja; o painel edita, troca e adiciona marcas.
+ */
+export const defaultSizeCharts = () => [{ key: 'adidas', name: 'Adidas', rows: [
+  ['36', '38 2/3', '6', '24'], ['37', '39 1/3', '6.5', '24.5'], ['38', '40', '7', '25'], ['39', '41 1/3', '8', '26'], ['40', '42', '8.5', '26.5'],
+  ['41', '43 1/3', '9.5', '27.5'], ['42', '44', '10', '28'], ['43', '45 1/3', '11', '29'], ['44', '46', '11.5', '29.5'],
+] }];
+/** Normaliza as tabelas salvas: até 30 marcas, 30 linhas, 4 colunas curtas (sem HTML). */
+export const normalizeSizeCharts = (list) => (Array.isArray(list) ? list.slice(0, 30).map((c) => ({
+  key: brandKey(str(c?.key || c?.name, 80)), name: str(c?.name, 60),
+  rows: (Array.isArray(c?.rows) ? c.rows.slice(0, 30) : []).map((r) => (Array.isArray(r) ? [0, 1, 2, 3].map((i) => str(r[i], 10)) : []))
+    .filter((r) => r.length === 4 && r[0]),
+})).filter((c) => c.key && c.rows.length) : defaultSizeCharts());
 
 /** Itens padrão da barra do topo (giram da direita para a esquerda quando há mais de um). */
 export const defaultTopbarItems = () => [
@@ -101,12 +117,11 @@ export function normalizeTopbar(t, d = defaultHome().topbar) {
 
 /** Ícones aceitos na lista de vantagens (página do produto). */
 export const PERK_ICONS = ['medal', 'box', 'truck', 'gift', 'bolt', 'shield', 'swap', 'check', 'pix', 'tag', 'star', 'clock', 'heart'];
-/** Vantagens padrão: confirmadas pela loja (preço, entregas, frete, brinde, pronta entrega, garantia e devolução). */
+/** Vantagens padrão: confirmadas pela loja (preço, entregas, frete, pronta entrega, garantia e devolução). Brinde é da promoção do painel. */
 export const defaultPerks = () => [
   { icon: 'medal', text: 'Melhor preço do Brasil' },
   { icon: 'box', text: 'Mais de 7.000 entregas realizadas' },
   { icon: 'truck', text: 'Frete grátis para todo o Brasil' },
-  { icon: 'gift', text: 'Brinde em compras acima de R$ 199' },
   { icon: 'bolt', text: 'Postagem imediata em itens de Pronta Entrega' },
   { icon: 'shield', text: 'Garantia de 90 dias para defeitos de fabricação' },
   { icon: 'swap', text: 'Devolução em até 7 dias', href: '/trocas-e-devolucoes' },
@@ -150,6 +165,7 @@ export function normalizeHome(raw) {
     featured: Array.isArray(raw.featured) ? [...new Set(raw.featured.map((s) => str(s, 100)).filter((s) => SLUG.test(s)))].slice(0, 12) : [],
     perks: Array.isArray(raw.perks) ? raw.perks.slice(0, 8).map((p) => ({ icon: PERK_ICONS.includes(p?.icon) ? p.icon : 'check', text: str(p?.text, 90), ...(p?.href ? { href: safeHref(p.href, '') } : {}) })).filter((p) => p.text) : d.perks,
     // Logos das marcas no menu: { key (nome da marca normalizado), name, image_key }.
+    size_charts: normalizeSizeCharts(raw.size_charts),
     brands: Array.isArray(raw.brands) ? raw.brands.slice(0, 40).map((b) => ({ key: brandKey(str(b?.key, 80)), name: str(b?.name, 60), image_key: imageKey(b?.image_key) }))
       .filter((b) => b.key && b.image_key) : [],
     promo_banners: Array.isArray(raw.promo_banners) ? raw.promo_banners.slice(0, 3).map((p) => ({

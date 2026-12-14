@@ -30,10 +30,11 @@ class CheckoutPixError extends Error {
 }
 import { esc, brl, icon } from './store-markup.mjs';
 import { paymentBadges } from './pagamento-icones.mjs';
-import { shippingOptions, whatsappLink, deliveryDaysText } from './store-config.mjs';
+import { shippingOptions, whatsappLink, deliveryDaysText, pixRecipientName } from './store-config.mjs';
 import { quoteShipping, validCep, shippingCalcBox, deliveryWindow, addDeliveryDays, todayInBrazil } from './frete.mjs';
 import { attributionRecorder } from './atribuicao.mjs';
 import { merchRepository, noBenefits } from './catalogo-comercial.mjs';
+import { faltaTexto, progresso } from '../admin-web/regra-promocao.mjs';
 import { savedCoupon, saveCoupon, forgetCoupon } from './cupom-salvo.mjs';
 import { eventIdFrom } from './meta-conversoes.mjs';
 
@@ -198,6 +199,17 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
   const cardProvider = card ? (card.provider ?? 'stripe') : null;
   if (card) gw[cardProvider] = { provider: cardProvider, client: card };
   const CARD_PROVIDERS = new Set(['stripe', 'mercadopago']);
+  /**
+   * Forma da cobrança (pix/cartao) na coluna sports.payments.method (migração 044). Sem a migração, não grava: o painel
+   * deduz a forma pelo gateway e pelo código Pix. Consulta a existência da coluna uma vez por instância.
+   */
+  let methodColumn = null;
+  const hasMethodColumn = (q) => (methodColumn ??= q.query(
+    "SELECT 1 FROM information_schema.columns WHERE table_schema = 'sports' AND table_name = 'payments' AND column_name = 'method'")
+    .then((r) => r.rows.length > 0, () => { methodColumn = null; return false; }));
+  const setMethod = async (tx, orderId, providerChargeId, method) => {
+    if (await hasMethodColumn(tx)) await tx.query('UPDATE sports.payments SET method = $3 WHERE order_id = $1 AND provider_charge_id = $2', [orderId, providerChargeId, method]);
+  };
   const mpWaiting = (pay) => pay?.provider === 'mercadopago' && String(pay.provider_charge_id).startsWith(MP_PLACEHOLDER);
   /**
    * Ordem de preferência do Pix: VizzionPay, OmegaPay (até o limite dela) e Paradise. Com o Mercado Pago ligado,
@@ -309,7 +321,18 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         charge, eventId, now: now().toISOString(),
         previousEvent: prev ? { provider: charge.provider, eventId, chargeId: charge.chargeId } : undefined,
       });
-      if (decision.action === 'reject') { log('checkout.pix.rejeitado', decision.reason); return decision; }
+      if (decision.action === 'reject') {
+        log('checkout.pix.rejeitado', decision.reason);
+        // Gateway diz "pago", mas valor, moeda ou pedido não batem: o pedido NÃO é confirmado e o painel é avisado uma vez
+        // (evento próprio, separado do evento do gateway, que continua livre para uma nova tentativa).
+        if (charge.status === 'paid' && ['amount-mismatch', 'currency-mismatch', 'charge-identity-mismatch'].includes(decision.reason)) {
+          const { rowCount } = await tx.query(
+            'INSERT INTO sports.payment_events (provider, event_id, payment_id, event_type) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
+            [charge.provider, `divergente:${charge.chargeId}:${decision.reason}`.slice(0, 200), row.payment_id, `review:${decision.reason}`]);
+          if (rowCount && row.order_status === 'awaiting_payment') revisao = row.order_id;
+        }
+        return decision;
+      }
       if (!decision.event) return decision; // duplicado
       if (decision.action === 'review' && aceitarRevisao && charge.status === 'paid' && row.order_status === 'awaiting_payment' &&
           ['pending', 'expired'].includes(row.payment_status) && charge.amountCents === row.total_cents) {
@@ -438,6 +461,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         `INSERT INTO sports.payments (order_id, provider, provider_charge_id, idempotency_key, amount_cents, status, expires_at, pix_code, pix_qr_data_uri)
          VALUES ($1, $8, $2, $3, $4, 'pending', $5, $6, $7)`,
         [order.order_id, pix.chargeId, randomUUID(), pix.amountCents, expires, pix.pixCode, pix.qrCodeDataUri, g.provider]);
+      await setMethod(tx, order.order_id, pix.chargeId, 'pix');
       return { reused: false };
     });
   }
@@ -454,12 +478,14 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         "SELECT status FROM sports.payments WHERE order_id = $1 AND status IN ('pending', 'paid') LIMIT 1", [o.id]);
       if (current) return { reused: true };
       if (cardProvider === 'mercadopago') {
+        const placeholder = MP_PLACEHOLDER + randomUUID();
         // Mercado Pago: o pagamento só existe quando o cliente envia o cartão. Esta cobrança local reserva o pedido
         // por 30 min e recebe o id real do pagamento aprovado (POST /pedido/:id/cartao/pagar).
         await tx.query(
           `INSERT INTO sports.payments (order_id, provider, provider_charge_id, idempotency_key, amount_cents, status, expires_at)
            VALUES ($1, 'mercadopago', $2, $3, $4, 'pending', $5)`,
-          [o.id, MP_PLACEHOLDER + randomUUID(), randomUUID(), o.total_cents, new Date(now().getTime() + 30 * 60_000).toISOString()]);
+          [o.id, placeholder, randomUUID(), o.total_cents, new Date(now().getTime() + 30 * 60_000).toISOString()]);
+        await setMethod(tx, o.id, placeholder, 'cartao');
         return { reused: false };
       }
       const { rows: items } = await tx.query(
@@ -469,6 +495,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       await tx.query(
         `INSERT INTO sports.payments (order_id, provider, provider_charge_id, idempotency_key, amount_cents, status, expires_at)
          VALUES ($1, 'stripe', $2, $3, $4, 'pending', $5)`, [o.id, s.chargeId, randomUUID(), s.amountCents, s.expiresAt]);
+      await setMethod(tx, o.id, s.chargeId, 'cartao');
       return { reused: false };
     });
   }
@@ -521,19 +548,23 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     `<li>${icon('swap', 16)} <span>Troca de numeração conforme a <a href="/trocas-e-devolucoes">política de trocas</a></span></li></ul>` +
     paymentBadges({ card, className: 'pay-badges--sm' });
   /** Linhas de brinde (preço zero) e avisos de "quanto falta" para ganhar um benefício. */
+  // Brinde: linha a R$ 0,00 (o pedido grava o item com preço zero; sports.apply_order_campaigns).
   const giftLines = (benefits) => (benefits?.gifts ?? []).map((g) =>
-    `<li class="gift-line"><span>${icon('box', 14)} <b>Brinde:</b> ${esc(g.product_name)} <small>${g.size ? esc(g.size) + ' · ' : ''}1× · ${esc(g.campaign)}</small></span><b>Grátis</b></li>`).join('');
+    `<li class="gift-line"><span>${icon('box', 14)} <b>Brinde:</b> ${esc(g.product_name)} <small>${g.size ? esc(g.size) + ' · ' : ''}1× · ${esc(g.campaign)}</small></span><b>R$ 0,00</b></li>`).join('');
+  // "Quanto falta" das outras promoções (a principal aparece em destaque no topo do carrinho). Texto de admin-web/regra-promocao.mjs.
   const hintsBox = (benefits) => {
-    const list = (benefits?.hints ?? []).filter((h) => h.missing_cents > 0 || h.missing_quantity > 0 || h.missing_combo).slice(0, 2);
+    const list = (benefits?.hints ?? []).filter((h) => !h.featured && faltaTexto(h, brl)).slice(0, 2);
     if (!list.length) return '';
-    return '<ul class="benefit-hints">' + list.map((h) => {
-      const prize = h.benefit === 'gift' ? `ganhar ${esc(h.gift ?? 'o brinde')}` : 'liberar o desconto';
-      const need = [h.missing_cents > 0 ? `mais ${esc(brl(h.missing_cents))} em produtos da campanha` : '', h.missing_quantity > 0 ? `mais ${h.missing_quantity} ${h.missing_quantity === 1 ? 'item' : 'itens'} da campanha` : ''].filter(Boolean).join(' e ');
-      // Combo (migração 021): falta levar o item do segundo grupo (ex.: "uma garrafa").
-      if (h.missing_combo && !need) return `<li>${icon('tag', 16)} <span>Adicione ${esc(h.missing_combo)} para ${prize} <small>(${esc(h.campaign)})</small></span></li>`;
-      if (h.missing_combo) return `<li>${icon('tag', 16)} <span>Faltam ${need} e ${esc(h.missing_combo)} para ${prize} <small>(${esc(h.campaign)})</small></span></li>`;
-      return `<li>${icon('tag', 16)} <span>Faltam ${need} para ${prize} <small>(${esc(h.campaign)})</small></span></li>`;
-    }).join('') + '</ul>';
+    return '<ul class="benefit-hints">' + list.map((h) => `<li>${icon('tag', 16)} <span>${esc(faltaTexto(h, brl))} <small>(${esc(h.campaign)})</small></span></li>`).join('') + '</ul>';
+  };
+  /** Promoção principal no topo do carrinho: "Falta 1 item para ganhar a Society" com barra, ou o brinde já ganho. */
+  const promoProgress = (benefits) => {
+    const won = (benefits?.gifts ?? []).find((g) => g.featured);
+    if (won) return `<div class="promo-progress is-done" role="status" data-gift-won="${esc(won.sku)}">${icon('check', 20)}<p><b>Você ganhou ${esc(won.gift || won.product_name)}!</b> <span>Já está no seu carrinho por R$ 0,00.</span></p></div>`;
+    const h = (benefits?.hints ?? []).find((x) => x.featured && faltaTexto(x, brl));
+    if (!h) return '';
+    return `<div class="promo-progress" role="status">${icon('gift', 20)}<p><b>${esc(faltaTexto(h, brl))}</b> <span>O brinde entra sozinho no carrinho, por R$ 0,00.</span></p>` +
+      `<progress max="100" value="${progresso(h)}" aria-label="Progresso até o brinde">${progresso(h)}%</progress></div>`;
   };
   /** Total = produtos − desconto da campanha − cupom + frete (o mesmo cálculo que o banco faz no pedido). */
   const summary = (items, subtotal, option = null, coupon = null, extra = '', benefits = noBenefits()) => {
@@ -559,7 +590,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         : saved.hint ? `<p class="coupon-saved">${icon('tag', 16)} <span>${esc(saved.hint)}</span></p>` : '';
       const giftCards = (benefits.gifts ?? []).map((g) =>
         `<article class="cart-line cart-line--gift"><span class="cart-thumb" aria-hidden="true">${thumb({ storage_key: g.storage_key, alt_text: '' })}</span><div><p class="gift-flag">${icon('box', 14)} Brinde da promoção ${esc(g.campaign)}</p><strong>${esc(g.product_name)}</strong>` +
-        `<p class="muted">${g.size ? 'Tamanho ' + esc(g.size) + ' · ' : ''}${esc(g.color ?? '')} · 1 unidade</p><p class="price"><b>Grátis</b></p></div>` +
+        `<p class="muted">${g.size ? 'Tamanho ' + esc(g.size) + ' · ' : ''}${esc(g.color ?? '')} · 1 unidade</p><p class="price"><b>R$ 0,00</b> <small class="gift-free">Brinde</small></p></div>` +
         '<div class="cart-line-actions"><small class="muted">Incluído automaticamente enquanto a compra cumprir a condição.</small></div></article>').join('');
       const social = items.length ? await proof().catch(() => '') : '';
       const body = !items.length
@@ -567,7 +598,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         : '<section class="wrap block checkout-page">' + steps(0) +
           `<div class="checkout-head"><h1 class="page-title">Seu carrinho <small class="muted">(${items.reduce((n, i) => n + i.quantity, 0)})</small></h1><a class="continue" href="/catalogo">${icon('back', 18)} Continuar comprando</a></div>` +
           (missing ? '<p class="notice">Algum item saiu do catálogo e foi removido do carrinho.</p>' : '') +
-          '<div class="checkout-grid"><div class="cart-lines">' + items.map((i) =>
+          '<div class="checkout-grid"><div class="cart-lines">' + promoProgress(benefits) + items.map((i) =>
             `<article class="cart-line"><a class="cart-thumb" href="/produto/${esc(i.slug)}" tabindex="-1" aria-hidden="true">${thumb({ storage_key: i.storage_key, alt_text: '' })}</a><div><a href="/produto/${esc(i.slug)}"><strong>${esc(i.product_name)}</strong></a>` +
             `<p class="muted">Numeração ${esc(i.size_label)} · ${esc(i.color_label)}</p><p class="price"><b>${esc(brl(i.unit_price_cents * i.quantity))}</b>${i.quantity > 1 ? ` <small class="muted">${i.quantity} × ${esc(brl(i.unit_price_cents))}</small>` : ''}</p></div>` +
             '<div class="cart-line-actions">' +
@@ -866,6 +897,14 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
   // VizzionPay e OmegaPay (mesma plataforma) bloqueiam consultas repetidas: só como reserva,
   // se o aviso não chegou em 2 min, e no máximo a cada 2 min.
   const lastCheck = new Map();
+  /**
+   * Aviso da tela do Pix do Mercado Pago. O nome do recebedor só aparece quando confirmado pela loja
+   * (MERCADOPAGO_PIX_RECEBEDOR); nunca é deduzido do QR Code.
+   */
+  const pixProcessorNotice = () => pixRecipientName
+    ? `Seu Pix é processado pelo Mercado Pago. No app do banco, o recebedor pode aparecer como <b>${esc(pixRecipientName)}</b>. Confira o valor antes de pagar.`
+    : 'Seu Pix é processado pelo Mercado Pago. Confira o valor antes de pagar.';
+
   function shouldCheck(pay) {
     if (pay.provider !== 'omegapay' && pay.provider !== 'vizzionpay') return true;
     const t = Date.now(); // relógio real: created_at vem do banco
@@ -889,7 +928,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       `SELECT sku_snapshot AS sku, product_snapshot AS name, size_snapshot AS size, quantity, unit_price_cents, ${merchOn ? 'is_gift' : 'false AS is_gift'}
        FROM sports.order_items WHERE order_id = $1 ORDER BY is_gift, product_snapshot`, [id]);
     const { rows: [pay] } = await db.query(
-      'SELECT id, provider, provider_charge_id, status, pix_code, pix_qr_data_uri, expires_at, created_at FROM sports.payments WHERE order_id = $1 ORDER BY created_at DESC LIMIT 1', [id]);
+      'SELECT id, provider, provider_charge_id, status, amount_cents, pix_code, pix_qr_data_uri, expires_at, created_at FROM sports.payments WHERE order_id = $1 ORDER BY created_at DESC LIMIT 1', [id]);
     // Descontos gravados no pedido: campanha (migração 020) e o restante é do cupom.
     const { rows: campaigns } = merchOn
       ? await db.query("SELECT campaign_name, discount_cents FROM sports.order_campaigns WHERE order_id = $1 AND benefit = 'discount'", [id])
@@ -980,11 +1019,14 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       let o = await loadOrder(req, req.params.id);
       if (!o) return res.status(404).type('text').send('Pedido não encontrado neste navegador.');
       const g = gw[o.pay?.provider];
+      // "Já paguei" recarrega esta página: a consulta ao gateway acontece aqui, no servidor, a cada abertura.
+      let gatewayPaid = false;
       if (o.status === 'awaiting_payment' && o.pay?.status === 'pending' && g && shouldCheck(o.pay)) {
         // Não depende só do webhook: consulta o gateway ao abrir a página (VizzionPay/OmegaPay: com intervalo, bloqueiam polling).
         try {
           const charge = await g.client.findByReference(o.id, o.pay);
           if (charge) await applyVerifiedCharge(charge, `${g.provider}:${charge.chargeId}:${charge.providerStatus}`.slice(0, 200));
+          gatewayPaid = charge?.status === 'paid';
           o = await loadOrder(req, req.params.id);
         } catch (error) { log('checkout.pix.consulta', error?.code ?? 'SEM_CODIGO'); }
       }
@@ -1004,6 +1046,13 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       if (paid) {
         after = afterSaleView(o, await afterSale(o));
         main = after.body;
+      } else if (gatewayPaid && o.status === 'awaiting_payment') {
+        // O gateway diz "pago", mas o pedido não pôde ser confirmado sozinho (valor divergente, pago após o prazo etc.):
+        // o painel já foi avisado. Nunca mandar o cliente pagar de novo nem refazer o pedido.
+        main = '<div class="pix-box pix-box--review"><h2>Pagamento em conferência</h2>' +
+          '<p>Recebemos a informação do seu pagamento e a loja está conferindo. <b>Não pague de novo.</b> Assim que for confirmado, esta página mostra o pedido aprovado.</p>' +
+          (whatsappLink() ? `<p><a class="button button--ghost" href="${esc(whatsappLink(`Olá! Paguei o pedido nº ${o.order_number} e ele está em conferência.`))}" target="_blank" rel="noopener">Falar com o atendimento</a></p>` : '') +
+          `<meta http-equiv="refresh" content="30"><p><a class="button button--ghost" href="/pedido/${esc(o.id)}">Atualizar</a></p></div>`;
       } else if (pending && o.pay.provider === 'stripe' && card) {
         // Formulário da Stripe (iframe): o cartão não passa pela loja. A sessão já tem o total deste pedido.
         main = '<div class="pix-box card-box"><h2>Pagamento</h2>' +
@@ -1032,11 +1081,15 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         main = '<div class="pix-box"><h2>Pagamento em processamento</h2><p>O Mercado Pago está confirmando o pagamento com o seu cartão. Esta página se atualiza sozinha.</p>' +
           `<meta http-equiv="refresh" content="15"><p><a class="button button--ghost" href="/pedido/${esc(o.id)}">Atualizar</a></p></div>`;
       } else if (pending && o.pay.pix_code) {
-        main = '<div class="pix-box"><h2>Pague com Pix</h2><p>Abra o app do seu banco, escolha Pix e leia o QR Code ou use o código copia e cola.</p>' +
-          (o.pay.pix_qr_data_uri?.startsWith('data:image/png;base64,') ? `<img class="pix-qr" src="${esc(o.pay.pix_qr_data_uri)}" alt="QR Code Pix do pedido ${esc(o.order_number)}" width="240" height="240">` : '') +
-          `<label>Pix copia e cola<textarea id="pix-code" readonly rows="4">${esc(o.pay.pix_code)}</textarea></label>` +
+        // Celular primeiro: valor, aviso e "Copiar código Pix" antes do QR Code (quem paga no próprio celular não lê o QR).
+        // No computador o QR Code fica ao lado (store.css, .pix-box--pix).
+        main = '<div class="pix-box pix-box--pix"><h2>Pague com Pix</h2>' +
+          `<p class="pix-amount"><span>Valor do Pix</span><strong>${esc(brl(o.pay.amount_cents ?? o.total_cents))}</strong></p>` +
+          (o.pay.provider === 'mercadopago' ? `<p class="pix-processor">${icon('shield', 18)} <span>${pixProcessorNotice()}</span></p>` : '') +
           // O botão só aparece com JavaScript (ui.js); sem ele o código continua selecionável no campo.
           `<button type="button" class="button button--primary button--lg pix-copy" data-copy-pix aria-controls="pix-code" hidden>${icon('check', 18)} <span data-copy-label>Copiar código Pix</span></button>` +
+          `<label class="pix-code-field">Pix copia e cola<textarea id="pix-code" readonly rows="4">${esc(o.pay.pix_code)}</textarea></label>` +
+          (o.pay.pix_qr_data_uri?.startsWith('data:image/png;base64,') ? `<figure class="pix-qr-wrap"><img class="pix-qr" src="${esc(o.pay.pix_qr_data_uri)}" alt="QR Code Pix do pedido ${esc(o.order_number)}" width="240" height="240"><figcaption>Pagando de outro aparelho? Leia o QR Code no app do banco.</figcaption></figure>` : '') +
           `<p class="muted">Válido até ${esc(new Date(o.pay.expires_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }))}. Esta página se atualiza sozinha.</p>` +
           `<meta http-equiv="refresh" content="15"><p><a class="button button--ghost" href="/pedido/${esc(o.id)}">Já paguei — atualizar</a></p></div>`;
       } else if (pending) {

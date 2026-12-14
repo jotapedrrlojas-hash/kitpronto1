@@ -213,7 +213,9 @@ test('vitrine v3: vantagens do painel, até 3 cards de coleção, categorias em 
   assert.equal((home.match(/class="promo"/g) ?? []).length, 3);
   assert.match(home, /promos--3/);
   const pdp = await get('/produto/chuteira-campo');
-  assert.match(pdp, /<ul class="pdp-trust"[^>]*><li><svg[^>]*>.*?<\/svg><span>Brinde acima de R\$ 199<\/span><\/li>/);
+  // Brinde é da promoção do painel (regra única): aviso solto de brinde não aparece; as demais vantagens, sim.
+  assert.match(pdp, /<ul class="pdp-trust"[^>]*><li><svg[^>]*>.*?<\/svg><span>Garantia de 90 dias<\/span><\/li>/);
+  assert.doesNotMatch(pdp, /Brinde acima de R\$ 199/);
   assert.match(pdp, /<span class="price-flag">Melhor preço<\/span><p class="big-price">R\$\s200,00<\/p>/);
 });
 

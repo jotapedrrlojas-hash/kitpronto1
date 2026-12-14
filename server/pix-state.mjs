@@ -73,7 +73,10 @@ export function decideVerifiedPixEvent({ payment, order, charge, eventId, previo
   if (charge.status === 'paid') {
     const paidAt = instant(charge.paidAt);
     if (!Number.isFinite(paidAt) || paidAt > observed) return decision('reject', 'invalid-provider-paid-time');
-    if (paidAt >= expiry || observed >= expiry || order.status !== 'awaiting_payment' ||
+    // Vale a hora do pagamento no gateway, não a hora em que o aviso chegou: Pix pago dentro do prazo confirma mesmo
+    // se o webhook (ou o "Já paguei") vier depois do vencimento. A reserva de estoque continua ativa enquanto a
+    // cobrança local está pendente (sports.expire_unpaid_assembled_order não libera pedido com cobrança pendente).
+    if (paidAt >= expiry || order.status !== 'awaiting_payment' ||
         order.canConfirmPayment !== true || payment.status !== 'pending') {
       return review('payment-not-eligible-for-automatic-fulfillment');
     }
