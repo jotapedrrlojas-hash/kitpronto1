@@ -7,6 +7,7 @@
  */
 import { esc, icon } from './store-markup.mjs';
 import { fecharFrase } from './catalogo-comercial.mjs';
+import { textosOferta } from '../admin-web/oferta-textos.mjs';
 
 export const QUIZ_CATEGORIES = ['campo', 'society', 'futsal', 'trava-mista'];
 export const QUIZ_SIZES = Array.from({ length: 15 }, (_, i) => String(32 + i)); // 32 a 46
@@ -42,8 +43,10 @@ export function quizSizes(fromCatalog = []) {
  * Corpo da página.
  * categories: [{ slug, name, detail, image }] (image = HTML de <img> ou '').
  * promo: { label, fine, gift, image } com textos já prontos (regra do painel), ou null.
+ * texts: textos salvos no painel (Página inicial → Pré-página de oferta); vazio = padrão.
  */
-export function ofertaBody({ categories, sizes, promo }) {
+export function ofertaBody({ categories, sizes, promo, texts = {} }) {
+  const t = textosOferta(texts);
   const promoCard = promo
     ? `<div class="oferta-promo" role="note">` +
       (promo.image ? `<span class="oferta-promo-art">${promo.image}</span>` : `<span class="oferta-promo-art oferta-promo-art--icon" aria-hidden="true">${icon(promo.gift ? 'gift' : 'tag', 28)}</span>`) +
@@ -58,21 +61,27 @@ export function ofertaBody({ categories, sizes, promo }) {
 
   return `<section class="oferta"><div class="wrap oferta-wrap">
 <header class="oferta-head">
-<p class="kicker">SportsChuteiras · O futebol começa nos seus pés</p>
-<h1 class="display">Ache a sua chuteira <span>em 2 toques.</span></h1>
-<p class="oferta-lede">Diga onde você joga e qual a sua numeração: mostramos só os modelos do seu piso, no seu número e com estoque.</p>
+<p class="kicker">${esc(t.kicker)}</p>
+<h1 class="display">${destaque(t.title)}</h1>
+<p class="oferta-lede">${esc(t.text)}</p>
 ${promoCard}
 </header>
 <form class="quiz" action="/oferta/ir" method="get" data-quiz>
 <p class="quiz-progress" data-quiz-progress aria-live="polite">Passo <b data-quiz-step-n>1</b> de 2</p>
-<fieldset class="quiz-step" data-quiz-step="1"><legend>Onde você joga?</legend><div class="quiz-cats">${catOptions}</div></fieldset>
-<fieldset class="quiz-step" data-quiz-step="2"><legend>Qual a sua numeração?</legend>
+<fieldset class="quiz-step" data-quiz-step="1"><legend>${esc(t.q1)}</legend><div class="quiz-cats">${catOptions}</div></fieldset>
+<fieldset class="quiz-step" data-quiz-step="2"><legend>${esc(t.q2)}</legend>
 <div class="quiz-sizes">${sizeOptions}</div>
 <p class="quiz-help">Na dúvida entre dois números, veja <a href="/guia#tamanhos">como medir o pé</a>.</p>
 <p class="quiz-actions"><button type="button" class="button quiz-back" data-quiz-back hidden>${icon('arrow', 16)} Voltar</button>
-<button type="submit" class="button button--primary" data-quiz-submit>Ver minhas chuteiras ${icon('arrow', 18)}</button></p>
+<button type="submit" class="button button--primary" data-quiz-submit>${esc(t.button)} ${icon('arrow', 18)}</button></p>
 </fieldset>
 </form>
-<p class="oferta-skip"><a href="/catalogo">Prefiro ver todas as chuteiras</a></p>
+<p class="oferta-skip"><a href="/catalogo">${esc(t.skip)}</a></p>
 </div></section>`;
+}
+
+/** Título grande: as duas últimas palavras em destaque (mesma regra dos títulos da home). */
+function destaque(text) {
+  const words = String(text).split(' ');
+  return words.length > 2 ? words.slice(0, -2).map(esc).join(' ') + ' <span>' + words.slice(-2).map(esc).join(' ') + '</span>' : esc(text);
 }

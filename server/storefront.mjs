@@ -1011,7 +1011,7 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
       title: 'Encontre a sua chuteira',
       description: 'Responda duas perguntas e veja as chuteiras do seu piso e da sua numeração, com estoque.',
       robots: 'noindex,follow', minimal: true, bodyClass: 'page-oferta', scripts: ['/assets/oferta.js'],
-      body: ofertaBody({ categories, sizes: quizSizes(meta?.sizes), promo }) + benefitsBar(),
+      body: ofertaBody({ categories, sizes: quizSizes(meta?.sizes), promo, texts: settings.offer_page }) + benefitsBar(),
     }));
   });
   // Resposta do quiz: catálogo filtrado. Sem estoque na numeração escolhida, mostra o piso inteiro (nunca uma lista vazia).

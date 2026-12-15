@@ -6,6 +6,7 @@
  */
 import { categoryGuide, shortcutGuide, brandKey } from './store-markup.mjs';
 import { cardPayments } from './store-config.mjs';
+import { limparOferta } from '../admin-web/oferta-textos.mjs';
 
 const KEY = /^[A-Za-z0-9][A-Za-z0-9_.-]*(?:\/[A-Za-z0-9][A-Za-z0-9_.-]*){0,3}$/;
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -81,6 +82,7 @@ export const defaultHome = () => ({
   perks: defaultPerks(),
   brands: [],
   size_charts: defaultSizeCharts(),
+  offer_page: {},
 });
 
 /**
@@ -166,6 +168,8 @@ export function normalizeHome(raw) {
     perks: Array.isArray(raw.perks) ? raw.perks.slice(0, 8).map((p) => ({ icon: PERK_ICONS.includes(p?.icon) ? p.icon : 'check', text: str(p?.text, 90), ...(p?.href ? { href: safeHref(p.href, '') } : {}) })).filter((p) => p.text) : d.perks,
     // Logos das marcas no menu: { key (nome da marca normalizado), name, image_key }.
     size_charts: normalizeSizeCharts(raw.size_charts),
+    // Textos da pré-página /oferta (só os preenchidos; vazio = padrão de admin-web/oferta-textos.mjs).
+    offer_page: limparOferta(raw.offer_page),
     brands: Array.isArray(raw.brands) ? raw.brands.slice(0, 40).map((b) => ({ key: brandKey(str(b?.key, 80)), name: str(b?.name, 60), image_key: imageKey(b?.image_key) }))
       .filter((b) => b.key && b.image_key) : [],
     promo_banners: Array.isArray(raw.promo_banners) ? raw.promo_banners.slice(0, 3).map((p) => ({
