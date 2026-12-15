@@ -35,3 +35,12 @@ test('Pré-página: promoção real em destaque, textos escapados e sem promoç�
   assert.doesNotMatch(semPromo, /oferta-promo/);
   assert.doesNotMatch(semPromo, /Promoção/);
 });
+
+test('Texto da promoção: ponto final sem duplicar a pontuação do painel', async () => {
+  const { fecharFrase } = await import('../server/catalogo-comercial.mjs');
+  assert.equal(fecharFrase('Na compra de 1 chuteira, ganhe uma camiseta de time!'), 'Na compra de 1 chuteira, ganhe uma camiseta de time!');
+  assert.equal(fecharFrase('Leve 2 e ganhe 10% '), 'Leve 2 e ganhe 10%.');
+  assert.equal(fecharFrase(''), '');
+  const html = ofertaBody({ categories: [], sizes: [], promo: { label: 'Ganhe uma camiseta!', fine: 'x', gift: true, image: '' } });
+  assert.match(html, /<b>Ganhe uma camiseta!<\/b>/);
+});

@@ -180,6 +180,8 @@ export const noBenefits = () => ({ discount_cents: 0, discount: null, gifts: [],
  * (admin-web/regra-promocao.mjs), escrito a partir dos campos da regra, nunca de um texto livre.
  */
 export const campaignLabel = (c, brl) => textoRegra(promoShape(c), brl);
+/** Fecha a frase com ponto, sem duplicar quando o texto do painel já termina em . ! ? ou … */
+export const fecharFrase = (t) => { const s = String(t ?? '').trim(); return !s || /[.!?…]$/.test(s) ? s : s + '.'; };
 /** Campanha da loja (public_campaigns / campaigns_for_products) no formato de admin-web/regra-promocao.mjs. */
 export const promoShape = (c) => ({ benefit: c.benefit, value: c.value, scope: c.scope, scope_value: c.scope_value, min_quantity: c.min_quantity,
   min_subtotal_cents: c.min_subtotal_cents, gift: c.gift_label || c.gift_name || '', combo_label: c.combo_label || '' });
