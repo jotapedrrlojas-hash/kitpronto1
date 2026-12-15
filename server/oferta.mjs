@@ -6,6 +6,7 @@
  * - A oferta é sempre a promoção principal real do banco (texto da regra); sem promoção, a página mostra só o quiz.
  */
 import { esc, icon } from './store-markup.mjs';
+import { fecharFrase } from './catalogo-comercial.mjs';
 
 export const QUIZ_CATEGORIES = ['campo', 'society', 'futsal', 'trava-mista'];
 export const QUIZ_SIZES = Array.from({ length: 15 }, (_, i) => String(32 + i)); // 32 a 46
@@ -46,7 +47,7 @@ export function ofertaBody({ categories, sizes, promo }) {
   const promoCard = promo
     ? `<div class="oferta-promo" role="note">` +
       (promo.image ? `<span class="oferta-promo-art">${promo.image}</span>` : `<span class="oferta-promo-art oferta-promo-art--icon" aria-hidden="true">${icon(promo.gift ? 'gift' : 'tag', 28)}</span>`) +
-      `<span class="oferta-promo-copy"><small>${promo.gift ? 'Promoção em vigor · brinde' : 'Promoção em vigor'}</small><b>${esc(promo.label)}.</b><span>${esc(promo.fine)}</span></span></div>`
+      `<span class="oferta-promo-copy"><small>${promo.gift ? 'Promoção em vigor · brinde' : 'Promoção em vigor'}</small><b>${esc(fecharFrase(promo.label))}</b><span>${esc(promo.fine)}</span></span></div>`
     : '';
   const catOptions = categories.map((c) =>
     `<label class="quiz-cat"><input type="radio" name="categoria" value="${esc(c.slug)}" required>` +

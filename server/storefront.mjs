@@ -25,7 +25,7 @@ import { createFunnel } from './funil.mjs';
 import { createLeads } from './leads.mjs';
 import { customersRepository, customerStrip, customerProof, customersPage, CUSTOMER_TEXTS } from './clientes-galeria.mjs';
 import { ofertaBody, parseQuiz, quizTarget, quizSizes, QUIZ_CATEGORIES } from './oferta.mjs';
-import { merchRepository, DEPARTMENTS, departmentLink, collectionLink, campaignLabel, campaignBadge } from './catalogo-comercial.mjs';
+import { merchRepository, DEPARTMENTS, departmentLink, collectionLink, campaignLabel, campaignBadge, fecharFrase } from './catalogo-comercial.mjs';
 
 const css = readFileSync(new URL('./assets/store.css', import.meta.url), 'utf8');
 const storeJs = readFileSync(new URL('./assets/store.js', import.meta.url), 'utf8');
@@ -180,7 +180,7 @@ function promoMain(c, base) {
   if (!c) return '';
   return `<section class="wrap promo-main" aria-label="Promoção em vigor"><a class="promo-main-card" href="${esc(campaignHref(c, c.first_product))}">` +
     (c.benefit === 'gift' && c.gift_image && base ? `<span class="promo-main-art">${imageFor({ storage_key: c.gift_image, alt_text: '' }, base, { sizes: '120px' })}</span>` : `<span class="promo-main-art promo-main-art--icon" aria-hidden="true">${icon(c.benefit === 'gift' ? 'gift' : 'tag', 30)}</span>`) +
-    `<span class="promo-main-copy"><small>${c.benefit === 'gift' ? 'Promoção automática · brinde' : 'Promoção automática'}</small><b>${esc(campaignLabel(c, brl))}.</b><span>${esc(promoFine(c))}</span></span>` +
+    `<span class="promo-main-copy"><small>${c.benefit === 'gift' ? 'Promoção automática · brinde' : 'Promoção automática'}</small><b>${esc(fecharFrase(campaignLabel(c, brl)))}</b><span>${esc(promoFine(c))}</span></span>` +
     `<em>Ver produtos participantes ${icon('arrow', 16)}</em></a></section>`;
 }
 
@@ -207,7 +207,7 @@ function campaignCards(campaigns, base, c = {}) {
     campaigns.map((c) => `<a class="campaign-card campaign-card--${c.benefit === 'gift' ? 'gift' : 'off'}" href="${esc(campaignHref(c, c.first_product))}">` +
       (c.benefit === 'gift' && c.gift_image && base ? `<span class="campaign-art">${imageFor({ storage_key: c.gift_image, alt_text: '' }, base, { sizes: '160px' })}</span>` : `<span class="campaign-art campaign-art--icon" aria-hidden="true">${icon(c.benefit === 'gift' ? 'box' : 'tag', 36)}</span>`) +
       `<span class="campaign-copy"><small>${c.benefit === 'gift' ? 'Brinde' : 'Desconto no carrinho'}</small><b>${esc(c.headline || c.name)}</b>` +
-      `<span>${esc(campaignLabel(c, brl))}. ${esc(promoFine(c))}</span>` +
+      `<span>${esc(fecharFrase(campaignLabel(c, brl)))} ${esc(promoFine(c))}</span>` +
       `<em>Ver produtos ${icon('arrow', 16)}</em></span></a>`).join('') + '</div></section>';
 }
 
@@ -584,7 +584,7 @@ function campaignBlock(campaigns, unit = null, footwear = true) {
     const always = c.scope === 'all' && c.min_quantity <= 1 && !c.min_subtotal_cents && !c.combo_label;
     // A regra é sempre o texto gerado dos campos da campanha (o mesmo da home e do carrinho), nunca um texto livre.
     return `<div class="offer-card offer-card--gift${c.featured ? ' offer-card--main' : ''}">${icon('gift', 26)}<div><p class="offer-title">${c.featured ? 'Promoção automática' : always ? 'Brinde em toda compra' : 'Ganhe um brinde'}</p>` +
-      `<p>${esc(campaignLabel(c, brl))}.</p><small>${esc(promoFine(c))}</small></div></div>`;
+      `<p>${esc(fecharFrase(campaignLabel(c, brl)))}</p><small>${esc(promoFine(c))}</small></div></div>`;
   }).join('');
   let tiers = '';
   if (volume.length && unit) {
