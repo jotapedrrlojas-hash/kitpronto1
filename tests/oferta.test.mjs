@@ -44,3 +44,24 @@ test('Texto da promoção: ponto final sem duplicar a pontuação do painel', as
   const html = ofertaBody({ categories: [], sizes: [], promo: { label: 'Ganhe uma camiseta!', fine: 'x', gift: true, image: '' } });
   assert.match(html, /<b>Ganhe uma camiseta!<\/b>/);
 });
+
+test('Pré-página: textos do painel substituem o padrão, escapados e com limite', async () => {
+  const { textosOferta, limparOferta, OFERTA_CAMPOS } = await import('../admin-web/oferta-textos.mjs');
+  const { normalizeHome } = await import('../server/vitrine-data.mjs');
+  const padrao = textosOferta({});
+  assert.equal(padrao.title, 'Ache a sua chuteira em 2 toques.');
+  assert.equal(OFERTA_CAMPOS.length, 7);
+  assert.deepEqual(limparOferta({ title: '  Chuteira   nova ', text: '', x: 'fora', button: 5 }), { title: 'Chuteira nova' });
+  assert.equal(limparOferta({ q1: 'a'.repeat(200) }).q1.length, 60);
+  // Salvo pela home (rascunho/publicado): só os campos conhecidos e preenchidos.
+  assert.deepEqual(normalizeHome({ sections: [], offer_page: { kicker: 'Black Friday', lixo: 'x' } }).offer_page, { kicker: 'Black Friday' });
+  assert.deepEqual(normalizeHome({ sections: [] }).offer_page, {});
+  const html = ofertaBody({ categories: [], sizes: ['40'], promo: null,
+    texts: { title: 'Sua chuteira <b>hoje</b> mesmo', q1: 'Qual o seu piso?', button: 'Quero ver', skip: 'Ver tudo' } });
+  assert.match(html, /<h1 class="display">Sua chuteira &lt;b&gt;hoje&lt;\/b&gt; <span>mesmo<\/span><\/h1>|<h1 class="display">Sua chuteira <span>&lt;b&gt;hoje&lt;\/b&gt; mesmo<\/span><\/h1>/);
+  assert.match(html, /<legend>Qual o seu piso\?<\/legend>/);
+  assert.match(html, /<legend>Qual a sua numeração\?<\/legend>/, 'campo vazio usa o padrão');
+  assert.match(html, /data-quiz-submit>Quero ver /);
+  assert.match(html, /<a href="\/catalogo">Ver tudo<\/a>/);
+  assert.match(ofertaBody({ categories: [], sizes: [], promo: null }), /<h1 class="display">Ache a sua chuteira em <span>2 toques\.<\/span><\/h1>/);
+});

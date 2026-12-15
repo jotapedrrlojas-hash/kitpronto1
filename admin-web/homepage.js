@@ -3,6 +3,7 @@
 import { esc, icon, brl, cabecalho, carregando, empty, campo } from './ui.js';
 import { escolherProdutos, baseProdutos } from './seletor-produtos.js';
 import { slugify } from './pastas-plano.js';
+import { OFERTA_CAMPOS, limparOferta } from './oferta-textos.mjs';
 import { carregarHome, barraPublicacao, ligarBarra, SECOES, CATS, TEXTOS, LIMITE, ICONES_VANTAGEM, vantagensPadrao, topoPadrao } from './home-estado.js';
 
 /** Tabela inicial (Adidas), a mesma da loja enquanto nada for salvo: [BR, EUR, US, CM]. */
@@ -18,6 +19,7 @@ export async function homepage(box, ctx) {
   let cfg = structuredClone(h.config);
   if (!Array.isArray(cfg.brands)) cfg.brands = [];
   if (!Array.isArray(cfg.size_charts)) cfg.size_charts = TABELA_PADRAO();
+  cfg.offer_page = limparOferta(cfg.offer_page);
   const inicial = JSON.stringify(cfg);
   let marcas = []; // nomes das marcas com produto na base (para enviar o logo de cada uma)
   const info = new Map(); // slug → produto da base (nome, foto, categoria, preço)
@@ -51,6 +53,14 @@ export async function homepage(box, ctx) {
           (s.id === 'clientes' ? campo('Frase no carrinho e na finalização', `<input data-txt="${i}:checkout" maxlength="120" value="${esc(s.checkout || '')}" placeholder="Automático: Mais de X pedidos entregues em todo o Brasil">`, 'Os mesmos textos acima valem para a página “Quem comprou, recebeu” (/clientes). Vazio = texto automático com o número real de pedidos entregues.') : '') +
           (mudou ? `<button type="button" class="btn btn--ghost btn--sm" data-txt-limpar="${i}">${icon('close', 14)} Voltar ao texto padrão</button>` : '') + '</div></details>';
       }).join('') + '</div></section>' +
+      // Pré-página de oferta (/oferta), destino dos anúncios
+      `<section class="card"><div class="card-head"><div><h2>Pré-página de oferta (/oferta)</h2><p>Página do quiz usada nos anúncios. A oferta em destaque é a promoção principal (Marketing → Brindes e descontos) e as fotos dos pisos vêm dos cards de categorias. Campo vazio usa o texto padrão (em cinza).</p></div>` +
+      `<a class="btn btn--ghost btn--sm" href="${esc(ctx.loja)}/oferta" target="_blank" rel="noopener">${icon('external', 16)} Ver página</a></div><div class="card-body form">` +
+      OFERTA_CAMPOS.map(([k, rotulo, max, padrao]) => campo(rotulo, k === 'text'
+        ? `<textarea data-oferta="${k}" maxlength="${max}" rows="2" placeholder="${esc(padrao)}">${esc(cfg.offer_page[k] || '')}</textarea>`
+        : `<input data-oferta="${k}" maxlength="${max}" value="${esc(cfg.offer_page[k] || '')}" placeholder="${esc(padrao)}">`)).join('') +
+      (Object.keys(cfg.offer_page).length ? `<button type="button" class="btn btn--ghost btn--sm" data-oferta-limpar>${icon('close', 14)} Voltar aos textos padrão</button>` : '') +
+      '<small class="field-help">Os textos mudam na loja depois de salvar o rascunho e publicar.</small></div></section>' +
       '</div><div class="stack">' +
       // Vantagens da página do produto
       `<section class="card"><div class="card-head"><div><h2>Vantagens na página do produto</h2><p>Lista com ícones logo abaixo do botão de compra. Escreva só o que a loja cumpre de verdade (frete, brinde, garantia, prazos).</p></div></div><div class="card-body form">` +
@@ -130,6 +140,8 @@ export async function homepage(box, ctx) {
     box.querySelector('[data-topo-padrao]').onclick = () => { cfg.topbar.items = topoPadrao(); desenhar(); marcar(); };
     for (const inp of box.querySelectorAll('[data-cat]')) inp.oninput = inp.onchange = () => { const [i, k] = inp.dataset.cat.split(':'); cfg.categories[Number(i)][k] = inp.type === 'checkbox' ? inp.checked : inp.value.trim(); marcar(); };
     for (const inp of box.querySelectorAll('[data-txt]')) inp.oninput = () => { const [i, k] = inp.dataset.txt.split(':'); const v = inp.value.replace(/\s+/g, ' ').trim(); if (v) cfg.sections[Number(i)][k] = v; else delete cfg.sections[Number(i)][k]; marcar(); };
+    for (const inp of box.querySelectorAll('[data-oferta]')) inp.oninput = () => { const v = inp.value.replace(/\s+/g, ' ').trim(); if (v) cfg.offer_page[inp.dataset.oferta] = v; else delete cfg.offer_page[inp.dataset.oferta]; marcar(); };
+    box.querySelector('[data-oferta-limpar]')?.addEventListener('click', () => { cfg.offer_page = {}; desenhar(); marcar(); });
     for (const b of box.querySelectorAll('[data-txt-limpar]')) b.onclick = () => { const s = cfg.sections[Number(b.dataset.txtLimpar)]; delete s.kicker; delete s.title; delete s.text; delete s.checkout; desenhar(); };
     for (const b of box.querySelectorAll('[data-cmover]')) b.onclick = () => { const [i, dlt] = b.dataset.cmover.split(':').map(Number); const a = cfg.categories; [a[i], a[i + dlt]] = [a[i + dlt], a[i]]; desenhar(); };
     for (const b of box.querySelectorAll('[data-cat-limpar]')) b.onclick = () => { cfg.categories[Number(b.dataset.catLimpar)].image_key = ''; desenhar(); };
@@ -202,7 +214,7 @@ export async function homepage(box, ctx) {
       try {
         // Mescla com a versão mais recente dos banners (a tela Banners pode ter salvo antes).
         const atual = structuredClone(h.config);
-        await h.salvar({ ...atual, topbar: cfg.topbar, sections: cfg.sections, featured: cfg.featured, categories: cfg.categories, brands: cfg.brands, size_charts: cfg.size_charts, perks: cfg.perks.map((k) => ({ ...k, text: k.text.trim() })).filter((k) => k.text) });
+        await h.salvar({ ...atual, topbar: cfg.topbar, sections: cfg.sections, featured: cfg.featured, categories: cfg.categories, brands: cfg.brands, size_charts: cfg.size_charts, offer_page: limparOferta(cfg.offer_page), perks: cfg.perks.map((k) => ({ ...k, text: k.text.trim() })).filter((k) => k.text) });
         ctx.sujo = null; ctx.aviso('Rascunho salvo. Abra a prévia e publique quando estiver pronto.'); ctx.recarregar();
       } catch (e) { ctx.falha(e); }
     });
