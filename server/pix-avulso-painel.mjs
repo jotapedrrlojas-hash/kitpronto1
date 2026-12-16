@@ -9,6 +9,7 @@
  *   POST /api/painel/pix-avulso/cobrancas           { valor, descricao, nome?, email, cpf?, validade } → cria o Pix
  *   GET  /api/painel/pix-avulso/cobrancas/:id       → cobrança com QR Code e copia e cola
  *   POST /api/painel/pix-avulso/cobrancas/:id/atualizar → relê a order no Mercado Pago e grava a situação
+ *   GET  /api/painel/pix-avulso/resumo?inicio&fim&agrupamento → Pix avulsos pagos no período (Dashboard)
  *
  * A situação "paga" só é gravada depois de reler a order na API do Mercado Pago (aqui ou pelo webhook "Order",
  * em applyCharge), conferindo conta, valor, moeda e referência.
@@ -19,6 +20,8 @@ import QRCode from 'qrcode';
 
 /** Perfis que podem gerar cobranças Pix avulsas. */
 export const PERFIS_PIX_AVULSO = ['superadmin', 'store_admin', 'gerente', 'atendimento'];
+/** Perfis que veem o total recebido no Dashboard (os mesmos do relatório de receita, sc_relatorio) e quem gera o Pix. */
+export const PERFIS_RESUMO_PIX = ['superadmin', 'store_admin', 'gerente', 'financeiro', 'atendimento'];
 export const PREFIXO_AVULSO = 'avulso-';
 const VALIDADES = { '30m': 30, '1h': 60, '24h': 1440, '3d': 3 * 1440, '7d': 7 * 1440 };
 const MIN_CENTS = 100, MAX_CENTS = 5_000_000;
@@ -58,6 +61,16 @@ export function validarCobranca(body) {
   const minutos = VALIDADES[b.validade ?? '24h'];
   if (!minutos) erros.push('Escolha a validade do Pix.');
   return erros.length ? { erros } : { dados: { cents, descricao, nome, email, cpf, minutos } };
+}
+
+const DATA = /^\d{4}-\d{2}-\d{2}$/;
+/** Período do Dashboard (?inicio=AAAA-MM-DD&fim=AAAA-MM-DD&agrupamento=day|week|month). null se inválido. */
+export function parsePeriodo(q = {}) {
+  const inicio = String(q.inicio ?? ''), fim = String(q.fim ?? ''), agrupamento = String(q.agrupamento ?? 'day');
+  if (!DATA.test(inicio) || !DATA.test(fim) || !['day', 'week', 'month'].includes(agrupamento)) return null;
+  const a = Date.parse(inicio + 'T12:00:00Z'), b = Date.parse(fim + 'T12:00:00Z');
+  if (!Number.isFinite(a) || !Number.isFinite(b) || b < a || (b - a) / 86_400_000 > 366) return null;
+  return { inicio, fim, agrupamento, dias: Math.round((b - a) / 86_400_000) + 1 };
 }
 
 const linha = (r) => ({
@@ -111,7 +124,8 @@ export function createPixAvulsoPainel({ db, client, verifyToken, allowedOrigins 
       const subject = token ? await verifyToken(token) : null;
       if (!subject || !uuid.test(subject)) return erro(res, 401, 'Sessão expirada. Entre novamente no painel.');
       const { rows: [admin] } = await db.query('SELECT role::text AS role FROM sports.admins WHERE subject_id = $1 AND active', [subject]);
-      if (!admin || !PERFIS_PIX_AVULSO.includes(admin.role)) return erro(res, 403, 'Seu perfil não pode gerar cobranças Pix.');
+      const perfis = req.method === 'GET' && req.path === '/resumo' ? PERFIS_RESUMO_PIX : PERFIS_PIX_AVULSO;
+      if (!admin || !perfis.includes(admin.role)) return erro(res, 403, 'Seu perfil não pode gerar cobranças Pix.');
       req.admin = { id: subject, role: admin.role };
       next();
     } catch (e) { next(e); }
@@ -129,6 +143,30 @@ export function createPixAvulsoPainel({ db, client, verifyToken, allowedOrigins 
 
   router.get(base + '/estado', async (req, res, next) => {
     try { res.json({ configurado: pronto, migracao: await migracaoOk() }); } catch (e) { next(e); }
+  });
+
+  // Dashboard: Pix avulsos pagos (data do pagamento, horário de Brasília), como a receita dos pedidos em sc_relatorio.
+  // Reembolsados não contam. Sem a migração 038, responde zero.
+  router.get(base + '/resumo', async (req, res, next) => {
+    try {
+      const p = parsePeriodo(req.query);
+      if (!p) return erro(res, 400, 'Período ou agrupamento inválido.');
+      const vazio = { disponivel: false, recebido: 0, quantidade: 0, anterior: 0, serie: [], ultimos: [] };
+      if (!(await migracaoOk())) return res.json(vazio);
+      const tz = "'America/Sao_Paulo'";
+      const janela = `paid_at >= ($1::date::timestamp AT TIME ZONE ${tz}) AND paid_at < (($2::date + 1)::timestamp AT TIME ZONE ${tz})`;
+      const [tot, ant, serie, ultimos] = await Promise.all([
+        db.query(`SELECT coalesce(sum(amount_cents), 0)::bigint AS recebido, count(*)::int AS quantidade FROM sports.pix_avulso WHERE status = 'paid' AND ${janela}`, [p.inicio, p.fim]),
+        db.query(`SELECT coalesce(sum(amount_cents), 0)::bigint AS recebido FROM sports.pix_avulso WHERE status = 'paid' AND ${janela}`,
+          [new Date(Date.parse(p.inicio + 'T12:00:00Z') - p.dias * 86_400_000).toISOString().slice(0, 10), new Date(Date.parse(p.inicio + 'T12:00:00Z') - 86_400_000).toISOString().slice(0, 10)]),
+        db.query(`SELECT to_char(date_trunc($3, paid_at AT TIME ZONE ${tz}), 'YYYY-MM-DD') AS periodo, sum(amount_cents)::bigint AS recebido, count(*)::int AS pagamentos
+          FROM sports.pix_avulso WHERE status = 'paid' AND ${janela} GROUP BY 1 ORDER BY 1`, [p.inicio, p.fim, p.agrupamento]),
+        db.query("SELECT id, description, payer_name, amount_cents, paid_at FROM sports.pix_avulso WHERE status = 'paid' ORDER BY paid_at DESC NULLS LAST LIMIT 8"),
+      ]);
+      res.json({ disponivel: true, recebido: Number(tot.rows[0].recebido), quantidade: tot.rows[0].quantidade, anterior: Number(ant.rows[0].recebido),
+        serie: serie.rows.map((r) => ({ periodo: r.periodo, recebido: Number(r.recebido), pagamentos: r.pagamentos })),
+        ultimos: ultimos.rows.map((r) => ({ id: r.id, descricao: r.description, nome: r.payer_name, centavos: r.amount_cents, pago: r.paid_at })) });
+    } catch (e) { next(e); }
   });
 
   router.get(base + '/cobrancas', async (req, res, next) => {
