@@ -1,6 +1,7 @@
 // Dashboard e relatórios: somente números reais do banco. Sem dados, mostra zero ou estado vazio.
-import { esc, icon, brl, num, badgePedido, gatewayForma, empty, cabecalho, graficoBarras, dataHora, relativo, situacoesPedido, tabela } from './ui.js';
+import { esc, icon, brl, num, badge, badgePedido, gatewayForma, empty, cabecalho, graficoBarras, dataHora, relativo, situacoesPedido, tabela } from './ui.js';
 import { exportar } from './relatorios.js';
+import { somarSerie, misturarPagos } from './pix-dashboard.mjs';
 
 const hojeSP = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const somar = (iso, dias) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10); };
@@ -71,15 +72,25 @@ export async function dashboard(box, ctx) {
   // Leads do site no mesmo período (migração 031); perfis sem acesso ou banco sem a migração não mostram o card.
   const podeLeads = ['superadmin', 'store_admin', 'gerente', 'marketing', 'atendimento'].includes(ctx.role);
   const leads = podeLeads ? await ctx.request('/rest/v1/rpc/sc_leads', { acao: 'resumo', dados: { inicio: ini, fim } }).catch(() => null) : null;
+  // Pix avulsos pagos (Vendas → Gerar Pix) entram na receita, no gráfico e nos últimos pagamentos. Sem acesso ou sem a migração 038, nada muda.
+  const podePix = ['superadmin', 'store_admin', 'gerente', 'financeiro', 'atendimento'].includes(ctx.role);
+  const pix = podePix ? await ctx.servidor('/api/painel/pix-avulso/resumo?' + new URLSearchParams({ inicio: ini, fim, agrupamento: agr })).catch(() => null) : null;
+  const pixOk = Boolean(pix?.disponivel);
+  if (pixOk) {
+    resumo.recebido = Number(resumo.recebido) + pix.recebido;
+    if (rel) { rel.anterior = Number(rel.anterior) + pix.anterior; rel.serie = somarSerie(rel.serie, pix.serie); }
+    if (pend) pend.ultimos_pagos = misturarPagos(pend.ultimos_pagos, pix.ultimos, 8);
+  }
   if (!ctx.ativo()) return;
   const variacao = rel && rel.anterior > 0 ? Math.round(((resumo.recebido - rel.anterior) / rel.anterior) * 100) : null;
   const delta = variacao == null ? (rel ? 'Período anterior: ' + brl(rel.anterior) : '') :
     `<span class="delta ${variacao >= 0 ? 'up' : 'down'}">${variacao >= 0 ? '▲' : '▼'} ${Math.abs(variacao)}%</span> vs. período anterior`;
   const conversao = resumo.pedidos ? Math.round((resumo.pagos / resumo.pedidos) * 100) : null;
   const vendas = [
-    kpi({ titulo: 'Receita no período', valor: esc(brl(resumo.recebido)), ico: 'money', tom: 'green', nota: delta }),
+    kpi({ titulo: 'Receita no período', valor: esc(brl(resumo.recebido)), ico: 'money', tom: 'green', nota: delta + (pixOk && pix.recebido ? `<br>Inclui ${esc(brl(pix.recebido))} de Pix avulso` : '') }),
     kpi({ titulo: 'Pedidos criados', valor: esc(num(resumo.pedidos)), ico: 'bag', nota: 'no período selecionado', ir: ctx.pode('pedidos') ? 'pedidos' : '' }),
     kpi({ titulo: 'Pedidos pagos', valor: esc(num(resumo.pagos)), ico: 'check', tom: 'green', nota: conversao == null ? 'sem pedidos no período' : conversao + '% dos pedidos criados' }),
+    pixOk && kpi({ titulo: 'Pix avulsos pagos', valor: esc(brl(pix.recebido)), ico: 'money', tom: pix.quantidade ? 'green' : '', nota: num(pix.quantidade) + ' cobrança(s) paga(s) no período', ir: ['superadmin', 'store_admin', 'gerente', 'atendimento'].includes(ctx.role) ? 'gerar-pix' : '' }),
     kpi({ titulo: 'Ticket médio', valor: rel?.ticket == null ? '—' : esc(brl(rel.ticket)), ico: 'card', nota: rel ? num(rel.unidades) + ' unidade(s) vendida(s)' : '' }),
   ];
   const operacao = [
@@ -103,16 +114,16 @@ export async function dashboard(box, ctx) {
   box.innerHTML = cabecalho('Dashboard', 'Situação da loja com dados reais do banco. ' + esc(new Date(ini + 'T12:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })) + ' a ' + esc(new Date(fim + 'T12:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })) + '.',
     ctx.pode('pedidos') ? `<a class="btn btn--primary" href="#/pedidos">${icon('bag', 16)} Ver pedidos</a>` : '') +
     seletorPeriodo() +
-    `<section class="kpis mt-2" aria-label="Vendas do período">${vendas.join('')}</section>` +
+    `<section class="kpis mt-2" aria-label="Vendas do período">${vendas.filter(Boolean).join('')}</section>` +
     (operacao.length ? `<h2 class="visually-hidden">Operação agora</h2><section class="kpis mt-2" aria-label="Operação agora">${operacao.join('')}</section>` : '') +
     '<div class="grid-3-1 mt-3">' +
     `<section class="card"><div class="card-head"><div><h2>Receita por ${agr === 'month' ? 'mês' : agr === 'week' ? 'semana' : 'dia'}</h2><p>Pagamentos confirmados (data do pagamento, horário de Brasília)</p></div>${ctx.pode('resumo') ? '<a class="btn btn--ghost btn--sm" href="#/relatorios">Relatórios ' + icon('chevron', 14) + '</a>' : ''}</div><div class="card-body">${rel ? graficoBarras(serieCompleta(rel.serie, ini, fim, agr), { formato: brl }) : empty({ icone: 'chart', titulo: 'Relatório indisponível para este perfil' })}</div></section>` +
     `<section class="card"><div class="card-head"><h2>Mais vendidos</h2></div><div class="card-body">${top.length ? '<ol class="rank">' + top.map((p) => `<li><b title="${esc(p.produto)}">${esc(p.produto)}</b><span class="muted">${num(p.unidades)} un.</span><span class="bar"><i class="w-${Math.max(5, Math.round((Number(p.unidades) / maxTop) * 20) * 5)}"></i></span></li>`).join('') + '</ol>' : empty({ icone: 'box', titulo: 'Nenhuma venda paga no período' })}</div></section>` +
     '</div><div class="grid-3-1 mt-3">' +
     `<section class="card"><div class="card-head"><h2>Últimos pagamentos confirmados</h2></div><div class="card-body card-body--flush">${pend ? tabela([
-      { chave: 'numero', titulo: 'Pedido', html: (r) => `<b>#${esc(r.numero)}</b>`, sort: false },
+      { chave: 'numero', titulo: 'Pedido', html: (r) => r.avulso ? `<b>Pix avulso</b><small class="muted"> · ${esc(r.numero)}${r.nome ? ' · ' + esc(r.nome) : ''}</small>` : `<b>#${esc(r.numero)}</b>`, sort: false },
       { chave: 'pago', titulo: 'Pago em', html: (r) => esc(dataHora(r.pago)), sort: false },
-      { chave: 'status', titulo: 'Situação', html: (r) => badgePedido(r.status), sort: false },
+      { chave: 'status', titulo: 'Situação', html: (r) => r.avulso ? badge('Pago', 'success') : badgePedido(r.status), sort: false },
       { chave: 'gateway', titulo: 'Gateway / forma', html: (r) => esc(gatewayForma(r.gateway, r.metodo)), sort: false },
       { chave: 'centavos', titulo: 'Valor', classe: 'num', html: (r) => `<b>${esc(brl(r.centavos))}</b>${r.desconto ? `<small class="muted"> (−${esc(brl(r.desconto))} cupom)</small>` : ''}`, sort: false },
     ], pend.ultimos_pagos, { vazio: 'Nenhum pagamento confirmado ainda.' }) : '<div class="card-body">' + empty({ icone: 'card', titulo: 'Sem acesso aos pagamentos' }) + '</div>'}</div></section>` +

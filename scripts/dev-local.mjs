@@ -90,6 +90,12 @@ if (withSamples) {
     INSERT INTO sports.campaigns (name, benefit, value, scope, min_quantity, starts_at, ends_at) VALUES
       ('Exemplo local: leve 2', 'percent', 15, 'all', 2, now() - interval '1 hour', now() + interval '7 days'),
       ('Exemplo local: leve 3', 'percent', 25, 'all', 3, now() - interval '1 hour', now() + interval '7 days');`);
+  // Migração 038 (exemplo local): dois Pix avulsos pagos e um pendente, para ver o Pix avulso no Dashboard.
+  await db.exec(`
+    INSERT INTO sports.pix_avulso (amount_cents, description, payer_name, payer_email, status, paid_at) VALUES
+      (4990, 'Exemplo local: diferença de troca', 'Cliente exemplo', 'exemplo@local.test', 'paid', now() - interval '2 days'),
+      (2500, 'Exemplo local: frete expresso', 'Cliente exemplo', 'exemplo@local.test', 'paid', now() - interval '3 hours'),
+      (9990, 'Exemplo local: pendente', NULL, 'exemplo@local.test', 'pending', NULL);`);
   // Migração 031 (exemplo local): números fictícios de duas campanhas do TikTok, só para ver a tela de Campanhas.
   // Em produção estes dados vêm exclusivamente da API do TikTok (server/tiktok-ads.mjs).
   await db.exec(`
