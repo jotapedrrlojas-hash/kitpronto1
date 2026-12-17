@@ -35,6 +35,7 @@ from (values
   ('041_luvas_tamanhos', position('v_luva' in coalesce((select prosrc from pg_proc where oid = to_regprocedure('public.sc_importar_produtos(text, jsonb)')), '')) > 0),
   ('042_categorias_produtos', to_regprocedure('public.sc_produto_categoria(text, text)') is not null),
   ('043_promocao_principal', to_regclass('sports.public_campaign_promo') is not null),
-  ('044_forma_pagamento', to_regprocedure('sports.payment_method(sports.payments)') is not null)
+  ('044_forma_pagamento', to_regprocedure('sports.payment_method(sports.payments)') is not null),
+  ('045_upload_seguro', to_regprocedure('public.sc_extensao_arquivo(text)') is not null)
 ) as m(migracao, aplicada)
 order by migracao;
