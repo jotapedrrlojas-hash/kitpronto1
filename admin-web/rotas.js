@@ -26,6 +26,7 @@ import { atributos } from './atributos.js';
 import { rastreio } from './rastreio.js';
 import { pixAvulso } from './pix-avulso.js';
 import { notificacoes } from './notificacoes.js';
+import { seguranca, auditoria } from './seguranca.js';
 
 export const GRUPOS = ['Visão geral', 'Vendas', 'Produtos e estoque', 'Aparência da loja', 'Marketing', 'Clientes', 'Avaliações', 'Configurações'];
 const vitrinistas = ['superadmin', 'store_admin', 'gerente', 'marketing'];
@@ -78,6 +79,7 @@ export const VIEWS = [
 
   { id: 'usuarios', titulo: 'Usuários e acessos', grupo: 'Configurações', icone: 'shield', termos: 'permissoes perfis', pode: tem('usuarios'), render: usuarios },
   { id: 'integracoes', titulo: 'Integrações', grupo: 'Configurações', icone: 'plug', termos: 'pixel meta tiktok google analytics stripe pix frete rastreio whatsapp', pode: perfil(...vitrinistas), render: integracoes },
-  { id: 'auditoria', titulo: 'Auditoria', grupo: 'Configurações', icone: 'list', termos: 'log registro', pode: tem('auditoria'), render: listaGestao('auditoria') },
+  { id: 'seguranca', titulo: 'Segurança da conta', grupo: 'Configurações', icone: 'shield', termos: '2fa autenticador codigo senha acessos aparelhos sair', pode: () => true, render: seguranca },
+  { id: 'auditoria', titulo: 'Auditoria', grupo: 'Configurações', icone: 'list', termos: 'log registro historico quem alterou preco estoque', pode: perfil('superadmin'), render: auditoria },
   { id: 'saude', titulo: 'Banco de dados', grupo: 'Configurações', icone: 'db', pode: perfil('superadmin'), render: saude },
 ];
