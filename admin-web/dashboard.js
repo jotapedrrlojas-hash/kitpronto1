@@ -4,6 +4,8 @@ import { exportar } from './relatorios.js';
 import { somarSerie, misturarPagos } from './pix-dashboard.mjs';
 import { resultado } from './relatorios-calc.mjs';
 import { abasRelatorio, renderAba, vendasExtras } from './relatorios-extra.js';
+import { itensAtencao, ESTADOS_ATENCAO } from './atencao.mjs';
+import { contagensFilas } from './pedidos-filas.js';
 
 const hojeSP = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const somar = (iso, dias) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10); };
@@ -65,7 +67,7 @@ const kpi = ({ titulo, valor, ico, tom = '', nota = '', ir = '', alerta = false 
 
 export async function dashboard(box, ctx) {
   const [ini, fim, agr] = intervalo();
-  const [resumo, rel, pend, cont, ativ, ger] = await Promise.all([
+  const [resumo, rel, pend, cont, ativ, ger, filas] = await Promise.all([
     ctx.rpc('resumo', { inicio: ini, fim }),
     ctx.request('/rest/v1/rpc/sc_relatorio', { inicio: ini, fim, agrupamento: agr }).catch(() => null),
     ctx.request('/rest/v1/rpc/sc_pendencias', {}).catch(() => null),
@@ -73,6 +75,8 @@ export async function dashboard(box, ctx) {
     ctx.pode('pedidos') ? ctx.v2('atividade').catch(() => null) : null,
     // Resultado (migração 051): lucro, anúncios e ROAS. Sem a migração ou sem perfil, a linha não aparece.
     ctx.request('/rest/v1/rpc/sc_relatorios', { acao: 'geral', dados: { inicio: ini, fim } }).catch(() => null),
+    // Filas de pedidos (migração 053) para a lista de atenção; sem ela, usa as pendências antigas.
+    ctx.pode('pedidos') ? contagensFilas(ctx) : null,
   ]);
   // Leads do site no mesmo período (migração 031); perfis sem acesso ou banco sem a migração não mostram o card.
   const podeLeads = ['superadmin', 'store_admin', 'gerente', 'marketing', 'atendimento'].includes(ctx.role);
@@ -92,10 +96,10 @@ export async function dashboard(box, ctx) {
     `<span class="delta ${variacao >= 0 ? 'up' : 'down'}">${variacao >= 0 ? '▲' : '▼'} ${Math.abs(variacao)}%</span> vs. período anterior`;
   const conversao = resumo.pedidos ? Math.round((resumo.pagos / resumo.pedidos) * 100) : null;
   const vendas = [
-    kpi({ titulo: 'Receita no período', valor: esc(brl(resumo.recebido)), ico: 'money', tom: 'green', nota: delta + (pixOk && pix.recebido ? `<br>Inclui ${esc(brl(pix.recebido))} de Pix avulso` : '') }),
+    kpi({ titulo: 'Receita no período', valor: esc(brl(resumo.recebido)), ico: 'money', nota: delta + (pixOk && pix.recebido ? `<br>Inclui ${esc(brl(pix.recebido))} de Pix avulso` : '') }),
     kpi({ titulo: 'Pedidos criados', valor: esc(num(resumo.pedidos)), ico: 'bag', nota: 'no período selecionado', ir: ctx.pode('pedidos') ? 'pedidos' : '' }),
-    kpi({ titulo: 'Pedidos pagos', valor: esc(num(resumo.pagos)), ico: 'check', tom: 'green', nota: conversao == null ? 'sem pedidos no período' : conversao + '% dos pedidos criados' }),
-    pixOk && kpi({ titulo: 'Pix avulsos pagos', valor: esc(brl(pix.recebido)), ico: 'money', tom: pix.quantidade ? 'green' : '', nota: num(pix.quantidade) + ' cobrança(s) paga(s) no período', ir: ['superadmin', 'store_admin', 'gerente', 'atendimento'].includes(ctx.role) ? 'gerar-pix' : '' }),
+    kpi({ titulo: 'Pedidos pagos', valor: esc(num(resumo.pagos)), ico: 'check', nota: conversao == null ? 'sem pedidos no período' : conversao + '% dos pedidos criados' }),
+    pixOk && kpi({ titulo: 'Pix avulsos pagos', valor: esc(brl(pix.recebido)), ico: 'money', nota: num(pix.quantidade) + ' cobrança(s) paga(s) no período', ir: ['superadmin', 'store_admin', 'gerente', 'atendimento'].includes(ctx.role) ? 'gerar-pix' : '' }),
     kpi({ titulo: 'Ticket médio', valor: rel?.ticket == null ? '—' : esc(brl(rel.ticket)), ico: 'card', nota: rel ? num(rel.unidades) + ' unidade(s) vendida(s)' : '' }),
   ];
   const res = ger && resultado(ger);
@@ -107,16 +111,18 @@ export async function dashboard(box, ctx) {
     kpi({ titulo: 'Custos da venda', valor: esc(brl(res.custos)), ico: 'tag', nota: 'produtos, taxas, imposto e envio' + (res.fixo ? ' · fixos ' + esc(brl(res.fixo)) : '') }),
   ] : [];
   const operacao = [
-    pend && kpi({ titulo: 'Aguardando processamento', valor: esc(num(pend.a_preparar)), ico: 'box', tom: pend.a_preparar ? 'amber' : '', alerta: pend.a_preparar > 0, nota: pend.em_preparacao + ' em preparação', ir: ctx.pode('pedidos') ? 'pedidos?estado=confirmed' : '' }),
-    pend && kpi({ titulo: 'Pix aguardando pagamento', valor: esc(num(pend.aguardando_pix)), ico: 'clock', nota: 'cobranças ainda válidas', ir: ctx.pode('pedidos') ? 'pedidos?estado=awaiting_payment' : '' }),
-    leads && kpi({ titulo: 'Leads do site', valor: esc(num(leads.periodo)), ico: 'users', tom: leads.periodo ? 'green' : '', nota: num(leads.hoje) + ' hoje · ' + num(leads.novos) + ' aguardando contato', ir: 'leads' }),
+    leads && kpi({ titulo: 'Leads do site', valor: esc(num(leads.periodo)), ico: 'users', nota: num(leads.hoje) + ' hoje · ' + num(leads.novos) + ' aguardando contato', ir: 'leads' }),
     cont && kpi({ titulo: 'Produtos publicados', valor: esc(num(cont.produtos_publicados)), ico: 'tag', nota: num(cont.produtos_rascunho) + ' em rascunho', ir: ctx.pode('catalogo') ? 'produtos' : '' }),
     cont && kpi({ titulo: 'Estoque baixo', valor: esc(num(cont.skus_estoque_baixo)), ico: 'layers', tom: cont.skus_estoque_baixo ? 'amber' : '', nota: (pend ? num(pend.skus_esgotados) + ' SKU(s) esgotado(s)' : 'SKUs com 2 ou menos'), ir: ctx.pode('catalogo') ? 'produtos?estoque=baixo' : '' }),
-    cont?.avaliacoes_pendentes != null && kpi({ titulo: 'Avaliações pendentes', valor: esc(num(cont.avaliacoes_pendentes)), ico: 'star', tom: cont.avaliacoes_pendentes ? 'amber' : '', alerta: cont.avaliacoes_pendentes > 0, nota: 'aguardando moderação', ir: ['superadmin', 'store_admin', 'gerente', 'marketing', 'atendimento'].includes(ctx.role) ? 'avaliacoes?status=pending' : '' }),
-    pend && pend.pagamentos_revisar > 0 && kpi({ titulo: 'Pagamentos para conferir', valor: esc(num(pend.pagamentos_revisar)), ico: 'alert', tom: 'red', alerta: true, nota: 'últimos 30 dias', ir: ctx.pode('financeiro') ? 'financeiro' : '' }),
-    pend && pend.chamados_abertos > 0 && kpi({ titulo: 'Chamados em aberto', valor: esc(num(pend.chamados_abertos)), ico: 'chat', ir: ctx.pode('chamados') ? 'chamados' : '' }),
   ].filter(Boolean);
 
+  const atencao = itensAtencao({ filas, pend, cont, leads, pode: (id) => (ctx.abre ? ctx.abre(id) : true) });
+  const atencaoHtml = `<section class="card atencao" aria-labelledby="atencao-titulo"><div class="card-head"><div><h2 id="atencao-titulo">O que precisa de atenção hoje</h2>` +
+    `<p>Agora, independente do período escolhido abaixo. Clique para abrir a lista.</p></div></div>` +
+    (atencao.length ? '<ul class="atencao-lista">' + atencao.map((x) => { const [t, tom] = ESTADOS_ATENCAO[x.estado];
+      return `<li><button type="button" data-ir="${esc(x.ir)}" class="atencao-item"><span class="atencao-n">${esc(num(x.n))}</span>` +
+        `<span class="atencao-texto"><b>${esc(x.texto.replace(/^\d+ /, ''))}</b><small>${esc(x.ajuda)}</small></span>${badge(t, tom)}${icon('chevron', 16)}</button></li>`; }).join('') + '</ul>'
+      : `<div class="card-body"><p class="atencao-ok">${icon('check', 18)} Tudo em dia: nenhum pedido, pagamento ou envio esperando por você.</p></div>`) + '</section>';
   const top = rel?.produtos?.slice(0, 5) || [];
   const maxTop = Math.max(...top.map((p) => Number(p.unidades)), 1);
   const situacoes = rel?.situacoes || [];
@@ -126,7 +132,8 @@ export async function dashboard(box, ctx) {
 
   box.innerHTML = cabecalho('Dashboard', 'Situação da loja com dados reais do banco. ' + esc(new Date(ini + 'T12:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })) + ' a ' + esc(new Date(fim + 'T12:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })) + '.',
     ctx.pode('pedidos') ? `<a class="btn btn--primary" href="#/pedidos">${icon('bag', 16)} Ver pedidos</a>` : '') +
-    seletorPeriodo() +
+    atencaoHtml +
+    `<div class="mt-3">${seletorPeriodo()}</div>` +
     `<section class="kpis mt-2" aria-label="Vendas do período">${vendas.filter(Boolean).join('')}</section>` +
     (resultadoKpis.length ? `<section class="kpis mt-2" aria-label="Resultado do período">${resultadoKpis.join('')}</section>` : '') +
     (operacao.length ? `<h2 class="visually-hidden">Operação agora</h2><section class="kpis mt-2" aria-label="Operação agora">${operacao.join('')}</section>` : '') +
@@ -175,7 +182,7 @@ export async function relatorios(box, ctx) {
     abasHtml + seletorPeriodo() +
     `<section class="kpis mt-2">${[
       kpi({ titulo: 'Recebido', valor: esc(brl(resumo.recebido)), ico: 'money', tom: 'green', nota: 'Período anterior: ' + brl(r.anterior) }),
-      kpi({ titulo: 'Pedidos pagos', valor: esc(num(resumo.pagos)), ico: 'check', tom: 'green', nota: num(resumo.pedidos) + ' criado(s)' }),
+      kpi({ titulo: 'Pedidos pagos', valor: esc(num(resumo.pagos)), ico: 'check', nota: num(resumo.pedidos) + ' criado(s)' }),
       kpi({ titulo: 'Ticket médio pago', valor: r.ticket == null ? '—' : esc(brl(r.ticket)), ico: 'card' }),
       kpi({ titulo: 'Unidades vendidas', valor: esc(num(r.unidades)), ico: 'box' }),
       kpi({ titulo: 'Clientes novos', valor: esc(num(r.clientes)), ico: 'users' }),

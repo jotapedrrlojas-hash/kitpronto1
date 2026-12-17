@@ -907,3 +907,50 @@ ol.pick-list { list-style: none; padding: 0; margin-inline: 0; }
 .field--inline { display: inline-flex; align-items: center; gap: 8px; }
 .field--inline .field-label { margin: 0; }
 .lista-simples { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
+
+/* Fase 7: o que precisa de atenção hoje (Dashboard) */
+.atencao-lista { list-style: none; margin: 0; padding: 4px 8px 8px; display: grid; }
+.atencao-lista li + li { border-top: 1px solid var(--border); }
+.atencao-item { width: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 8px; border: 0; background: none; text-align: left; font: inherit; color: var(--text); cursor: pointer; border-radius: 10px; }
+.atencao-item:hover, .atencao-item:focus-visible { background: var(--surface-2, rgb(16 27 53 / 4%)); }
+.atencao-n { min-width: 44px; font-size: 22px; font-weight: 800; letter-spacing: -.02em; text-align: right; }
+.atencao-texto { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.atencao-texto small { color: var(--muted); font-size: 12.5px; }
+.atencao-item .badge { flex-shrink: 0; }
+.atencao-item > .i:last-child { color: var(--muted); flex-shrink: 0; }
+.atencao-ok { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-2); }
+.atencao-ok .i { color: var(--green-700); }
+@media (max-width: 560px) {
+  .atencao-item { flex-wrap: wrap; gap: 4px 12px; }
+  .atencao-texto { flex-basis: calc(100% - 100px); }
+  .atencao-item .badge { margin-left: 56px; }
+  .atencao-item > .i:last-child { display: none; }
+}
+
+/* Fase 7: menu com "Dia a dia" fixo e ferramentas antigas recolhidas */
+.sb-fixo { margin-top: 6px; padding-bottom: 10px; border-bottom: 1px solid rgb(255 255 255 / 8%); }
+.sb-legado > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
+.sb-legado > summary::-webkit-details-marker { display: none; }
+.sb-legado > summary::after { content: '▸'; font-size: 11px; transition: transform .15s; }
+.sb-legado[open] > summary::after { transform: rotate(90deg); }
+.sb-legado .sb-link { opacity: .8; }
+
+/* Fase 7: pedido no celular = cartão com número, valor, situação e ação principal (sem rolagem lateral) */
+@media (max-width: 760px) {
+  .table--pedidos tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; }
+  .table--pedidos td { display: block; padding: 0; text-align: left; }
+  .table--pedidos td::before { display: none; }
+  .table--pedidos td.m-oculto { display: none; }
+  .table--pedidos td.cell-first { grid-column: 1; font-size: 16px; }
+  .table--pedidos td.m-valor { grid-column: 2; grid-row: 1; text-align: right; font-size: 16px; }
+  .table--pedidos td.m-cliente { grid-column: 1 / -1; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .table--pedidos td.m-status { grid-column: 1; margin-top: 6px; }
+  .table--pedidos td.m-acao { grid-column: 2; margin-top: 6px; text-align: right; }
+}
+
+/* Fase 7: cores com significado. Azul da marca só na ação principal (botão primário); verde, amarelo e vermelho só
+   para estados e sempre com texto. Ícones, abas, menu ativo e badges informativos ficam neutros. */
+.kpi-ico { background: var(--chip-n); color: var(--text-2); }
+.badge--info, .badge--blue { background: var(--chip-n); color: var(--text-2); }
+.tabs button[aria-selected=true] { color: var(--text); border-color: var(--text); }
+.sb-link[aria-current=page] { background: rgb(255 255 255 / 12%); box-shadow: inset 3px 0 0 #fff; }

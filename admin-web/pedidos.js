@@ -13,6 +13,8 @@ let ultimaVarredura = 0;
 
 let filtro = { busca: '', estado: '', fila: '' }, pagina = 0;
 const ESTADOS = [['', 'Todos'], ['awaiting_payment', 'Aguardando pagamento'], ['confirmed', 'A preparar'], ['preparing', 'Em preparação'], ['shipped', 'Enviados'], ['in_transit', 'Em trânsito'], ['delivered', 'Entregues'], ['cancelled', 'Cancelados'], ['refunded', 'Reembolsados']];
+// Ação principal de cada situação (todas abrem o pedido, já na parte certa).
+const ACAO_PRINCIPAL = { awaiting_payment: 'Ver pagamento', confirmed: 'Preparar', preparing: 'Enviar', shipped: 'Acompanhar', in_transit: 'Acompanhar' };
 const TRANSPORTADORAS = ['Correios', 'Jadlog', 'Loggi', 'J&T Express', 'Total Express'];
 
 export async function pedidos(box, ctx) {
@@ -37,16 +39,16 @@ export async function pedidos(box, ctx) {
     '<p class="muted mt-2"><small>A coluna Pagamento é derivada da situação do pedido: ele só sai de “Aguardando pagamento” quando o gateway confirma o Pix. Os detalhes de cada cobrança estão em Pagamentos.</small></p>';
   tabelaViva(box.querySelector('[data-tabela]'), [
     { chave: 'numero', titulo: 'Pedido', classe: 'cell-first', valor: (r) => Number(r.numero), html: (r) => `<b>#${esc(r.numero)}</b>` },
-    { chave: 'cliente', titulo: 'Cliente', html: (r) => esc(r.cliente || 'Cliente sem cadastro') },
-    { chave: 'criado', titulo: 'Data', classe: 'nowrap', html: (r) => esc(dataHora(r.criado)) },
-    { chave: 'centavos', titulo: 'Valor', classe: 'num', valor: (r) => Number(r.centavos), html: (r) => `<b>${esc(brl(r.centavos))}</b>` },
-    { chave: 'pagamento', titulo: 'Pagamento', valor: (r) => pagamentoDoPedido(r.status)[0], html: (r) => { const [t, tom] = pagamentoDoPedido(r.status); return badge(t, tom); } },
-    { chave: 'status', titulo: 'Situação', valor: (r) => (situacoesPedido[r.status] || [r.status])[0], html: (r) => badgePedido(r.status) },
-    comConsulta ? { chave: 'consulta', titulo: 'Última consulta ao gateway', sort: false, html: (r) => ultimaConsultaHtml(r.ultima_consulta) }
-      : { chave: 'rastreio', titulo: 'Rastreio', html: (r) => (r.rastreio ? `<span class="mono">${esc(r.rastreio)}</span>` : '<span class="muted">—</span>') },
-    { chave: 'abrir', titulo: '', sort: false, classe: 'actions-col', html: () => `<span class="btn btn--ghost btn--sm">Detalhes ${icon('chevron', 14)}</span>` },
+    { chave: 'cliente', titulo: 'Cliente', classe: 'm-cliente', html: (r) => esc(r.cliente || 'Cliente sem cadastro') },
+    { chave: 'criado', titulo: 'Data', classe: 'nowrap m-oculto', html: (r) => esc(dataHora(r.criado)) },
+    { chave: 'centavos', titulo: 'Valor', classe: 'num m-valor', valor: (r) => Number(r.centavos), html: (r) => `<b>${esc(brl(r.centavos))}</b>` },
+    { chave: 'pagamento', titulo: 'Pagamento', classe: 'm-oculto', valor: (r) => pagamentoDoPedido(r.status)[0], html: (r) => { const [t, tom] = pagamentoDoPedido(r.status); return badge(t, tom); } },
+    { chave: 'status', titulo: 'Situação', classe: 'm-status', valor: (r) => (situacoesPedido[r.status] || [r.status])[0], html: (r) => badgePedido(r.status) },
+    comConsulta ? { chave: 'consulta', titulo: 'Última consulta ao gateway', classe: 'm-oculto', sort: false, html: (r) => ultimaConsultaHtml(r.ultima_consulta) }
+      : { chave: 'rastreio', titulo: 'Rastreio', classe: 'm-oculto', html: (r) => (r.rastreio ? `<span class="mono">${esc(r.rastreio)}</span>` : '<span class="muted">—</span>') },
+    { chave: 'abrir', titulo: '', sort: false, classe: 'actions-col m-acao', html: (r) => `<span class="btn btn--ghost btn--sm">${esc(ACAO_PRINCIPAL[r.status] || 'Detalhes')} ${icon('chevron', 14)}</span>` },
   ], dados, { vazio: filtro.fila ? 'Nenhum pedido nesta fila. Tudo em dia.' : filtro.busca || filtro.estado ? 'Nenhum pedido com esses filtros.' : 'Nenhum pedido registrado ainda.', aoClicar: (p) => detalhe(p, ctx) });
-  box.querySelector('[data-tabela] table')?.classList.add('table--cards');
+  box.querySelector('[data-tabela] table')?.classList.add('table--cards', 'table--pedidos');
   const manual = box.querySelector('[data-manual]');
   if (manual) manual.onclick = () => novoPedidoManual(ctx, { aoCriar: () => ctx.recarregar() });
   const f = box.querySelector('[data-filtro]');

@@ -185,3 +185,13 @@ Pendente: rodar a 052; `ANTHROPIC_API_KEY` (opcional); modelo da Meta para o env
 - **Vendas → Pagamentos → Transações**: Pix e cartão do checkout e Pix avulsos no mesmo período, com bruto, taxa e líquido **estimados** pelas taxas cadastradas, pedido ligado e destaque de pago no gateway com pedido pendente. Aba Cobranças mantém a lista antiga.
 - **Pendente**: taxa real, saldo e valores a liberar do Mercado Pago dependem dos relatórios do gateway (Liberações / Dinheiro em conta) e da permissão do token — fase própria, sem inventar endpoint.
 - Testes: `tests/filas-pedidos.test.mjs` (2). Total 304/304.
+
+## Situação da Fase 7 (17/12/2026, branch `fase7-painel`)
+
+- **Dashboard**: no topo, "O que precisa de atenção hoje" (divergências, falhas de envio, pedidos a preparar, pacotes aceitos sem postagem, avaliações, numerações esgotadas, chamados, Pix em aberto/expirados, leads). Só aparece o que tem algo a fazer; cada linha abre a lista certa. Sem a 053, usa as pendências antigas. Gráficos e indicadores ficam abaixo.
+- **Menu**: "Dia a dia" fixo no topo (Pedidos, Produtos, Importar produtos). "Ferramentas antigas" recolhida no fim: Histórico dos pedidos, Produtos e SKUs, Importar e exportar CSV, Imagens do catálogo, Texto do banner (legado), Entregas, Campanhas e anúncios, Importar do WhatsApp. Continuam na busca e abrem sozinhas quando a tela atual é uma delas.
+- **Celular**: pedido vira cartão com número, valor, cliente, situação e ação principal (Ver pagamento, Preparar, Enviar, Acompanhar), sem rolagem lateral.
+- **Cores**: azul da marca só no botão principal; ícones, abas, menu ativo e badges informativos neutros; verde, amarelo e vermelho só em estados, sempre com texto.
+- **PWA**: botão "Instalar app" quando o navegador oferece, atalhos (Pedidos, Produtos, Importar) no ícone do app e aviso de "Sem conexão" no lugar da página de erro. Nada é guardado em cache.
+- Testes: `tests/painel-fase7.test.mjs` (3). Total 307/307. Sem migração nesta fase.
+

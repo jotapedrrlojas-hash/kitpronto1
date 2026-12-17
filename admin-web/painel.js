@@ -3,7 +3,7 @@
 import { endpoint, key, loja } from './conexao.js';
 import { esc, icon, toast, skeleton, confirmar, empty } from './ui.js';
 import { perfis } from './gestao.js';
-import { VIEWS, GRUPOS } from './rotas.js';
+import { VIEWS, GRUPOS, GRUPO_LEGADO } from './rotas.js';
 import { registrarServiceWorker, sincronizarAparelho } from './notificacoes.js';
 import { criarSessao, lerSessao, precisaRenovar, inativo, aalDoToken, lerRetornoEmail, mensagemAuth } from './sessao.mjs';
 
@@ -142,6 +142,8 @@ const ctx = {
   get access() { return access; },
   pode: (v) => access.includes(v),
   ir: (rota) => { location.hash = '#/' + rota; },
+  // O perfil abre a tela (id de rotas.js)?
+  abre: (id) => VIEWS.some((v) => v.id === id && v.pode(ctx)),
   recarregar: () => show(true),  // recarrega a tela atual sem piscar (troca quando os dados chegam)
   get sujo() { return sujoFn; },
   set sujo(fn) { sujoFn = fn; },  // tela com alterações não salvas (confirma antes de sair)
@@ -173,8 +175,10 @@ function montarMenu() {
   nav.innerHTML = GRUPOS.map((g) => {
     const itens = lista.filter((v) => v.grupo === g);
     if (!itens.length) return '';
-    return `<div class="sb-group"><span class="sb-group-title">${esc(g)}</span>` +
-      itens.map((v) => `<a class="sb-link" href="#/${v.id}" data-view="${v.id}" title="${esc(v.titulo)}">${icon(v.icone)}<span class="sb-text">${esc(v.titulo)}</span></a>`).join('') + '</div>';
+    const links = itens.map((v) => `<a class="sb-link" href="#/${v.id}" data-view="${v.id}" title="${esc(v.titulo)}">${icon(v.icone)}<span class="sb-text">${esc(v.titulo)}</span></a>`).join('');
+    // Ferramentas antigas: recolhidas; abrem sozinhas na busca ou quando a tela atual é uma delas.
+    if (g === GRUPO_LEGADO) return `<details class="sb-group sb-legado"><summary class="sb-group-title">${esc(g)}</summary>${links}</details>`;
+    return `<div class="sb-group${g === 'Dia a dia' ? ' sb-fixo' : ''}"><span class="sb-group-title">${esc(g)}</span>` + links + '</div>';
   }).join('') + '<p class="sb-empty" hidden>Nenhuma opção encontrada.</p>';
 }
 
@@ -213,7 +217,7 @@ async function show(recarga = false) {
   atual = view;
   ctx.sujo = null;
   for (const a of el('abas').querySelectorAll('[data-view]')) {
-    if (a.dataset.view === view.id) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    if (a.dataset.view === view.id) { a.setAttribute('aria-current', 'page'); const d = a.closest('details'); if (d) d.open = true; } else a.removeAttribute('aria-current');
   }
   el('crumb').textContent = view.grupo;
   el('tituloTopo').textContent = view.titulo;
@@ -335,6 +339,8 @@ el('menuBusca').oninput = () => {
     g.hidden = !n; total += n;
   }
   el('abas').querySelector('.sb-empty').hidden = total > 0;
+  const legado = el('abas').querySelector('.sb-legado');
+  if (legado && termo) legado.open = true;
 };
 el('menuBusca').onkeydown = (e) => {
   if (e.key === 'Enter') { const a = el('abas').querySelector('.sb-link:not([hidden])'); if (a) { location.hash = a.getAttribute('href'); el('menuBusca').value = ''; el('menuBusca').oninput(); } }
@@ -517,4 +523,14 @@ else if (retorno?.tipo === 'erro') etapa('esqueci', retorno.vencido ? 'O link ve
 else if (token) posLogin().catch((e) => { clearSession(); ctx.falha(e); });
 // App instalável e notificações push: o service worker abre a tela da notificação tocada.
 registrarServiceWorker();
+// Instalar como app (Android/Chrome/Edge): o botão só aparece quando o navegador oferece a instalação.
+let pedidoInstalacao = null;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedidoInstalacao = e; el('instalarApp').hidden = false; });
+addEventListener('appinstalled', () => { pedidoInstalacao = null; el('instalarApp').hidden = true; });
+el('instalarApp').onclick = async () => {
+  if (!pedidoInstalacao) return;
+  pedidoInstalacao.prompt();
+  await pedidoInstalacao.userChoice.catch(() => null);
+  pedidoInstalacao = null; el('instalarApp').hidden = true;
+};
 navigator.serviceWorker?.addEventListener('message', (e) => { if (typeof e.data?.abrir === 'string' && e.data.abrir.startsWith('#/')) location.hash = e.data.abrir; });
