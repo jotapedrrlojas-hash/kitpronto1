@@ -2,6 +2,7 @@
 // Ferramentas para os marcados: mesmo preço, ajuste em %, mesma descrição (substituir ou acrescentar) e trocar um trecho.
 // Também publica ou volta para rascunho os marcados (migração 029). Lê e salva pela função sc_editar_lote. Ou salva tudo, ou nada.
 import { esc, icon, num, brl, badge, cabecalho, carregando, confirmar, empty } from './ui.js';
+import { resumoAvisos } from './conferencia.mjs';
 import { CATEGORIAS } from './produtos.js';
 
 const PERFIS = ['superadmin', 'store_admin', 'gerente', 'estoque'];
@@ -189,7 +190,10 @@ export async function editarLote(box, ctx) {
     const a = alterados();
     if (!a.length || a.some((p) => p.precoErro)) return;
     const pub = a.filter((p) => p.pubMudou && p.publicar), desp = a.filter((p) => p.pubMudou && !p.publicar), semFoto = pub.filter((p) => !p.capa).length;
-    const texto = [pub.length ? `${num(pub.length)} vão aparecer na loja${semFoto ? ` (${num(semFoto)} sem foto)` : ''}.` : '', desp.length ? `${num(desp.length)} saem da loja (voltam para rascunho).` : '', 'Preço e descrição mudam na hora nos produtos publicados.'].filter(Boolean).join(' ');
+    // Avisos antes de publicar (migração 054): sem capa, categoria ou solado a conferir, estoque padrão não conferido.
+    let avisos = '';
+    if (pub.length) { try { avisos = resumoAvisos(await ctx.request('/rest/v1/rpc/sc_importar_conferencia', { acao: 'checar', dados: { slugs: pub.map((p) => p.slug) } })); } catch { /* sem a 054: só o aviso de foto */ } }
+    const texto = [pub.length ? `${num(pub.length)} vão aparecer na loja${avisos ? ` (confira: ${avisos})` : semFoto ? ` (${num(semFoto)} sem foto)` : ''}.` : '', desp.length ? `${num(desp.length)} saem da loja (voltam para rascunho).` : '', 'Preço e descrição mudam na hora nos produtos publicados.'].filter(Boolean).join(' ');
     if (!(await confirmar({ titulo: `Salvar ${num(a.length)} produto(s)?`, texto, ok: 'Salvar' }))) return;
     const itens = a.map((p) => ({
       slug: p.slug,

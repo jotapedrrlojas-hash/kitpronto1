@@ -5,6 +5,26 @@ import { escolherProdutos } from './seletor-produtos.js';
 import { podeImportarPastas } from './importar-pastas.js';
 import { podeEditarLote } from './editar-lote.js';
 import { opcoesCategoria } from './pastas-plano.js';
+import { avisosPublicacao } from './conferencia.mjs';
+
+// Conferência da importação (migração 054). Sem a 054, devolve null e as telas seguem como antes.
+const conferencia = (ctx, acao, dados) => ctx.request('/rest/v1/rpc/sc_importar_conferencia', { acao, dados });
+async function infoConferencia(ctx, slug) { try { return (await conferencia(ctx, 'checar', { slugs: [slug] }))[0] ?? null; } catch { return null; } }
+const PODE_CONFERIR = ['superadmin', 'store_admin', 'gerente', 'estoque'];
+
+/** Numerações criadas pela importação (tamanhos padrão e estoque ilimitado) ainda não conferidas. */
+async function avisoConferencia(alvo, p, ctx, aoConferir) {
+  const info = await infoConferencia(ctx, p.slug);
+  if (!info || info.estoque_conferido !== false || !alvo.isConnected) return;
+  const pode = PODE_CONFERIR.includes(ctx.role);
+  alvo.innerHTML = `<div class="notice notice--warning">${icon('alert', 18)}<div><b>Numerações e estoque ainda não conferidos</b><br>A importação criou os tamanhos padrão do tipo (${num(info.numeracoes)}) com estoque ilimitado. Desative ou passe para "Controlado" o que você não tem e depois marque como conferido.` +
+    (pode ? `<div class="row mt-1"><button type="button" class="btn btn--secondary btn--sm" data-conferir>${icon('check', 14)} Conferi: tamanhos e estoque estão certos</button></div>` : '') + '</div></div>';
+  const b = alvo.querySelector('[data-conferir]');
+  if (b) b.onclick = () => carregando(b, async () => {
+    try { await conferencia(ctx, 'conferir', { slug: p.slug }); alvo.innerHTML = ''; ctx.aviso('Numerações e estoque marcados como conferidos.'); aoConferir?.(); }
+    catch (e) { ctx.falha(e); }
+  });
+}
 
 export const CATEGORIAS = [['campo', 'Campo'], ['society', 'Society'], ['futsal', 'Futsal'], ['trava-mista', 'Trava mista'], ['infantil', 'Chuteiras infantis'], ['bola-campo', 'Bolas de campo'], ['bola-society', 'Bolas de society'], ['bola-futsal', 'Bolas de futsal'], ['bola-treino', 'Bolas de treino'], ['bolsas-mochilas', 'Bolsas e mochilas'], ['garrafas-hidratacao', 'Garrafas e hidratação'], ['acessorios', 'Acessórios'], ['luvas-goleiro', 'Luvas de goleiro'], ['camisas', 'Camisas']];
 const TAMANHOS = Array.from({ length: 15 }, (_, i) => String(32 + i));
@@ -162,7 +182,7 @@ async function abaSkus(painel, p, ctx, d, marcar) {
   catch { painel.innerHTML = `<div class="notice notice--warning mt-2">${icon('alert', 18)}<div>Aplique a migração <span class="mono">018_painel_v2.sql</span> para editar numerações aqui. Enquanto isso, use <a href="#/catalogo">Produtos e SKUs</a> ou a importação CSV.</div></div>`; return; }
   const podeCriar = ctx.pode('criar_variante');
   const modo = (v) => (v.ilimitado ? 'ilimitado' : 'controlado');
-  painel.innerHTML = '<div class="mt-2"></div>' + (lista.length ?
+  painel.innerHTML = '<div class="mt-2" data-conferencia></div>' + (lista.length ?
     `<div class="card"><div class="toolbar sku-lote"><label>Preço de todas (R$) <input data-lote-preco inputmode="decimal" placeholder="149,90"></label><button type="button" class="btn btn--secondary btn--sm" data-aplicar-preco>Aplicar</button>` +
     `<span class="sku-sep"></span><label>Estoque de todas <select class="select" data-lote-modo><option value="ilimitado">Sob encomenda (ilimitado)</option><option value="controlado">Controlado</option></select></label><label data-lote-saldo-box>Saldo <input data-lote-saldo type="number" min="0" max="1000000" value="0"></label><button type="button" class="btn btn--secondary btn--sm" data-aplicar-estoque>Aplicar</button></div>` +
     '<div class="table-wrap"><table class="table variant-table"><thead><tr><th>Numeração</th><th>Cor</th><th>SKU</th><th>Preço (R$)</th><th>Promocional</th><th>Estoque</th><th>Saldo</th><th>Reservado</th></tr></thead><tbody>' +
@@ -178,6 +198,7 @@ async function abaSkus(painel, p, ctx, d, marcar) {
       campo('Saldo inicial por numeração', '<input name="saldo" type="number" min="0" max="1000000" value="0" required>') + campo('Prefixo do SKU', `<input name="prefixo" required maxlength="100" value="${esc(p.slug.toUpperCase().slice(0, 40))}">`, 'SKU final: PREFIXO-COR-NUMERAÇÃO') + '</div>' +
       `<fieldset class="fieldset"><legend>Numerações (BR)</legend><div class="chips">${tamanhosDe(p).map((t) => `<label class="chip"><input type="checkbox" name="tam" value="${t}" class="visually-hidden"><span>${t}</span></label>`).join('')}</div></fieldset>` +
       `<div class="row"><button class="btn btn--primary">${icon('plus', 16)} Criar numerações</button></div></form></section>` : '');
+  avisoConferencia(painel.querySelector('[data-conferencia]'), p, ctx, marcar);
   const campoDe = (i, c) => painel.querySelector(`[data-i="${i}"][data-campo="${c}"]`), salvar = painel.querySelector('[data-salvar]');
   const valor = (i) => {
     const ilimitado = campoDe(i, 'modo').value === 'ilimitado';
@@ -486,13 +507,18 @@ async function abaCores(painel, p, ctx) {
 
 async function abaPublicacao(painel, p, ctx, d, marcar) {
   const pode = ['superadmin', 'store_admin', 'gerente'].includes(ctx.role);
+  // Antes de publicar: capa, categoria x nome, solado e estoque padrão não conferido (migração 054). Só avisa; quem decide é o lojista.
+  const avisos = p.publicacao ? [] : avisosPublicacao(await infoConferencia(ctx, p.slug));
+  if (!painel.isConnected) return;
   painel.innerHTML = '<div class="stack mt-2">' +
+    (avisos.length ? `<div class="notice notice--warning">${icon('alert', 18)}<div><b>Confira antes de publicar</b><ul class="pub-avisos">${avisos.map((a) => `<li>${esc(a.texto)}</li>`).join('')}</ul></div></div>` : '') +
     `<div class="notice ${p.publicacao ? 'notice--success' : ''}">${icon(p.publicacao ? 'check' : 'info', 18)}<div><b>${p.publicacao ? 'Publicado na loja' : 'Rascunho: não aparece na loja'}</b><br>${p.publicacao ? 'Desde ' + esc(new Date(p.publicacao).toLocaleString('pt-BR')) + '.' : 'Para publicar, o produto precisa de ao menos uma numeração ativa.'}</div></div>` +
     '<div class="row">' + (pode ? `<button type="button" class="btn ${p.publicacao ? 'btn--danger-ghost' : 'btn--success'}" data-pub>${icon(p.publicacao ? 'eyeoff' : 'eye', 16)} ${p.publicacao ? 'Retirar da loja' : 'Publicar na loja'}</button>` : '<p class="muted">Seu perfil não pode publicar ou retirar produtos.</p>') +
     (p.publicacao ? `<a class="btn btn--secondary" href="${esc(ctx.loja + '/produto/' + p.slug)}" target="_blank" rel="noopener">${icon('external', 16)} Ver na loja</a>` : '') + '</div></div>';
   const b = painel.querySelector('[data-pub]');
   if (b) b.onclick = async () => {
     if (p.publicacao && !(await confirmar({ titulo: 'Retirar da loja?', texto: 'O produto deixa de aparecer na vitrine e na busca. Pedidos existentes não mudam.', ok: 'Retirar', perigo: true }))) return;
+    if (!p.publicacao && avisos.length && !(await confirmar({ titulo: `Publicar com ${avisos.length} aviso(s)?`, texto: avisos.map((a) => a.texto).join(' '), ok: 'Publicar mesmo assim' }))) return;
     carregando(b, async () => {
       try {
         await ctx.operacao('publicacao', { slug: p.slug, publicar: !p.publicacao, anterior: p.publicacao });

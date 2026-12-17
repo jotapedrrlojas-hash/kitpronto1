@@ -195,3 +195,12 @@ Pendente: rodar a 052; `ANTHROPIC_API_KEY` (opcional); modelo da Meta para o env
 - **PWA**: botão "Instalar app" quando o navegador oferece, atalhos (Pedidos, Produtos, Importar) no ícone do app e aviso de "Sem conexão" no lugar da página de erro. Nada é guardado em cache.
 - Testes: `tests/painel-fase7.test.mjs` (3). Total 307/307. Sem migração nesta fase.
 
+
+## Situação da Fase 8 (17/12/2026, branch `fase8-importacao`)
+
+- **Possível duplicado** (migração 054): ao abrir os ZIPs, cada pasta é comparada com o catálogo pelo nome (com ou sem a marca na frente) e pela cor. Mesmo nome e mesma cor (ou mesmo endereço) sai **desmarcado** como "Possível duplicado"; mesmo nome e outra cor segue marcado como "mais uma cor" do modelo.
+- **Comparar lado a lado**: fotos da pasta x fotos do cadastrado, nome, marca, categoria, cor, preço e numerações, com as diferenças destacadas. Opções: adicionar as fotos ao produto cadastrado (entram depois das atuais, capa não muda, limite de 16), criar como produto novo ou não importar.
+- **Estoque "não conferido"**: produto importado nasce com `estoque_conferido = false` (tamanhos padrão do tipo e estoque ilimitado). Rascunhos já importados também ficam assim. "Numerações e preços" mostra o aviso e o botão "Conferi: tamanhos e estoque estão certos" (registrado na auditoria).
+- **Avisos antes de publicar** (aba Publicação e Editar em lote): sem capa, categoria que não combina com o nome (ex.: "Bola…" em Campo), solado do nome ou do "Tipo de trava" diferente da categoria (ex.: IC em Campo) e estoque não conferido. Só avisa; "Publicar mesmo assim" continua possível.
+- Sem a 054, a importação e a publicação funcionam como antes.
+- Testes: `tests/importacao-conferencia.test.mjs` (4, inclui a reversão). Total 311/311.

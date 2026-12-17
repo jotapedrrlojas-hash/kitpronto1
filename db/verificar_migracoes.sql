@@ -44,6 +44,7 @@ from (values
   ('050_trafego_pago', to_regprocedure('public.sc_trafego(text,jsonb)') is not null),
   ('051_relatorios_gerenciais', to_regprocedure('public.sc_relatorios(text,jsonb)') is not null),
   ('052_avaliacoes_reais', to_regprocedure('public.sc_avaliacao_extra(text,jsonb)') is not null),
-  ('053_filas_pedidos', to_regprocedure('public.sc_pedidos_fila(text,jsonb)') is not null)
+  ('053_filas_pedidos', to_regprocedure('public.sc_pedidos_fila(text,jsonb)') is not null),
+  ('054_importacao_conferencia', to_regprocedure('public.sc_importar_conferencia(text,jsonb)') is not null)
 ) as m(migracao, aplicada)
 order by migracao;
