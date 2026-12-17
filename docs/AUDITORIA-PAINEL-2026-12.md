@@ -147,3 +147,19 @@ Já existem e ficam fora: modo escuro, edição em massa e CSV de produtos.
   Os formatos da Events API e dos atributos do relatório por anúncio seguem a documentação do TikTok; valide com Test Events e
   com o primeiro "Atualizar TikTok" (a mensagem da sincronização mostra se o relatório por anúncio falhou).
 
+## Situação da Fase 4 (17/12/2026, branch `fase4-operacao`)
+
+- **Dashboard**: período "Ontem" e linha de resultado com lucro estimado, investimento em anúncios, ROAS geral e custos da venda.
+- **Relatórios** em abas, tudo somado no banco (migração 051, `sc_relatorios`) e com CSV em cada tabela:
+  - Vendas: resultado (faturamento com Pix avulso → lucro), vendas por hora, tamanhos mais vendidos, origem do tráfego,
+    formas de pagamento e funil (visitantes → produto → carrinho → checkout → pagos);
+  - Estoque: ruptura por numeração com o que vendeu em 30 dias e esgotadas por tamanho;
+  - Clientes: novos e recorrentes, quem mais comprou;
+  - Cupons: usos, desconto concedido e receita por cupom (base para cupom por influenciador);
+  - Não pagos: pedidos criados e não pagos, com botão de WhatsApp e taxa de recuperação.
+- **Vendas → Pedidos não pagos**: a mesma lista para o atendimento, que não vê os relatórios financeiros.
+- **Perfis**: relatórios para superadmin, administrador, gerente e financeiro; dados pessoais (clientes e não pagos) só para
+  superadmin, administrador, gerente e atendimento, como na tela Clientes.
+- **Fica para depois**: carrinho abandonado antes do pedido (precisa de consentimento na finalização) e `.xlsx` de verdade
+  (exigiria dependência nova; o Excel abre o CSV).
+
