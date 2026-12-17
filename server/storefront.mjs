@@ -21,7 +21,7 @@ import { registerStorePages, storePageSlugs } from './store-pages.mjs';
 import { cartItemCount } from './loja-checkout.mjs';
 import { createPublicTracking } from './rastreio-publico.mjs';
 import { createImageProxy, imagePath } from './imagens.mjs';
-import { vitrineRepository, parseReviewForm, isLive } from './vitrine-data.mjs';
+import { vitrineRepository, parseReviewForm, parsePedidoAvaliacao, isLive } from './vitrine-data.mjs';
 import { createFunnel } from './funil.mjs';
 import { createLeads } from './leads.mjs';
 import { customersRepository, customerStrip, customerProof, customersPage, CUSTOMER_TEXTS } from './clientes-galeria.mjs';
@@ -513,6 +513,32 @@ function deliveryBox() {
     `<li>${icon('chat')}<span><b>Atendimento</b>${esc(site.support.hours)}. <a href="/contato">Falar com a loja</a></span></li></ul></section>`;
 }
 
+// De onde veio a avaliação (migração 052). Transparência para quem lê: depoimentos trazidos de outros canais aparecem assim.
+const CANAIS = { whatsapp: 'enviada pelo WhatsApp', instagram: 'enviada pelo Instagram', marketplace: 'feita em marketplace', email: 'enviada por e-mail', loja: 'feita na loja física' };
+
+/** Página /avaliar/<token>: o cliente avalia os produtos do pedido entregue (sem login; o link é o comprovante). */
+function avaliarPedidoPage(d, { errors = [], draft = {}, pronto = null } = {}) {
+  const head = `<p class="kicker">Pedido Nº ${esc(String(d.numero))}</p><h1>${d.nome ? esc(d.nome) + ', como' : 'Como'} foi a sua chuteira?</h1>`;
+  if (pronto || d.respondido) {
+    const cupom = pronto?.cupom ?? d.cupom;
+    return `<section class="wrap block narrow avaliar-pedido">${head}<p class="notice notice--ok" role="status">${icon('check')} Obrigado! ${pronto ? 'Sua avaliação foi recebida e' : 'Recebemos sua avaliação. Ela'} aparece na loja depois da moderação.</p>` +
+      (cupom ? `<div class="cupom-presente"><p>Seu cupom de agradecimento:</p><p class="cupom-codigo">${esc(cupom)}</p><p class="muted">Use no carrinho da próxima compra. Vale nas regras do cupom.</p></div>` : '') +
+      '<p><a class="button button--primary" href="/">Voltar para a loja</a></p></section>';
+  }
+  const pendentes = d.produtos.filter((p) => !p.avaliado);
+  return `<section class="wrap block narrow avaliar-pedido">${head}<p class="muted">Sua opinião ajuda outros jogadores a escolher. Avalie um ou mais produtos; a avaliação recebe o selo de compra verificada.</p>` +
+    (errors.length ? `<div class="notice notice--error" role="alert"><ul>${errors.map((e) => `<li>${esc(e)}</li>`).join('')}</ul></div>` : '') +
+    '<form method="post" class="stack-form">' +
+    pendentes.map((p) => `<fieldset class="avaliar-item"><legend>${esc(p.nome)}${p.tamanho ? ` <small class="muted">· numeração ${esc(p.tamanho)}</small>` : ''}</legend>` +
+      '<fieldset class="rate-input"><legend>Sua nota</legend>' + [5, 4, 3, 2, 1].map((n) => `<input type="radio" id="nota-${esc(p.slug)}-${n}" name="nota_${esc(p.slug)}" value="${n}"${Number(draft['nota_' + p.slug]) === n ? ' checked' : ''}><label for="nota-${esc(p.slug)}-${n}" title="${n} de 5">${icon('star', 26)}<span class="sr-only">${n} ${n === 1 ? 'estrela' : 'estrelas'}</span></label>`).join('') + '</fieldset>' +
+      `<label>Título (opcional)<input name="titulo_${esc(p.slug)}" maxlength="120" value="${esc(draft['titulo_' + p.slug] ?? '')}"></label>` +
+      `<label>Sua avaliação<textarea name="comentario_${esc(p.slug)}" rows="4" maxlength="2000" placeholder="Conforto, numeração, aderência no piso…">${esc(draft['comentario_' + p.slug] ?? '')}</textarea></label></fieldset>`).join('') +
+    (d.produtos.length > pendentes.length ? `<p class="muted">${d.produtos.length - pendentes.length} produto(s) deste pedido já avaliado(s).</p>` : '') +
+    `<label>Como seu nome deve aparecer<input name="nome" maxlength="60" required placeholder="Ex.: Rafael S." value="${esc(draft.nome ?? d.nome ?? '')}"></label>` +
+    '<label class="check"><input type="checkbox" name="aceite" required><span>Autorizo a SportsChuteiras a publicar meu nome público e minha avaliação após moderação.</span></label>' +
+    '<button class="button button--primary button--lg">Enviar avaliação</button></form></section>';
+}
+
 function reviewsBlock(p, reviews, ui) {
   const rf = { avaliacoes: ui.reviewOrder || 'recentes', nota: ui.reviewStars || '', verificadas: ui.reviewVerified ? '1' : '' };
   const rhref = (patch) => {
@@ -550,8 +576,10 @@ function reviewsBlock(p, reviews, ui) {
     `<nav class="review-filter" aria-label="Filtrar avaliações">${reviews.verified ? `<a class="filter-chip${rf.verificadas ? ' is-on' : ''}" href="${esc(rhref({ verificadas: rf.verificadas ? '' : '1' }))}" aria-pressed="${rf.verificadas ? 'true' : 'false'}">${icon('check', 14)} Só compras verificadas</a>` : ''}` +
     `${rf.nota ? `<a class="filter-chip is-on" href="${esc(rhref({ nota: '' }))}" aria-label="Remover filtro de ${rf.nota} estrelas">${rf.nota} ${icon('star', 12)} ${icon('close', 14)}</a>` : ''}</nav></div>` +
     (reviews.items.length !== reviews.count ? `<p class="muted review-count" role="status">Mostrando ${reviews.items.length} de ${reviews.count} avaliações.</p>` : '') +
-    (reviews.items.length ? reviews.items.map((r) => `<article class="review">${stars(r.rating, { size: 14 })}${r.title ? `<h3>${esc(r.title)}</h3>` : ''}<p>${esc(r.comment)}</p>` +
-      `<footer><b>${esc(r.public_name)}</b>${r.verified_purchase ? `<span class="verified">${icon('check', 14)} Compra verificada</span>` : ''}<small>${esc(date(r.reviewed_at))}</small></footer></article>`).join('')
+    (reviews.items.length ? reviews.items.map((r) => `<article class="review${r.destaque ? ' is-featured' : ''}">${stars(r.rating, { size: 14 })}${r.title ? `<h3>${esc(r.title)}</h3>` : ''}<p>${esc(r.comment)}</p>` +
+      `<footer><b>${esc(r.public_name)}</b>${r.verified_purchase ? `<span class="verified">${icon('check', 14)} Compra verificada</span>` : ''}<small>${esc(date(r.reviewed_at))}${CANAIS[r.canal] ? ' · ' + CANAIS[r.canal] : ''}</small></footer>` +
+      (r.incentivada ? '<p class="review-note">Recebeu um cupom por avaliar, com qualquer nota.</p>' : '') +
+      (r.resposta_loja ? `<div class="review-reply"><b>Resposta da SportsChuteiras</b><p>${esc(r.resposta_loja)}</p></div>` : '') + '</article>').join('')
       : `<p class="notice">Nenhuma avaliação com esse filtro. <a href="${esc(rhref({ nota: '', verificadas: '' }))}">Ver todas</a></p>`) +
     '</div></div></section>';
 }
@@ -1195,6 +1223,34 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
       if (!p) return notFound(r);
       const [reviews, promoMap] = await Promise.all([vitrine.reviews(slug), vitrine.promotions([slug])]);
       return send(r, product(p, base, { ...uiNow(), footwear: footwearCategory(p.category_slug), sizeChart: await sizeChartFor(p), reviewErrors: errors, reviewDraft: review }, [], { reviews, promo: promoMap[slug], perks: (await homeSettings()).perks }), 422);
+    } catch (error) { next(error); }
+  });
+
+  // Pedido de avaliação após a entrega (migração 052): link único enviado pelo WhatsApp ou copiado no painel.
+  const tokenOk = (t) => /^[0-9a-f-]{36}$/i.test(t);
+  const paginaAvaliar = (r, d, opts = {}, status = 200) => send(r, page({ title: 'Avaliar meu pedido', description: 'Conte como foi a sua compra na SportsChuteiras.',
+    robots: 'noindex,nofollow', bodyClass: 'page-avaliar', body: avaliarPedidoPage(d, opts) }), status);
+  router.get('/avaliar/:token', async (q, r, next) => {
+    try {
+      r.set('Referrer-Policy', 'no-referrer');
+      const d = tokenOk(q.params.token) ? await vitrine.pedidoParaAvaliar(q.params.token) : null;
+      if (!d) return send(r, page({ title: 'Link de avaliação', robots: 'noindex,nofollow', body: `<section class="wrap block">${emptyState('Link de avaliação inválido ou vencido', 'Os links valem por 90 dias depois da entrega. Você também pode avaliar direto na página do produto.')}</section>` }), 404);
+      return paginaAvaliar(r, d);
+    } catch (error) { next(error); }
+  });
+  router.post('/avaliar/:token', reviewLimiter, sameOrigin, express.urlencoded({ extended: false, limit: '32kb', parameterLimit: 80 }), async (q, r, next) => {
+    try {
+      r.set('Referrer-Policy', 'no-referrer');
+      const d = tokenOk(q.params.token) ? await vitrine.pedidoParaAvaliar(q.params.token) : null;
+      if (!d) return notFound(r);
+      const { nome, itens, errors } = parsePedidoAvaliacao(q.body, d.produtos.filter((p) => !p.avaliado).map((p) => p.slug));
+      const res = errors.length ? null : await vitrine.avaliarPedido(q.params.token, nome, itens);
+      if (res?.ok) {
+        if (notify) { try { Promise.resolve(notify({ tipo: 'avaliacao', slug: itens[0].slug, nota: itens[0].nota, verificada: true })).catch(() => {}); } catch { /* aviso opcional */ } }
+        return paginaAvaliar(r, d, { pronto: res });
+      }
+      if (res?.error) errors.push(res.error === 'nada' ? 'Esses produtos já foram avaliados.' : 'Não foi possível receber a avaliação agora. Tente mais tarde.');
+      return paginaAvaliar(r, d, { errors, draft: q.body }, 422);
     } catch (error) { next(error); }
   });
 

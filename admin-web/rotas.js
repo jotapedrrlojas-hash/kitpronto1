@@ -7,6 +7,7 @@ import { clientesGaleria } from './clientes-galeria.js';
 import { clientes } from './clientes.js';
 import { homepage } from './homepage.js';
 import { avaliacoes } from './avaliacoes.js';
+import { pedidosAvaliacao } from './avaliacoes-extra.js';
 import { cupons } from './cupons.js';
 import { promocoes } from './promocoes.js';
 import { colecoes } from './colecoes.js';
@@ -78,7 +79,8 @@ export const VIEWS = [
   { id: 'entregas', titulo: 'Entregas', grupo: 'Clientes', icone: 'truck', termos: 'rastreio transportadora', pode: tem('entregas'), render: listaGestao('entregas') },
   { id: 'chamados', titulo: 'Atendimento', grupo: 'Clientes', icone: 'chat', termos: 'chamados suporte pos-venda', pode: tem('chamados'), render: listaGestao('chamados') },
 
-  { id: 'avaliacoes', titulo: 'Avaliações', grupo: 'Avaliações', icone: 'star', termos: 'moderacao aprovar depoimentos', pode: perfil(...vitrinistas, 'atendimento'), render: avaliacoes },
+  { id: 'avaliacoes', titulo: 'Avaliações', grupo: 'Avaliações', icone: 'star', termos: 'moderacao aprovar depoimentos csv importar ia resposta destaque', pode: perfil(...vitrinistas, 'atendimento'), render: avaliacoes },
+  { id: 'avaliacoes-pedidos', titulo: 'Pedidos de avaliação', grupo: 'Avaliações', icone: 'chat', termos: 'pedir avaliacao entregue link whatsapp cupom', pode: perfil('superadmin', 'store_admin', 'gerente', 'atendimento'), render: pedidosAvaliacao },
   { id: 'avaliacoes-whatsapp', titulo: 'Importar do WhatsApp', grupo: 'Avaliações', icone: 'chat', termos: 'importar avaliacoes whatsapp depoimentos texto clientes', pode: perfil(...vitrinistas, 'atendimento'), render: whatsapp },
 
   { id: 'usuarios', titulo: 'Usuários e acessos', grupo: 'Configurações', icone: 'shield', termos: 'permissoes perfis', pode: tem('usuarios'), render: usuarios },

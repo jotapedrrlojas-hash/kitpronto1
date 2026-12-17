@@ -20,7 +20,9 @@ import { cpfKey as lerChaveCpf } from './cpf-cripto.mjs';
 import { whatsappCloudConfig, createWhatsAppCloudClient, createPaymentWhatsApp } from './whatsapp-cloud.mjs';
 import { metaConversionsConfig, createMetaConversions } from './meta-conversoes.mjs';
 import { tiktokEventsConfig, createTikTokEvents, combinarConversoes } from './tiktok-eventos.mjs';
-import { analytics } from './store-config.mjs';
+import { analytics, publicOrigin } from './store-config.mjs';
+import { avaliacoesIaConfig, createAvaliacoesIA, createAnthropicClient } from './avaliacoes-ia.mjs';
+import { createAvaliacoesPainel } from './avaliacoes-painel.mjs';
 import { createPainelRoutes } from './painel-api.mjs';
 import { vapidConfig, createWebPush } from './web-push.mjs';
 import { createNotificacoesPainel } from './notificacoes-painel.mjs';
@@ -207,6 +209,12 @@ export async function createServerApp(env = process.env) {
     app.use(createTikTokAdsRoutes({ db, express, auth: api, panelOrigins, cronSecret: env.CRON_SECRET || '', notificar: (m) => notificacoes.notificar(m),
       clients: tiktokAds.advertiserIds.map((advertiserId) => createTikTokAdsClient({ token: tiktokAds.token, advertiserId })) }));
   } else if (tiktokAds?.error) console.error(tiktokAds.error);
+  // Avaliações reais (Fase 5, migração 052): IA do painel (ANTHROPIC_API_KEY) e pedidos de avaliação pelo WhatsApp (cron diário).
+  const iaCfg = avaliacoesIaConfig(env);
+  if (iaCfg?.error) console.error('IA das avaliações desligada:', iaCfg.error);
+  app.use(createAvaliacoesPainel({ db, express, verifyToken, allowedOrigins: [APP_ORIGIN, ...panelOrigins], cronSecret: env.CRON_SECRET || '',
+    ia: iaCfg && !iaCfg.error ? createAvaliacoesIA({ client: createAnthropicClient(iaCfg), model: iaCfg.model }) : null, iaMotivo: iaCfg?.error ?? null,
+    whatsapp: whats && !whats.error ? createWhatsAppCloudClient(whats) : null, origem: publicOrigin || APP_ORIGIN }));
   app.use(createStorefront({ db, productMediaBaseUrl: env.PRODUCT_MEDIA_BASE_URL, checkout, notify, conversions }));
   app.use(createAdminApp({ origin: APP_ORIGIN, auth: api, db, trustProxy: ingressCidrs }));
   return app;

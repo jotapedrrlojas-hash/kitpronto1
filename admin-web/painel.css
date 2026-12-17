@@ -575,6 +575,16 @@ dialog::backdrop { background: rgb(5 7 13 / 55%); backdrop-filter: blur(2px); }
 /* Avaliações */
 .review-card { padding: 18px 20px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
 .review-card:last-child { border-bottom: 0; }
+/* Avaliações reais (Fase 5) */
+.review-reply { background: var(--surface-2, #f5f6f8); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+.review-reply p { margin: 4px 0 0; }
+.quote { border-left: 3px solid var(--border); padding: 4px 12px; margin: 0; color: var(--text-2); white-space: pre-line; }
+.diff-box { border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: grid; gap: 8px; margin-top: 8px; }
+.diff-del { background: #fde2e2; color: #a11; text-decoration: line-through; }
+.diff-add { background: #dcf5e3; color: #0a5c2a; text-decoration: none; }
+.lida { border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: grid; gap: 8px; }
+.lista-ok li::marker { color: #0a7a3a; }
+.lista-alerta li::marker { color: #c0392b; }
 .review-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .review-top b { font-size: 14.5px; }
 .stars { color: #F59E0B; letter-spacing: 1px; font-size: 15px; }

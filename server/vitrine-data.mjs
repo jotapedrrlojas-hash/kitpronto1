@@ -200,6 +200,15 @@ export function vitrineRepository(db, { log = console.error } = {}) {
     ready = Boolean(r?.ok);
     return ready;
   }
+  // Migração 052 (avaliações reais): destaque, ordem, resposta da loja e pedido de avaliação. Sem ela, tudo segue como antes.
+  let fase5 = null, fase5Em = 0;
+  async function temFase5() {
+    if (fase5 || Date.now() - fase5Em < 60_000) return Boolean(fase5);
+    fase5Em = Date.now();
+    const { rows: [r] } = await db.query("SELECT to_regprocedure('sports.pedido_para_avaliar(uuid)') IS NOT NULL AS ok").catch(() => ({ rows: [] }));
+    fase5 = Boolean(r?.ok);
+    return fase5;
+  }
   const safe = async (fallback, fn) => {
     try { return (await isReady()) ? await fn() : fallback; } catch (error) {
       log('vitrine.dados', /^[A-Z0-9_]{1,40}$/.test(error?.code ?? '') ? error.code : 'SEM_CODIGO');
@@ -241,8 +250,12 @@ export function vitrineRepository(db, { log = console.error } = {}) {
     /** Avaliações aprovadas de um produto, com resumo e distribuição por nota. */
     /** Filtros opcionais (nota exata, só compras verificadas) afetam só a lista; o resumo usa todas as aprovadas. */
     reviews: (slug, order = 'recentes', { stars = 0, verified = false } = {}) => safe(null, async () => {
-      const sort = { recentes: 'reviewed_at DESC, id DESC', maior: 'rating DESC, reviewed_at DESC', menor: 'rating ASC, reviewed_at DESC' }[order] ?? 'reviewed_at DESC, id DESC';
-      const { rows } = await db.query(`SELECT id, public_name, rating, title, comment, photo_keys, verified_purchase, reviewed_at FROM sports.public_reviews WHERE slug = $1 ORDER BY ${sort} LIMIT 200`, [slug]);
+      const novo = await temFase5();
+      // "Mais recentes" (padrão) põe primeiro as destacadas no painel, na ordem escolhida; as outras ordens ignoram o destaque.
+      const sort = { recentes: (novo ? 'destaque DESC, posicao ASC NULLS LAST, ' : '') + 'reviewed_at DESC, id DESC', maior: 'rating DESC, reviewed_at DESC', menor: 'rating ASC, reviewed_at DESC' }[order]
+        ?? 'reviewed_at DESC, id DESC';
+      const extra = novo ? ', destaque, resposta_loja, canal, incentivada' : '';
+      const { rows } = await db.query(`SELECT id, public_name, rating, title, comment, photo_keys, verified_purchase, reviewed_at${extra} FROM sports.public_reviews WHERE slug = $1 ORDER BY ${sort} LIMIT 200`, [slug]);
       const dist = [5, 4, 3, 2, 1].map((n) => rows.filter((r) => r.rating === n).length);
       const avg = rows.length ? rows.reduce((s, r) => s + r.rating, 0) / rows.length : 0;
       const items = rows.filter((r) => (!stars || r.rating === stars) && (!verified || r.verified_purchase)).slice(0, 60);
@@ -251,6 +264,38 @@ export function vitrineRepository(db, { log = console.error } = {}) {
         recommend: rows.length ? Math.floor((rows.filter((r) => r.rating >= 4).length * 100) / rows.length) : null,
         verified: rows.filter((r) => r.verified_purchase).length,
       };
+    }),
+    /** Página /avaliar/<token> (pedido entregue): produtos do pedido e quais já foram avaliados. null = link inválido ou vencido. */
+    pedidoParaAvaliar: (token) => safe(null, async () => {
+      if (!(await temFase5()) || !UUID.test(token)) return null;
+      const { rows: [r] } = await db.query('SELECT sports.pedido_para_avaliar($1::uuid) AS d', [token]);
+      return r?.d ?? null;
+    }),
+    /**
+     * Avaliações enviadas pelo link do pedido: uma por produto, todas PENDENTES (moderação), com o pedido ligado
+     * (selo "Compra verificada" pelo gatilho da 046). O cupom, se houver, vem depois de avaliar, com qualquer nota.
+     */
+    avaliarPedido: (token, nome, itens) => safe({ error: 'indisponivel' }, async () => {
+      if (!(await temFase5()) || !UUID.test(token)) return { error: 'link' };
+      const { rows: [o] } = await db.query(`SELECT rr.order_id, rr.estado, s.cupom FROM sports.review_requests rr JOIN sports.orders o ON o.id = rr.order_id
+        LEFT JOIN sports.review_settings s ON s.singleton WHERE rr.token = $1::uuid AND o.status = 'delivered' AND rr.criado_em > now() - interval '90 days'`, [token]);
+      if (!o) return { error: 'link' };
+      let n = 0;
+      for (const it of itens) {
+        const { rows: [p] } = await db.query(`SELECT p.id FROM sports.products p WHERE p.slug = $1 AND EXISTS (SELECT 1 FROM sports.order_items i
+          JOIN sports.variants v ON v.id = i.variant_id WHERE i.order_id = $2 AND v.product_id = p.id)`, [it.slug, o.order_id]);
+        if (!p) continue;
+        const { rows: novas } = await db.query(`INSERT INTO sports.product_reviews (product_id, order_id, public_name, rating, title, comment, status, verified_purchase,
+            source, canal, incentivada, authorization_note)
+          SELECT $1, $2, $3, $4, $5, $6, 'pending', true, 'site', 'site', $7, 'Enviada pelo cliente no link do pedido entregue, com aceite de publicação.'
+          WHERE NOT EXISTS (SELECT 1 FROM sports.product_reviews WHERE order_id = $2 AND product_id = $1) RETURNING id`,
+        [p.id, o.order_id, nome, it.nota, it.titulo, it.comentario, Boolean(o.cupom)]);
+        n += novas.length;
+      }
+      if (!n) return { error: 'nada' };
+      await db.query(`UPDATE sports.review_requests SET estado = 'respondido', respondido_em = coalesce(respondido_em, now()), cupom = coalesce(cupom, $2)
+        WHERE order_id = $1`, [o.order_id, o.cupom ?? null]);
+      return { ok: true, avaliadas: n, cupom: o.cupom ?? null };
     }),
     /** Avaliações recentes da loja (home): nota média geral e últimas aprovadas. */
     storeReviews: () => safe(null, async () => {
@@ -285,6 +330,23 @@ export function vitrineRepository(db, { log = console.error } = {}) {
       return { ok: true, verified: Boolean(orderId) };
     }),
   };
+}
+
+/** Formulário da página /avaliar/<token>: nota_<slug>, comentario_<slug>, titulo_<slug>. Produtos sem nota são pulados. */
+export function parsePedidoAvaliacao(body = {}, slugs = []) {
+  const nome = str(body.nome, 60), itens = [], errors = [];
+  for (const slug of slugs) {
+    const nota = Number.parseInt(body['nota_' + slug], 10);
+    const comentario = String(body['comentario_' + slug] ?? '').replace(/\r\n/g, '\n').trim().slice(0, 2000);
+    if (!nota && !comentario) continue;
+    if (!(nota >= 1 && nota <= 5)) { errors.push('Escolha a nota de cada produto que for avaliar.'); continue; }
+    if (comentario.length < 10) { errors.push('Escreva pelo menos 10 caracteres sobre cada produto avaliado.'); continue; }
+    itens.push({ slug, nota, comentario, titulo: str(body['titulo_' + slug], 120) });
+  }
+  if (nome.length < 2) errors.push('Informe como seu nome deve aparecer (ex.: primeiro nome).');
+  if (!itens.length && !errors.length) errors.push('Avalie pelo menos um produto.');
+  if (body.aceite !== 'on') errors.push('Confirme que autoriza a publicação da avaliação.');
+  return { nome, itens, errors: [...new Set(errors)] };
 }
 
 /** Valida o formulário público de avaliação. */
