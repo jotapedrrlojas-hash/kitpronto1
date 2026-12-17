@@ -163,3 +163,17 @@ Já existem e ficam fora: modo escuro, edição em massa e CSV de produtos.
 - **Fica para depois**: carrinho abandonado antes do pedido (precisa de consentimento na finalização) e `.xlsx` de verdade
   (exigiria dependência nova; o Excel abre o CSV).
 
+## Situação da Fase 5 (17/12/2026, branch `fase5-avaliacoes`)
+
+Feito:
+- Migração 052 (reversível): canal de origem, destaque e posição, resposta pública da loja, texto original guardado na correção de ortografia, avaliação em vários produtos (sem selo nos extras), configuração e fila de pedidos de avaliação.
+- Link único `/avaliar/<token>` nasce quando o pedido vira "entregue" (vale 90 dias). O cliente avalia cada produto; entra pendente e com selo de compra verificada. Cupom opcional depois de avaliar, com qualquer nota, e aviso público "recebeu cupom". Sem pop-up de primeira compra nessa página.
+- Envio do link pelo WhatsApp (modelo aprovado, 2 variáveis) por agendamento diário `/api/cron/pedidos-avaliacao` (10h), desligado por padrão. Tela Avaliações → Pedidos de avaliação com copiar link e WhatsApp manual.
+- Painel: importação CSV (até 300, tudo ou nada, autorização obrigatória), Destacar, Resposta e mais (canal, resposta, produtos extras).
+- IA (SDK oficial da Anthropic, `claude-opus-5-5`, fallback do servidor ligado): corrige só ortografia com antes/depois (descarta se mudar muitas palavras), transcreve prints sem corrigir, sugere resposta da loja, resume pontos fortes e reclamações. Nunca escreve avaliação; nada é salvo sem a pessoa confirmar.
+- `maxDuration` da função na Vercel: 15 → 30 s (respostas da IA).
+
+Testado: `npm run check`, `npm test` (302 + novos), navegador local (lista com destaque/canal/resposta, Pedidos de avaliação, envio pelo link no celular).
+
+Pendente: rodar a 052; `ANTHROPIC_API_KEY` (opcional); modelo da Meta para o envio automático. Filtro por canal na lista ainda não existe (o canal aparece em cada cartão).
+

@@ -25,6 +25,7 @@ Todas são aditivas (só criam funções/tabelas). Mesmo assim, confira que o ba
   - Vercel (opcional): várias contas de anúncio em `TIKTOK_ADS_ADVERTISER_ID`, separadas por vírgula.
   - Conexão por OAuth (botão "Conectar TikTok") e Meta/Google/Kwai por API: dependem de app aprovado em cada plataforma (criado por você). Até lá, use o token atual do TikTok e o gasto manual para as outras.
 - [ ] Fase 4 de relatórios (17/12/2026): rodar `051_relatorios_gerenciais.sql` **depois** da 050 (só cria funções; reversão em `db/reverter/051_relatorios_gerenciais_down.sql`).
+- [ ] Fase 5 de avaliações (17/12/2026): rodar `052_avaliacoes_reais.sql` **depois** da 051 (reversão em `db/reverter/052_avaliacoes_reais_down.sql`). Opcional: `ANTHROPIC_API_KEY` na Vercel para a IA das avaliações; para o envio automático do link de avaliação, aprovar na Meta um modelo "Utilidade" com {{1}} primeiro nome e {{2}} link, e ligar em Avaliações → Pedidos de avaliação.
   - O lucro do Dashboard e dos Relatórios usa os custos e taxas de Tráfego pago → Custos e alertas: sem eles, o lucro aparece maior.
   - Carrinho abandonado **antes** de criar o pedido exige guardar o contato na finalização com consentimento (decisão sua sobre o texto do aviso). Hoje a tela "Pedidos não pagos" cobre quem criou o pedido e não pagou.
 

@@ -1229,7 +1229,7 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
   // Pedido de avaliação após a entrega (migração 052): link único enviado pelo WhatsApp ou copiado no painel.
   const tokenOk = (t) => /^[0-9a-f-]{36}$/i.test(t);
   const paginaAvaliar = (r, d, opts = {}, status = 200) => send(r, page({ title: 'Avaliar meu pedido', description: 'Conte como foi a sua compra na SportsChuteiras.',
-    robots: 'noindex,nofollow', bodyClass: 'page-avaliar', body: avaliarPedidoPage(d, opts) }), status);
+    robots: 'noindex,nofollow', bodyClass: 'page-avaliar', semPopup: true, body: avaliarPedidoPage(d, opts) }), status);
   router.get('/avaliar/:token', async (q, r, next) => {
     try {
       r.set('Referrer-Policy', 'no-referrer');

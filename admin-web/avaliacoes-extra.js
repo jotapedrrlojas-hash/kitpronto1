@@ -237,7 +237,7 @@ export async function pedidosAvaliacao(box, ctx) {
     '<div class="form-grid">' + campo('Dias depois da entrega', `<input name="dias" type="number" min="0" max="30" value="${esc(cfg.dias)}"${ro}>`) +
     campo('Modelo aprovado na Meta', `<input name="modelo" maxlength="512" class="mono" value="${esc(cfg.modelo || '')}" placeholder="pedido_avaliacao"${ro}>`, 'Modelo de "Utilidade" com 2 variáveis: {{1}} primeiro nome e {{2}} link de avaliação.') +
     campo('Idioma do modelo', `<input name="idioma" maxlength="5" class="mono" value="${esc(cfg.idioma || 'pt_BR')}"${ro}>`) +
-    campo('Cupom de agradecimento (opcional)', `<select name="cupom"${ro}><option value="">Sem cupom</option>${cfg.cupons.map((c) => `<option${c === cfg.cupom ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`, 'Mostrado depois de avaliar, com qualquer nota. A loja avisa que a avaliação recebeu cupom (exigência do CDC/Conar contra avaliação enganosa).') + '</div>' +
+    campo('Cupom de agradecimento (opcional)', `<select name="cupom"${ro}><option value="">Sem cupom</option>${cfg.cupons.map((c) => `<option${c === cfg.cupom ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select>`, 'Mostrado depois de avaliar, com qualquer nota. A loja avisa, na própria avaliação, que o cliente recebeu cupom (transparência para quem lê).') + '</div>' +
     (cfg.editor ? `<div class="row"><span class="spacer"></span><button class="btn btn--primary">${icon('check', 16)} Salvar</button></div>` : '<p class="muted">Só administrador e gerente alteram esta configuração.</p>') + '</form></section>' +
     `<section class="card mt-3"><div class="card-head"><h2>Últimos pedidos entregues</h2></div>` +
     tabela([
