@@ -15,7 +15,7 @@
 import express from 'express';
 import { readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes, createHmac } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import sharp from 'sharp';
 import { createStorefront } from '../server/storefront.mjs';
@@ -177,33 +177,90 @@ const api = express.Router();
 api.use(express.json({ limit: '1mb' }));
 // Simula a sessão do Supabase: login, renovação (o refresh token muda a cada uso) e saída local/global.
 // LOCAL_TOKEN_SEGUNDOS curto (ex.: 150) permite ver a renovação automática do painel.
-const refreshValidos = new Set();
-const novaSessao = (res) => {
+// Token local: "local-<id>" (só senha, aal1) ou "local-<id>.aal2" (senha + código do app autenticador).
+const refreshValidos = new Map(); // refresh token -> aal
+const sessaoLocal = (token) => { const m = /^local-([0-9a-f-]{36})(\.aal2)?$/.exec(token ?? ''); return m && m[1] === adminId ? { sub: adminId, aal: m[2] ? 'aal2' : 'aal1' } : null; };
+const sessaoDe = (req) => sessaoLocal((req.get('authorization') ?? '').replace(/^Bearer /, ''));
+const novaSessao = (res, aal = 'aal1') => {
   const refresh = 'r-' + randomUUID();
-  refreshValidos.add(refresh);
-  res.json({ access_token: 'local-' + adminId, refresh_token: refresh, expires_in: Number(process.env.LOCAL_TOKEN_SEGUNDOS) || 3600 });
+  refreshValidos.set(refresh, aal);
+  res.json({ access_token: 'local-' + adminId + (aal === 'aal2' ? '.aal2' : ''), refresh_token: refresh, expires_in: Number(process.env.LOCAL_TOKEN_SEGUNDOS) || 3600,
+    user: { id: adminId, email: ADMIN_EMAIL } });
 };
 api.post('/auth/v1/token', (req, res) => {
   if (req.query.grant_type === 'refresh_token') {
-    if (!refreshValidos.delete(req.body?.refresh_token)) return res.status(400).json({ message: 'Invalid Refresh Token' });
-    return novaSessao(res);
+    const aal = refreshValidos.get(req.body?.refresh_token);
+    if (!aal) return res.status(400).json({ message: 'Invalid Refresh Token' });
+    refreshValidos.delete(req.body.refresh_token);
+    return novaSessao(res, aal);
   }
   if (req.body?.email !== ADMIN_EMAIL) return res.status(400).json({ message: 'Use ' + ADMIN_EMAIL });
   novaSessao(res);
 });
 api.post('/auth/v1/logout', (req, res) => { if (req.query.scope === 'global') refreshValidos.clear(); res.status(204).end(); });
+// MFA (TOTP) como no Supabase Auth: cadastrar, desafio, conferir o código (TOTP de verdade, RFC 6238) e remover.
+const fatores = new Map(); // id -> { secret, status }
+const desafios = new Map(); // id -> factorId
+const base32 = (buf) => { const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = '', out = ''; for (const b of buf) bits += b.toString(2).padStart(8, '0'); for (let i = 0; i + 5 <= bits.length; i += 5) out += a[parseInt(bits.slice(i, i + 5), 2)]; return out; };
+const deBase32 = (s) => { const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = ''; for (const c of s) bits += a.indexOf(c).toString(2).padStart(5, '0'); const out = []; for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2)); return Buffer.from(out); };
+const totp = (secret, passo) => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(passo)); const h = createHmac('sha1', deBase32(secret)).update(b).digest(); const o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0'); };
+const codigoOk = (secret, code) => { const p = Math.floor(Date.now() / 30000); return [p - 1, p, p + 1].some((x) => totp(secret, x) === String(code)); };
+api.get('/auth/v1/user', (req, res) => {
+  if (!sessaoDe(req)) return res.status(401).json({ message: 'invalid JWT' });
+  res.json({ id: adminId, email: ADMIN_EMAIL, factors: [...fatores].map(([id, f]) => ({ id, factor_type: 'totp', status: f.status, friendly_name: f.nome })) });
+});
+api.put('/auth/v1/user', (req, res) => {
+  if (!sessaoDe(req)) return res.status(401).json({ message: 'invalid JWT' });
+  if (String(req.body?.password ?? '').length < 8) return res.status(422).json({ message: 'Password should be at least 8 characters.' });
+  console.log('[local] senha alterada (simulação).');
+  res.json({ id: adminId, email: ADMIN_EMAIL });
+});
+api.post('/auth/v1/recover', (req, res) => {
+  if (req.body?.email === ADMIN_EMAIL) console.log(`[local] e-mail de recuperação: ${ORIGIN}/admin/#access_token=local-${adminId}&type=recovery&expires_in=3600`);
+  res.json({});
+});
+api.post('/auth/v1/factors', (req, res) => {
+  if (!sessaoDe(req)) return res.status(401).json({ message: 'invalid JWT' });
+  const id = randomUUID(), secret = base32(randomBytes(20));
+  fatores.set(id, { secret, status: 'unverified', nome: String(req.body?.friendly_name ?? 'App') });
+  const uri = `otpauth://totp/SportsChuteiras:${encodeURIComponent(ADMIN_EMAIL)}?secret=${secret}&issuer=SportsChuteiras`;
+  console.log('[local] segredo 2FA:', secret);
+  res.json({ id, type: 'totp', totp: { secret, uri, qr_code: 'data:image/svg+xml;utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><rect width="180" height="180" fill="#fff"/><text x="90" y="95" text-anchor="middle" font-size="12">QR local</text></svg>') } });
+});
+api.post('/auth/v1/factors/:id/challenge', (req, res) => {
+  if (!sessaoDe(req) || !fatores.has(req.params.id)) return res.status(404).json({ message: 'Factor not found' });
+  const id = randomUUID(); desafios.set(id, req.params.id);
+  res.json({ id, expires_at: Math.floor(Date.now() / 1000) + 300 });
+});
+api.post('/auth/v1/factors/:id/verify', (req, res) => {
+  const f = fatores.get(req.params.id);
+  if (!sessaoDe(req) || !f || desafios.get(req.body?.challenge_id) !== req.params.id) return res.status(404).json({ message: 'Challenge not found' });
+  desafios.delete(req.body.challenge_id);
+  if (!codigoOk(f.secret, req.body?.code)) return res.status(422).json({ message: 'Invalid TOTP code entered' });
+  f.status = 'verified';
+  novaSessao(res, 'aal2');
+});
+api.delete('/auth/v1/factors/:id', (req, res) => {
+  const s = sessaoDe(req);
+  if (!s) return res.status(401).json({ message: 'invalid JWT' });
+  if (fatores.get(req.params.id)?.status === 'verified' && s.aal !== 'aal2') return res.status(403).json({ message: 'AAL2 required' });
+  fatores.delete(req.params.id);
+  res.json({ id: req.params.id });
+});
 api.post('/rest/v1/rpc/:fn', async (req, res) => {
   const fn = req.params.fn;
-  const token = (req.get('authorization') ?? '').replace(/^Bearer local-/, '');
-  if (!/^sc_[a-z0-9_]+$/.test(fn) || token !== adminId) return res.status(401).json({ message: 'Sessão local inválida.' });
+  const sessao = sessaoDe(req);
+  if (!/^sc_[a-z0-9_]+$/.test(fn) || !sessao) return res.status(401).json({ message: 'Sessão local inválida.' });
   const entries = Object.entries(req.body ?? {});
   if (!entries.every(([k]) => /^[a-z_]+$/.test(k))) return res.status(400).end();
   const args = entries.map(([k], i) => `${k} => $${i + 1}`).join(', ');
   const values = entries.map(([, v]) => v === null || v === undefined ? null : typeof v === 'object' ? JSON.stringify(v) : String(v));
   try {
     const result = await db.transaction(async (tx) => {
-      await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [adminId]);
+      await tx.query("select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true), set_config('request.path', $3, true)",
+        [adminId, JSON.stringify(sessao), '/rpc/' + fn]);
       await tx.query('set local role authenticated');
+      await tx.query('select public.sc_pre_request()'); // como o db_pre_request do PostgREST (migração 049)
       return (await tx.query(`select to_jsonb(public.${fn}(${args})) as r`, values)).rows[0].r;
     });
     res.json(result);
@@ -247,13 +304,13 @@ app.use('/local-supabase', api);
 // CPF (rota do painel) com chave aleatória deste processo: os CPFs locais somem ao reiniciar.
 const chaveCpfLocal = cpfKey({ CPF_ENCRYPTION_KEY: randomUUID() + randomUUID() });
 app.use(createPainelRoutes({ db, express, cpfKey: chaveCpfLocal, pagamentos: () => loja,
-  auth: { getUser: async (tk) => (tk === 'local-' + adminId ? { data: { user: { id: adminId } } } : { error: new Error('sessão local inválida') }) } }));
+  auth: { getUser: async (tk) => (sessaoLocal(tk) ? { data: { user: { id: adminId } } } : { error: new Error('sessão local inválida') }) } }));
 
 // Aba Rastreio (RastroCode): sem RASTROCODE_API_KEY no ambiente, a tela mostra "Sem chave" e nada é enviado.
 app.use(createRastrocodePainel({
   db, allowedOrigins: [ORIGIN, `http://localhost:${PORT}`], cpfKey: chaveCpfLocal,
   client: createRastrocodeClient({ apiKey: process.env.RASTROCODE_API_KEY?.trim(), baseUrl: process.env.RASTROCODE_API_BASE_URL || 'https://app.rastrocode.site' }),
-  verifyToken: async (token) => (token === 'local-' + adminId ? adminId : null),
+  verifyToken: async (token) => sessaoLocal(token)?.sub ?? null,
 }));
 
 // Notificações push (migração 039): chaves VAPID do .env ou, sem elas, um par novo só deste processo
@@ -262,7 +319,7 @@ const chavesLocais = process.env.VAPID_PUBLIC_KEY ? null : generateVapidKeys();
 const vapidLocal = vapidConfig(chavesLocais ? { VAPID_PUBLIC_KEY: chavesLocais.publicKey, VAPID_PRIVATE_KEY: chavesLocais.privateKey, VAPID_SUBJECT: 'mailto:dev@local.test' } : process.env);
 const notificacoes = createNotificacoesPainel({ db, push: vapidLocal && !vapidLocal.error ? createWebPush({ vapid: vapidLocal }) : null,
   allowedOrigins: [ORIGIN, `http://localhost:${PORT}`], cronSecret: process.env.CRON_SECRET || '',
-  verifyToken: async (token) => (token === 'local-' + adminId ? adminId : null) });
+  verifyToken: async (token) => sessaoLocal(token)?.sub ?? null });
 app.use(notificacoes.router);
 const notify = (ev) => notificacoes.evento(ev);
 
@@ -273,7 +330,7 @@ const cardLocal = mpLocal.error ? null : createMercadoPagoCardClient(mpLocal);
 if (cardLocal) console.log('Cartão e Pix de teste: Mercado Pago (credenciais do .env).');
 // Gerar Pix no painel: mesmo cliente de teste do Mercado Pago (sem as chaves, a tela mostra "Sem chave").
 app.use(createPixAvulsoPainel({ db, client: cardLocal, allowedOrigins: [ORIGIN, `http://localhost:${PORT}`],
-  verifyToken: async (token) => (token === 'local-' + adminId ? adminId : null), log: (...a) => console.error(...a) }));
+  verifyToken: async (token) => sessaoLocal(token)?.sub ?? null, log: (...a) => console.error(...a) }));
 app.use(createStorefront({
   db, productMediaBaseUrl: 'https://fotos.local.invalid/produtos/', videoBaseUrl: ORIGIN + '/local-media/', notify,
   checkout: ({ render, thumb, proof }) => (loja = createLojaCheckout({ db, gateways: {}, origin: ORIGIN, render, thumb, proof, cpfKey: chaveCpfLocal, card: cardLocal, notify,

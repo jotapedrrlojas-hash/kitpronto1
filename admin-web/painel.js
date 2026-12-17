@@ -5,7 +5,7 @@ import { esc, icon, toast, skeleton, confirmar, empty } from './ui.js';
 import { perfis } from './gestao.js';
 import { VIEWS, GRUPOS } from './rotas.js';
 import { registrarServiceWorker, sincronizarAparelho } from './notificacoes.js';
-import { criarSessao, lerSessao, precisaRenovar, inativo } from './sessao.mjs';
+import { criarSessao, lerSessao, precisaRenovar, inativo, aalDoToken, lerRetornoEmail, mensagemAuth } from './sessao.mjs';
 
 const el = (id) => document.getElementById(id);
 const CHAVE_SESSAO = 'sc.admin.session';
@@ -42,7 +42,8 @@ async function request(path, body, method = 'POST') {
   const result = await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401 && token) clearSession();
-    const err = Error(path.includes('/auth/v1/token') ? 'Confira o e-mail e a senha.'
+    if (result?.message === 'MFA_NECESSARIO') { exigirSegundaEtapa(); const e2 = Error('Confirme o código do app autenticador (2FA).'); e2.code = 'MFA'; throw e2; }
+    const err = Error(path.includes('/auth/v1/token') ? (res.status === 429 ? 'Muitas tentativas seguidas. Aguarde alguns minutos.' : 'Confira o e-mail e a senha.')
       : res.status === 401 || res.status === 403 ? 'Acesso administrativo necessário para esta ação.'
       : result?.code === 'P0001' ? result.message
       : res.status === 404 || result?.code === 'PGRST202' || result?.code === '42883' ? 'Recurso ainda não disponível no banco (migração pendente).'
@@ -133,6 +134,11 @@ const ctx = {
   operacao: (acao, dados = {}) => request('/rest/v1/rpc/sc_operacao', { acao, dados }),
   v2: (acao, dados = {}) => request('/rest/v1/rpc/sc_painel_v2', { acao, dados }),
   get role() { return role; },
+  get aal() { return aalDoToken(token); },
+  auth: (path, body, method) => auth(path, body, method),
+  cadastrarTotp: () => cadastrarTotp(),
+  confirmarTotp: async (id, codigo) => { guardarSessao(criarSessao(await confirmarTotp(id, codigo))); },
+  sairDeTodos: () => encerrar('global', 'Sessão encerrada em todos os aparelhos.'),
   get access() { return access; },
   pode: (v) => access.includes(v),
   ir: (rota) => { location.hash = '#/' + rota; },
@@ -151,7 +157,8 @@ const ctx = {
 };
 
 function clearSession() {
-  sequence++; access = []; token = ''; role = ''; ctx.sujo = null;
+  sequence++; access = []; token = ''; role = ''; ctx.sujo = null; fatorPendente = null;
+  for (const d of document.querySelectorAll('.login-etapa')) d.hidden = d.dataset.etapa !== 'senha';
   sessao = null; sessionStorage.removeItem(CHAVE_SESSAO);
   el('conteudo').replaceChildren(); el('abas').replaceChildren();
   el('app').hidden = true; el('login').hidden = false; el('entrar').reset();
@@ -334,18 +341,146 @@ el('menuBusca').onkeydown = (e) => {
   if (e.key === 'Escape') { el('menuBusca').value = ''; el('menuBusca').oninput(); el('menuBusca').blur(); }
 };
 
-/* ------------------------------------------------------------ Sessão */
-el('entrar').onsubmit = async (e) => {
-  e.preventDefault();
-  const f = e.target, b = f.querySelector('button');
+/* ------------------------------------------------------------ Sessão: senha → (código 2FA) → painel */
+/** Chamada ao Supabase Auth (/auth/v1...) com mensagens em português. */
+async function auth(path, body, method = 'POST', tk = token) {
+  const headers = { apikey: key, 'Content-Type': 'application/json' };
+  if (tk) headers.Authorization = 'Bearer ' + tk;
+  let res;
+  try { res = await fetch(endpoint + '/auth/v1' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(15000) }); }
+  catch { throw Error('Sem conexão com o servidor. Verifique a internet e tente de novo.'); }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) { const e = Error(mensagemAuth(res.status, data?.msg || data?.message || data?.error_description || '')); e.status = res.status; throw e; }
+  return data;
+}
+let fatorPendente = null, tokenRecuperacao = '', pedindoCodigo = false;
+function msgLogin(texto, erro = false) { const m = el('loginMsg'); m.hidden = !texto; m.textContent = texto || ''; m.classList.toggle('is-erro', erro); }
+function etapa(nome, mensagem = '', erro = false) {
+  el('app').hidden = true; el('login').hidden = false;
+  for (const d of document.querySelectorAll('.login-etapa')) d.hidden = d.dataset.etapa !== nome;
+  msgLogin(mensagem, erro);
+  document.querySelector(`.login-etapa[data-etapa="${nome}"] input`)?.focus();
+}
+const fatorVerificado = (u) => (u?.factors || []).find((f) => f.factor_type === 'totp' && f.status === 'verified') || null;
+/** Começa o cadastro do app autenticador (apaga tentativas antigas não confirmadas). */
+async function cadastrarTotp() {
+  const u = await auth('/user', undefined, 'GET');
+  for (const f of (u.factors || []).filter((x) => x.status !== 'verified')) await auth('/factors/' + f.id, undefined, 'DELETE').catch(() => {});
+  const r = await auth('/factors', { factor_type: 'totp', friendly_name: 'SportsChuteiras ' + new Date().toISOString().slice(0, 16).replace('T', ' ') });
+  return { id: r.id, qr: r.totp?.qr_code || '', chave: r.totp?.secret || '' };
+}
+/** Confere o código do app e troca a sessão por uma com 2FA (aal2). */
+async function confirmarTotp(id, codigo, tk = token) {
+  if (!/^\d{6}$/.test(String(codigo).trim())) throw Error('Digite os 6 números do app autenticador.');
+  const ch = await auth(`/factors/${id}/challenge`, {}, 'POST', tk);
+  return auth(`/factors/${id}/verify`, { challenge_id: ch.id, code: String(codigo).trim() }, 'POST', tk);
+}
+/** Depois da senha (ou ao reabrir com sessão salva): pede o código ou o cadastro do 2FA quando preciso, e abre o painel. */
+async function posLogin(novoLogin = false) {
+  const seg = await request('/rest/v1/rpc/sc_minha_seguranca', {}).catch((e) => (e.status === 404 ? null : Promise.reject(e)));
+  const u = await auth('/user', undefined, 'GET');
+  const fator = fatorVerificado(u);
+  if (fator && aalDoToken(token) !== 'aal2') { fatorPendente = fator.id; return etapa('codigo'); }
+  if (seg?.exige_2fa && !fator) {
+    const c = await cadastrarTotp();
+    fatorPendente = c.id;
+    document.querySelector('[data-qr]').src = c.qr;
+    document.querySelector('[data-chave]').textContent = c.chave.replace(/(.{4})/g, '$1 ').trim();
+    return etapa('cadastro');
+  }
+  await openPanel();
+  if (novoLogin) registrarAcesso();
+}
+function exigirSegundaEtapa() {
+  if (pedindoCodigo || !token) return;
+  pedindoCodigo = true;
+  posLogin(true).catch((e) => { clearSession(); ctx.falha(e); }).finally(() => { pedindoCodigo = false; });
+}
+/** Registra a entrada no servidor: aparelho novo gera aviso no celular do dono da conta e dos superadmins. */
+function registrarAcesso() {
+  let aparelho = localStorage.getItem('sc.admin.aparelho');
+  if (!/^[0-9a-f-]{36}$/.test(aparelho || '')) { aparelho = crypto.randomUUID(); localStorage.setItem('sc.admin.aparelho', aparelho); }
+  servidor('/api/painel/notificacoes/acesso', { aparelho }).catch(() => {});
+}
+const comBotao = async (f, fn) => {
+  const b = f.querySelector('button.btn--primary');
   b.disabled = true; b.classList.add('is-loading');
-  try {
-    const data = await request('/auth/v1/token?grant_type=password', { email: f.email.value.trim(), password: f.senha.value });
-    guardarSessao(criarSessao(data)); f.reset();
-    await openPanel();
-  } catch (err) { clearSession(); ctx.falha(err); }
-  finally { b.disabled = false; b.classList.remove('is-loading'); }
+  try { await fn(); } finally { b.disabled = false; b.classList.remove('is-loading'); }
 };
+el('entrar').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (!f.email.value.trim() || !f.senha.value) return msgLogin('Preencha o e-mail e a senha.', true);
+  comBotao(f, async () => {
+    try {
+      const data = await request('/auth/v1/token?grant_type=password', { email: f.email.value.trim(), password: f.senha.value });
+      guardarSessao(criarSessao(data)); f.reset(); msgLogin('');
+      await posLogin(true);
+    } catch (err) { clearSession(); msgLogin(err.message, true); }
+  });
+};
+for (const f of [el('formCodigo'), el('formCadastro')]) {
+  f.onsubmit = (e) => {
+    e.preventDefault();
+    comBotao(f, async () => {
+      try {
+        guardarSessao(criarSessao(await confirmarTotp(fatorPendente, f.codigo.value)));
+        f.reset(); msgLogin('');
+        await openPanel(); registrarAcesso();
+        if (f.id === 'formCadastro') ctx.aviso('Verificação em duas etapas ativada.');
+      } catch (err) { f.codigo.select(); msgLogin(err.message, true); }
+    });
+  };
+}
+el('formEsqueci').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target, email = f.email.value.trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return msgLogin('Digite um e-mail válido.', true);
+  comBotao(f, async () => {
+    try {
+      await auth('/recover?redirect_to=' + encodeURIComponent(location.origin + location.pathname), { email }, 'POST', '');
+      f.reset();
+      // Mesma resposta exista ou não a conta (não revela quem tem acesso).
+      etapa('senha', 'Se este e-mail tiver acesso ao painel, enviamos um link para criar a senha nova. Confira também o spam.');
+    } catch (err) { msgLogin(err.message, true); }
+  });
+};
+el('formNovaSenha').onsubmit = (e) => {
+  e.preventDefault();
+  const f = e.target;
+  if (f.senha.value.length < 10) return msgLogin('Use pelo menos 10 caracteres.', true);
+  if (f.senha.value !== f.repetir.value) return msgLogin('As duas senhas estão diferentes.', true);
+  comBotao(f, async () => {
+    try {
+      let tk = tokenRecuperacao;
+      if (fatorPendente) tk = (await confirmarTotp(fatorPendente, f.codigo.value, tk)).access_token;
+      await auth('/user', { password: f.senha.value }, 'PUT', tk);
+      // Senha trocada: encerra todas as sessões abertas (inclusive de quem pudesse estar usando a senha antiga).
+      await auth('/logout?scope=global', {}, 'POST', tk).catch(() => {});
+      tokenRecuperacao = ''; fatorPendente = null; f.reset();
+      etapa('senha', 'Senha nova salva. Por segurança, todas as sessões foram encerradas: entre com a senha nova.');
+    } catch (err) { msgLogin(err.message, true); }
+  });
+};
+for (const b of document.querySelectorAll('[data-ir]')) {
+  b.onclick = () => (b.dataset.ir === 'sair' ? encerrar('local', 'Sessão encerrada.') : etapa(b.dataset.ir));
+}
+document.querySelector('[data-ver-senha]').onclick = (e) => {
+  const i = el('entrar').senha, ver = i.type === 'password';
+  i.type = ver ? 'text' : 'password';
+  e.currentTarget.textContent = ver ? 'Ocultar' : 'Mostrar';
+  e.currentTarget.setAttribute('aria-pressed', String(ver));
+  e.currentTarget.setAttribute('aria-label', ver ? 'Ocultar senha' : 'Mostrar senha');
+};
+async function iniciarNovaSenha(tk) {
+  tokenRecuperacao = tk; fatorPendente = null;
+  const u = await auth('/user', undefined, 'GET', tk).catch(() => null);
+  if (!u) return etapa('esqueci', 'O link venceu ou já foi usado. Peça outro abaixo.', true);
+  const fator = fatorVerificado(u);
+  fatorPendente = fator?.id ?? null;
+  document.querySelector('[data-codigo-recuperacao]').hidden = !fator;
+  etapa('nova-senha');
+}
 // Sair: deste aparelho (scope=local) ou de todos (scope=global, revoga as renovações em todos os aparelhos).
 function escolherSaida() {
   return new Promise((resolve) => {
@@ -374,7 +509,12 @@ el('sair').onclick = async () => {
 let ultimaAtividade = Date.now();
 for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => { ultimaAtividade = Date.now(); }, { passive: true, capture: true });
 setInterval(() => { if (token && inativo(ultimaAtividade, Date.now(), Boolean(ctx.sujo?.()))) encerrar('local', 'Sessão encerrada por inatividade.'); }, 60_000);
-if (token) openPanel().catch((e) => { clearSession(); ctx.falha(e); });
+// Abertura: link de recuperação de senha, link vencido ou sessão salva nesta aba.
+const retorno = lerRetornoEmail(location.hash);
+if (retorno) history.replaceState(null, '', location.pathname + location.search);
+if (retorno?.tipo === 'recuperacao') { clearSession(); iniciarNovaSenha(retorno.token); }
+else if (retorno?.tipo === 'erro') etapa('esqueci', retorno.vencido ? 'O link venceu ou já foi usado. Peça outro abaixo.' : 'Não foi possível abrir o link. Peça outro abaixo.', true);
+else if (token) posLogin().catch((e) => { clearSession(); ctx.falha(e); });
 // App instalável e notificações push: o service worker abre a tela da notificação tocada.
 registrarServiceWorker();
 navigator.serviceWorker?.addEventListener('message', (e) => { if (typeof e.data?.abrir === 'string' && e.data.abrir.startsWith('#/')) location.hash = e.data.abrir; });

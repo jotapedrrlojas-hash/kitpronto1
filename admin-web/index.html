@@ -5,12 +5,50 @@
   <div class="login-art" aria-hidden="true"><div class="login-art-inner"><p class="login-kicker">SportsChuteiras · Gestão</p><p class="login-slogan">O futebol começa nos seus pés.</p></div></div>
   <div class="login-box">
     <a class="login-brand" href="/admin"><svg class="logo-mark" aria-hidden="true" viewBox="0 0 40 40" width="40" height="40"><rect width="40" height="40" rx="10" fill="#086BFF"/><path d="M11 26 19.5 9h10L21 26z" fill="#fff"/><path d="M9 31h19" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg><span>Sports<b>Chuteiras</b></span></a>
-    <h1>Entrar no painel</h1><p class="login-sub">Acesso restrito à equipe da loja.</p>
-    <form id="entrar" method="post" class="form">
-      <label class="field"><span class="field-label">E-mail administrativo</span><input class="input" type="email" name="email" required maxlength="254" autocomplete="username"></label>
-      <label class="field"><span class="field-label">Senha</span><input class="input" name="senha" type="password" required maxlength="1024" autocomplete="current-password"></label>
-      <button class="btn btn--primary btn--block btn--lg">Entrar</button>
-    </form>
+    <div class="login-etapa" data-etapa="senha">
+      <h1>Entrar no painel</h1><p class="login-sub">Acesso restrito à equipe da loja.</p>
+      <form id="entrar" method="post" class="form" novalidate>
+        <label class="field"><span class="field-label">E-mail administrativo</span><input class="input" type="email" name="email" required maxlength="254" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false"></label>
+        <label class="field"><span class="field-label">Senha</span><span class="senha-campo"><input class="input" name="senha" type="password" required maxlength="1024" autocomplete="current-password"><button type="button" class="senha-ver" data-ver-senha aria-label="Mostrar senha" aria-pressed="false">Mostrar</button></span></label>
+        <button class="btn btn--primary btn--block btn--lg">Entrar</button>
+      </form>
+      <p class="login-links"><button type="button" class="link" data-ir="esqueci">Esqueci minha senha</button></p>
+    </div>
+    <div class="login-etapa" data-etapa="codigo" hidden>
+      <h1>Confirme que é você</h1><p class="login-sub">Abra o app autenticador (Google Authenticator, Microsoft Authenticator, Authy…) e digite o código de 6 números da SportsChuteiras.</p>
+      <form id="formCodigo" class="form" novalidate>
+        <label class="field"><span class="field-label">Código</span><input class="input input--codigo" name="codigo" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000"></label>
+        <button class="btn btn--primary btn--block btn--lg">Confirmar</button>
+      </form>
+      <p class="login-links"><button type="button" class="link" data-ir="sair">Entrar com outra conta</button></p>
+    </div>
+    <div class="login-etapa" data-etapa="cadastro" hidden>
+      <h1>Ative a verificação em duas etapas</h1><p class="login-sub">Seu perfil exige o 2FA. Leva 1 minuto: no celular, abra o app autenticador, toque em <b>+</b> e leia o QR code.</p>
+      <div class="totp-box"><img data-qr alt="QR code para o app autenticador" width="180" height="180"><div><small class="muted">Sem câmera? Digite esta chave no app:</small><code class="totp-chave" data-chave></code></div></div>
+      <form id="formCadastro" class="form" novalidate>
+        <label class="field"><span class="field-label">Código que aparece no app</span><input class="input input--codigo" name="codigo" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000"></label>
+        <button class="btn btn--primary btn--block btn--lg">Ativar e entrar</button>
+      </form>
+      <p class="login-links"><button type="button" class="link" data-ir="sair">Agora não (sair)</button></p>
+    </div>
+    <div class="login-etapa" data-etapa="esqueci" hidden>
+      <h1>Recuperar a senha</h1><p class="login-sub">Digite o e-mail do painel. Se ele tiver acesso, chega um link para criar uma senha nova (vale por 1 hora e funciona uma vez só).</p>
+      <form id="formEsqueci" class="form" novalidate>
+        <label class="field"><span class="field-label">E-mail administrativo</span><input class="input" type="email" name="email" required maxlength="254" autocomplete="username" inputmode="email" autocapitalize="off"></label>
+        <button class="btn btn--primary btn--block btn--lg">Enviar link</button>
+      </form>
+      <p class="login-links"><button type="button" class="link" data-ir="senha">Voltar para o login</button></p>
+    </div>
+    <div class="login-etapa" data-etapa="nova-senha" hidden>
+      <h1>Crie uma senha nova</h1><p class="login-sub">Use pelo menos 10 caracteres. Uma frase com números fica forte e fácil de lembrar.</p>
+      <form id="formNovaSenha" class="form" novalidate>
+        <label class="field"><span class="field-label">Nova senha</span><input class="input" name="senha" type="password" required minlength="10" maxlength="72" autocomplete="new-password"></label>
+        <label class="field"><span class="field-label">Repita a nova senha</span><input class="input" name="repetir" type="password" required minlength="10" maxlength="72" autocomplete="new-password"></label>
+        <label class="field" data-codigo-recuperacao hidden><span class="field-label">Código do app autenticador</span><input class="input input--codigo" name="codigo" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000"></label>
+        <button class="btn btn--primary btn--block btn--lg">Salvar senha nova</button>
+      </form>
+    </div>
+    <p class="login-msg" id="loginMsg" role="status" hidden></p>
     <p class="login-foot"><a href="https://www.sportschuteiras.com/" rel="noopener">Ir para a loja</a></p>
   </div>
 </section>

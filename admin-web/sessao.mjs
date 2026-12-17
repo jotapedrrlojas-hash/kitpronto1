@@ -32,3 +32,31 @@ export const precisaRenovar = (s, agora = Date.now()) => Boolean(s?.refresh_toke
 
 /** true quando a sessão deve ser encerrada por inatividade. */
 export const inativo = (ultimaAtividade, agora = Date.now(), sujo = false) => !sujo && agora - ultimaAtividade > INATIVIDADE_MS;
+
+/** Nível do login lido do token: 'aal2' depois do código do app autenticador, senão 'aal1'. Só para a interface; o banco confere de verdade. */
+export function aalDoToken(token) {
+  try {
+    const b = String(token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(b + '='.repeat((4 - (b.length % 4)) % 4)))?.aal === 'aal2' ? 'aal2' : 'aal1';
+  } catch { return /\.aal2$/.test(String(token)) ? 'aal2' : 'aal1'; } // token do ambiente local
+}
+
+/** Lê o retorno do e-mail de recuperação (#access_token=...&type=recovery ou #error_code=...). */
+export function lerRetornoEmail(hash) {
+  const p = new URLSearchParams(String(hash || '').replace(/^#/, ''));
+  if (p.get('type') === 'recovery' && /^[\w.-]{10,4000}$/.test(p.get('access_token') || '')) return { tipo: 'recuperacao', token: p.get('access_token') };
+  if (p.get('error_code') || p.get('error')) return { tipo: 'erro', vencido: /expired|invalid/i.test(p.get('error_code') + ' ' + p.get('error_description')) };
+  return null;
+}
+
+/** Mensagens do Supabase Auth em português (o texto original nunca aparece para a equipe). */
+export function mensagemAuth(status, texto = '') {
+  const m = String(texto);
+  if (/invalid totp|invalid.*code|challenge.*expired/i.test(m)) return 'Código incorreto ou vencido. Confira se o horário do celular está automático e digite o código atual.';
+  if (/aal2/i.test(m)) return 'Confirme o código do app autenticador antes desta ação.';
+  if (/different from the old|same.*password/i.test(m)) return 'A senha nova precisa ser diferente da atual.';
+  if (status === 422 && /password/i.test(m)) return 'Senha fraca: use pelo menos 10 caracteres, misturando letras e números.';
+  if (status === 429) return 'Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.';
+  if (status === 401 || status === 403) return 'Sessão expirada. Entre novamente.';
+  return 'Não foi possível concluir agora. Tente de novo.';
+}

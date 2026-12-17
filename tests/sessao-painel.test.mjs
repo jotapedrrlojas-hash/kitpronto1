@@ -26,3 +26,17 @@ test('painel session: inactivity logout after 60 min, never with unsaved changes
   assert.equal(inativo(0, INATIVIDADE_MS + 1), true);
   assert.equal(inativo(0, INATIVIDADE_MS + 1, true), false);
 });
+
+test('painel login: session level from token, recovery link parsing and Portuguese auth messages', async () => {
+  const { aalDoToken, lerRetornoEmail, mensagemAuth } = await import('../admin-web/sessao.mjs');
+  const jwt = (p) => 'e30.' + Buffer.from(JSON.stringify(p)).toString('base64url') + '.x';
+  assert.equal(aalDoToken(jwt({ aal: 'aal2' })), 'aal2');
+  assert.equal(aalDoToken(jwt({ aal: 'aal1' })), 'aal1');
+  assert.equal(aalDoToken('local-abc.aal2'), 'aal2');
+  assert.deepEqual(lerRetornoEmail('#access_token=abc.def.ghi&expires_in=3600&type=recovery'), { tipo: 'recuperacao', token: 'abc.def.ghi' });
+  assert.deepEqual(lerRetornoEmail('#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired'), { tipo: 'erro', vencido: true });
+  assert.equal(lerRetornoEmail('#/pedidos'), null);
+  assert.match(mensagemAuth(422, 'Invalid TOTP code entered'), /Código incorreto/);
+  assert.match(mensagemAuth(429, ''), /Muitas tentativas/);
+  assert.match(mensagemAuth(422, 'Password should be at least 6 characters'), /Senha fraca/);
+});
