@@ -11,6 +11,13 @@ Todas são aditivas (só criam funções/tabelas). Mesmo assim, confira que o ba
 - [ ] `db/migrations/031_leads_tiktok_ads.sql` — leads do formulário "Receba ofertas" (rodapé da loja) e métricas do TikTok Ads no painel. Sem ela, o formulário responde "indisponível" e as telas pedem a migração.
 
 - [ ] Fase 1 de segurança (17/12/2026), nesta ordem: `045_upload_seguro.sql`, `046_selo_compra_verificada.sql`, `047_limite_tentativas.sql`, `048_lgpd_clientes.sql`. Cada uma tem reversão em `db/reverter/`. Atenção na 046: avaliações com o selo marcado à mão, sem pedido ligado, perdem o selo (a reversão devolve).
+- [ ] Fase 2 de acesso (17/12/2026): rodar `049_seguranca_acesso.sql` **depois** da 048 (reversão em `db/reverter/049_seguranca_acesso_down.sql`). Ela liga o `pgrst.db_pre_request` do PostgREST (bloqueio do 2FA no banco). Antes de exigir 2FA de alguém:
+  - Supabase → Authentication → **Multi-Factor** → TOTP ligado (já vem ligado nos projetos novos).
+  - Supabase → Authentication → URL Configuration → **Redirect URLs**: adicionar `https://sportchuteira-admin-web.vercel.app/admin/` (link do "Esqueci minha senha").
+  - Supabase → Authentication → **SMTP** próprio (o e-mail padrão do Supabase manda poucos e-mails por hora e cai no spam).
+  - Supabase → Authentication → Email Templates → "Reset password": deixar o link padrão (`{{ .ConfirmationURL }}`).
+  - No painel: ativar o seu 2FA em Configurações → Segurança da conta e só então marcar os perfis que precisam de 2FA.
+  - Decidir a matriz de perfis em `docs/PERFIS-E-PERMISSOES.md`.
 
 ## 2. Pagamentos
 - [ ] **VizzionPay (gateway principal, qualquer valor):** cadastrar na Vercel `VIZZIONPAY_PUBLIC_KEY`, `VIZZIONPAY_SECRET_KEY` e `VIZZIONPAY_WEBHOOK_TOKEN` (32+ caracteres aleatórios) e fazer redeploy. A tela Integrações do painel passa a mostrar "Gateway principal: VizzionPay".

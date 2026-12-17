@@ -116,3 +116,19 @@ Já existem e ficam fora: modo escuro, edição em massa e CSV de produtos.
 3. Para a Fase 3: criar o app no TikTok for Business (eu passo o passo a passo).
 4. Para a Fase 5: chave da API da Anthropic.
 5. Para a Fase 2: provedor de e-mail (SMTP) para recuperação de senha e avisos.
+
+## Situação da Fase 2 (17/12/2026, branch `fase2-acesso`)
+
+- **2FA (TOTP)** pelo Supabase Auth: cadastro com QR code, código no login, desligar na tela Segurança. O Dono escolhe quais perfis
+  são obrigados a usar (migração 049). O bloqueio vale no banco (`db_pre_request`), nas rotas `/api/painel/*` e no `/admin` da loja.
+- **Esqueci minha senha**: link de uso único com validade (Supabase), resposta igual exista ou não a conta, senha nova de 10+
+  caracteres, pede o código do 2FA quando a conta tem 2FA e encerra todas as sessões ao trocar.
+- **Aviso de aparelho novo**: cada entrada fica registrada (navegador, sistema, IP parcial); aparelho novo gera notificação no celular
+  do dono da conta e dos superadministradores.
+- **Auditoria com antes → depois** de preço, estoque, produto, status de pedido e cupom, com filtros por pessoa, ação e período.
+- **Login redesenhado** (mobile primeiro): mostrar senha, etapas de código, cadastro do app e senha nova.
+- **Bloqueio por conta após tentativas**: o login vai direto do navegador ao Supabase Auth; um contador no nosso servidor seria
+  contornável. O Supabase já limita tentativas por IP; o 2FA cobre o risco de senha vazada. Bloqueio por conta de verdade exige
+  Auth Hook (plano pago do Supabase): fica como decisão sua.
+- **Perfis (RBAC)**: matriz em `docs/PERFIS-E-PERMISSOES.md`, aguardando sua aprovação (nada foi mudado de permissão).
+
