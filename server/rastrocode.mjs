@@ -96,6 +96,15 @@ export function createRastrocodeClient({ apiKey, baseUrl = 'https://app.rastroco
 
 /** Repositório PostgreSQL (migration 012). Todas as transições são atômicas. */
 export function dispatchRepository(db) {
+  let aceite = null;
+  const temAceite = async () => {
+    if (aceite === null) {
+      const { rows: [r] } = await db.query(`SELECT EXISTS (SELECT 1 FROM information_schema.columns
+        WHERE table_schema = 'sports' AND table_name = 'shipments' AND column_name = 'aceito_em') AS ok`).catch(() => ({ rows: [] }));
+      aceite = Boolean(r?.ok);
+    }
+    return aceite;
+  };
   return {
     /** Enfileira apenas pedidos pagos (a preparar, em preparação ou já postados); repetir a chamada não duplica. */
     async enqueue(orderId) {
@@ -135,6 +144,29 @@ export function dispatchRepository(db) {
      * diferente já registrado. Uma única instrução SQL (atômica). Retorna true se gravou.
      */
     async registerTracking(orderId, { code, carrier, actorId = null }) {
+      // Migração 053: aceito pela RastroCode NÃO é postado. Grava o código e a data de aceite; o pedido fica "em preparação"
+      // até a equipe marcar a postagem (Pedidos → Aceito, falta postar). Sem a 053, segue o comportamento antigo.
+      if (await temAceite()) {
+        const { rows } = await db.query(`
+          WITH o AS (
+            SELECT id, status, shipping_cents FROM sports.orders
+            WHERE id = $1 AND status IN ('confirmed','preparing','shipped') FOR UPDATE),
+          s AS (
+            INSERT INTO sports.shipments (order_id, service_label, carrier, estimated_business_days, tracking_code, aceito_em)
+            SELECT id, CASE WHEN shipping_cents > 0 THEN 'Frete expresso' ELSE 'Frete grátis' END, $3,
+                   CASE WHEN shipping_cents > 0 THEN 3 ELSE 10 END, $2, now() FROM o
+            ON CONFLICT (order_id) DO UPDATE SET carrier = excluded.carrier, tracking_code = excluded.tracking_code,
+                   aceito_em = COALESCE(sports.shipments.aceito_em, excluded.aceito_em)
+            WHERE sports.shipments.tracking_code IS NULL OR sports.shipments.tracking_code = excluded.tracking_code
+            RETURNING order_id),
+          u AS (
+            UPDATE sports.orders SET status = 'preparing'
+            WHERE id IN (SELECT order_id FROM s) AND status = 'confirmed' RETURNING id),
+          h AS (
+            INSERT INTO sports.order_history (order_id, status, actor_id) SELECT id, 'preparing', $4 FROM u RETURNING id)
+          SELECT (SELECT count(*) FROM s)::int AS gravado`, [orderId, code, carrier, actorId]);
+        return rows[0]?.gravado === 1;
+      }
       const { rows } = await db.query(`
         WITH o AS (
           SELECT id, status, shipping_cents FROM sports.orders

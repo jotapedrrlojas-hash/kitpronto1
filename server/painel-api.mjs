@@ -101,7 +101,7 @@ export function createPainelRoutes({ db, auth, express, panelOrigins = [], cpfKe
       }
       const { rows: [o] } = await db.query('SELECT id FROM sports.orders WHERE order_number = $1', [String(numero)]);
       if (!o) return res.status(404).json({ ok: false, mensagem: 'Pedido não encontrado.' });
-      const r = await api.recheckPayment(o.id, { aceitarRevisao });
+      const r = await api.recheckPayment(o.id, { aceitarRevisao, origem: 'painel', actorId: quem });
       await db.query('INSERT INTO sports.admin_audit (actor_id, action, entity_id) VALUES ($1, $2, $3)',
         [quem, aceitarRevisao ? 'pagamento.confirmar_revisao' : 'pagamento.conferir', String(numero)]).catch(() => {});
       return res.json({ ok: true, ...r, mensagem: TEXTO[r.situacao] ?? 'Conferência concluída.' });

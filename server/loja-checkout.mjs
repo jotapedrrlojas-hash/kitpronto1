@@ -381,7 +381,19 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
    * Resposta: { situacao: confirmado | revisao | pendente | expirado | recusado | cancelado | estornado | nao_encontrado
    *   | sem_cobranca | sem_gateway | ja_processado, pedido, pagamento, gateway, motivo }
    */
-  async function recheckPayment(orderId, { aceitarRevisao = false } = {}) {
+  // Migração 053: cada consulta ao gateway fica registrada (último retorno, quando e por quem). Nunca impede a consulta.
+  let checksOk = null;
+  async function registrarConsulta(orderId, paymentId, provider, origem, actorId, situacao, gatewayStatus) {
+    try {
+      if (checksOk === null) checksOk = (await db.query("SELECT to_regclass('sports.payment_checks') IS NOT NULL AS ok")).rows[0]?.ok === true;
+      if (!checksOk) return;
+      await db.query(`INSERT INTO sports.payment_checks (order_id, payment_id, origem, actor_id, provider, gateway_status, situacao)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)`, [orderId, paymentId ?? null, origem, actorId ?? null, provider ?? null,
+        gatewayStatus == null ? null : String(gatewayStatus).slice(0, 60), String(situacao).slice(0, 30)]);
+    } catch (error) { log('checkout.consulta.registro', error?.code ?? 'SEM_CODIGO'); }
+  }
+
+  async function recheckPayment(orderId, { aceitarRevisao = false, origem = 'painel', actorId = null } = {}) {
     const ler = async () => (await db.query(
       `SELECT o.status AS pedido, p.id, p.provider, p.provider_charge_id, p.status, p.created_at
        FROM sports.orders o LEFT JOIN LATERAL (SELECT * FROM sports.payments WHERE order_id = o.id ORDER BY created_at DESC LIMIT 1) p ON true
@@ -394,13 +406,14 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     const g = gw[antes.provider];
     if (!g) return { situacao: 'sem_gateway', ...base };
     const charge = await g.client.findByReference(orderId, antes);
-    if (!charge) return { situacao: 'nao_encontrado', ...base };
+    if (!charge) { await registrarConsulta(orderId, antes.id, antes.provider, origem, actorId, 'nao_encontrado', null); return { situacao: 'nao_encontrado', ...base }; }
     const eventId = (aceitarRevisao ? `painel:${charge.chargeId}:revisao` : `${g.provider}:${charge.chargeId}:${charge.providerStatus}`).slice(0, 200);
     const r = await applyVerifiedCharge(charge, eventId, { aceitarRevisao });
     const depois = await ler();
     const NOMES = { pending: 'pendente', expired: 'expirado', refused: 'recusado', cancelled: 'cancelado', refunded: 'estornado' };
     const situacao = depois.pedido === 'confirmed' && depois.status === 'paid' ? 'confirmado'
       : charge.status === 'paid' ? 'revisao' : NOMES[charge.status] ?? 'pendente';
+    await registrarConsulta(orderId, antes.id, antes.provider, origem, actorId, situacao, charge.providerStatus ?? charge.status);
     return { situacao, pedido: depois.pedido, pagamento: depois.status, provedor: antes.provider, gateway: charge.providerStatus ?? charge.status, motivo: r?.reason ?? null };
   }
 
@@ -420,7 +433,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
        ORDER BY o.created_at DESC LIMIT $1`, [limit]);
     const confirmados = [];
     for (const o of rows) {
-      try { if ((await recheckPayment(o.id)).situacao === 'confirmado') confirmados.push(o.numero); }
+      try { if ((await recheckPayment(o.id, { origem: 'automatico' })).situacao === 'confirmado') confirmados.push(o.numero); }
       catch (error) { log('checkout.pix.conferencia', error?.code ?? 'SEM_CODIGO'); }
     }
     return { conferidos: rows.length, confirmados };
