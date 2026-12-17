@@ -123,7 +123,7 @@ const PLATAFORMAS = {
 // Campos dinâmicos: a própria plataforma troca pelo nome do anúncio e do conjunto/grupo de anúncios.
 const DINAMICOS = {
   meta: { utm_content: '{{ad.name}}', utm_term: '{{adset.name}}' },
-  tiktok: { utm_content: '__CID_NAME__', utm_term: '__AID_NAME__' },
+  tiktok: { utm_content: '__CID_NAME__', utm_term: '__AID_NAME__', utm_id: '__CID__' },
 };
 const DESTINOS = [['/', 'Página inicial'], ['/catalogo', 'Todas as chuteiras'], ['/colecao/premium', 'Coleção Premium'], ['/colecao/ofertas', 'Ofertas']];
 const slug = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
