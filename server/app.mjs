@@ -23,6 +23,7 @@ import { analytics } from './store-config.mjs';
 import { createPainelRoutes } from './painel-api.mjs';
 import { vapidConfig, createWebPush } from './web-push.mjs';
 import { createNotificacoesPainel } from './notificacoes-painel.mjs';
+import { configurarLimiteBanco, limitar } from './limite-banco.mjs';
 
 /**
  * Proxy confiável para req.ip (limites de tentativas).
@@ -56,6 +57,7 @@ export async function createServerApp(env = process.env) {
     max: 5,
   });
   db.on('error', () => console.error('A conexão com o banco foi interrompida.'));
+  configurarLimiteBanco(db); // limite de tentativas compartilhado entre instâncias (migração 047)
   const boundedFetch = (url, options = {}) => fetch(url, {
     ...options, signal: options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000),
   });
@@ -123,6 +125,9 @@ export async function createServerApp(env = process.env) {
     console.error('Checkout desligado: rode db/checkout-supabase.sql no Supabase (migrações 004, 006 e 013).');
   } else {
     let loja;
+    // Webhooks: limite generoso por IP (os gateways reenviam quando recebem 429), contado no banco.
+    app.use('/webhooks', limitar('webhooks', { windowMs: 60_000, limit: 300, standardHeaders: false, legacyHeaders: false,
+      handler: (_req, res) => res.status(429).end() }));
     // Cartão (Stripe): opção extra no mesmo checkout; só liga com STRIPE_SECRET_KEY e STRIPE_PUBLISHABLE_KEY.
     // Com as chaves do Mercado Pago, o cartão passa a ser pelo Mercado Pago (a Stripe fica de lado).
     const mp = mercadoPagoSettings(env);

@@ -37,6 +37,7 @@ from (values
   ('043_promocao_principal', to_regclass('sports.public_campaign_promo') is not null),
   ('044_forma_pagamento', to_regprocedure('sports.payment_method(sports.payments)') is not null),
   ('045_upload_seguro', to_regprocedure('public.sc_extensao_arquivo(text)') is not null),
-  ('046_selo_compra_verificada', to_regprocedure('sports.selo_compra_verificada()') is not null)
+  ('046_selo_compra_verificada', to_regprocedure('sports.selo_compra_verificada()') is not null),
+  ('047_limite_tentativas', to_regclass('sports.rate_limits') is not null)
 ) as m(migracao, aplicada)
 order by migracao;
