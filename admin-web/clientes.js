@@ -1,7 +1,7 @@
 // Clientes (migração 035, sc_dados_clientes): contato, endereço de entrega e histórico de pedidos de cada cliente.
 // Os dados vêm dos pedidos feitos na loja (migração 034 liga cada pedido ao cliente pelo e-mail).
 // Cada abertura de cliente fica registrada na auditoria. Sem a migração 035, cai na lista simples antiga.
-import { esc, icon, brl, num, badgePedido, dataHora, relativo, cabecalho, tabelaViva, paginacao, painelLateral, empty } from './ui.js';
+import { esc, icon, brl, num, badgePedido, dataHora, relativo, cabecalho, tabelaViva, paginacao, painelLateral, empty, carregando } from './ui.js';
 import { listaGestao } from './gestao.js';
 
 const call = (ctx, acao, dados = {}) => ctx.request('/rest/v1/rpc/sc_dados_clientes', { acao, dados });
@@ -78,8 +78,48 @@ async function detalhe(c, ctx) {
     `<section class="card"><div class="card-head"><h3>${icon('box', 18)} Pedidos (${info.pedidos.length})</h3></div><div class="card-body"><div class="items">` +
       (info.pedidos.length ? info.pedidos.map((p) => `<div class="item"><div><b>#${esc(p.numero)}</b> ${badgePedido(p.status)}<small>${esc(dataHora(p.criado))}${p.rastreio ? ' · <span class="mono">' + esc(p.rastreio) + '</span>' : ''}</small>` +
         (p.endereco ? `<small>${esc(enderecoTexto(p.endereco).join(' · '))}</small>` : '') + `</div><div class="text-right"><b>${esc(brl(p.total))}</b></div></div>`).join('')
-        : '<p class="muted">Nenhum pedido.</p>') + '</div></div></section>';
+        : '<p class="muted">Nenhum pedido.</p>') + '</div></div></section>' +
+    lgpdHtml(ctx);
   d.corpo.querySelector('[data-copiar]')?.addEventListener('click', () => copiar([info.nome, ...enderecoTexto(ultimo), fone(info.telefone)].join('\n'), ctx));
+  ligarLgpd(d, c, ctx);
+}
+
+/* ------------------------------------------------------------ LGPD (migração 048) */
+const PODE_EXPORTAR = ['superadmin', 'store_admin', 'gerente'];
+
+function lgpdHtml(ctx) {
+  const exportar = PODE_EXPORTAR.includes(ctx.role), anonimizar = ctx.role === 'superadmin';
+  if (!exportar && !anonimizar) return '';
+  return `<section class="card"><div class="card-head"><h3>${icon('shield', 18)} Pedidos do titular (LGPD)</h3></div><div class="card-body">` +
+    (exportar ? '<p class="muted small">Quando o cliente pedir uma cópia dos dados dele, baixe o arquivo e envie só para o e-mail cadastrado.</p>' +
+      `<button type="button" class="btn btn--secondary btn--sm" data-exportar>${icon('download', 15)} Exportar dados do cliente</button>` : '') +
+    (anonimizar ? '<p class="muted small mt-2"><b>Anonimizar</b> troca nome, contato e endereço por dados genéricos e apaga os cadastros de ofertas deste cliente. ' +
+      'Pedidos e valores continuam para a contabilidade. <b>Não tem volta.</b> Use só quando o cliente pedir a exclusão.</p>' +
+      '<div class="row"><input class="input" data-confirma maxlength="12" placeholder="Digite ANONIMIZAR" aria-label="Digite ANONIMIZAR para confirmar" autocomplete="off">' +
+      `<button type="button" class="btn btn--danger btn--sm" data-anonimizar disabled>${icon('trash', 15)} Anonimizar</button></div>` : '') +
+    '</div></section>';
+}
+
+function ligarLgpd(d, c, ctx) {
+  d.corpo.querySelector('[data-exportar]')?.addEventListener('click', (e) => carregando(e.currentTarget, async () => {
+    try {
+      const arq = await call(ctx, 'exportar', { id: c.id });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(arq, null, 2)], { type: 'application/json' }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: `dados-cliente-${new Date().toISOString().slice(0, 10)}.json` });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      ctx.aviso('Arquivo gerado. A exportação ficou registrada na Auditoria.');
+    } catch (err) { ctx.falha(err); }
+  }));
+  const conf = d.corpo.querySelector('[data-confirma]'), btn = d.corpo.querySelector('[data-anonimizar]');
+  if (!conf) return;
+  conf.oninput = () => { btn.disabled = conf.value.trim() !== 'ANONIMIZAR'; };
+  btn.onclick = () => carregando(btn, async () => {
+    try {
+      const r = await call(ctx, 'anonimizar', { id: c.id, confirmacao: conf.value.trim() });
+      ctx.aviso(`Cliente anonimizado (${r.pedidos} pedido(s), ${r.cadastros_removidos} cadastro(s) de ofertas removido(s)).`);
+      d.fechar(); ctx.recarregar();
+    } catch (err) { ctx.falha(err); }
+  });
 }
 
 /** Contato e entrega do comprador de um pedido (tela Pedidos). Retorna null quando a migração 035 não foi aplicada ou o perfil não tem acesso. */

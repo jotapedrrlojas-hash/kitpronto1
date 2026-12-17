@@ -67,3 +67,70 @@ test('db/verificar_migracoes.sql reports every migration in this folder as appli
   const nomes = (await readdir(new URL('../db/migrations/', import.meta.url))).filter((n) => n.endsWith('.sql') && n >= '013').map((n) => n.replace('.sql', ''));
   for (const n of nomes) assert.equal(rows.find((r) => r.migracao === n)?.situacao, 'ok', n);
 });
+
+// Migração 048 (LGPD): máscara na lista, exportar e anonimizar.
+test('sc_dados_clientes (048): list masks e-mail and phone; search still works on full data', async (t) => {
+  const db = await setup(t);
+  await pedido(db, { nome: 'Ana Souza', email: 'ana@example.test', quando: '2026-11-01T10:00:00Z' });
+  const [lista, busca] = await como(db, 'atendimento', async () => [await rpc(db, 'listar', {}), await rpc(db, 'listar', { busca: '11912345678' })]);
+  assert.equal(lista[0].email, 'an•••@example.test');
+  assert.equal(lista[0].telefone, '•••••-5678');
+  assert.equal(busca.length, 1);
+});
+
+test('sc_dados_clientes (048): export has everything about one customer, only for managers, audited', async (t) => {
+  const db = await setup(t);
+  const oa = await pedido(db, { nome: 'Ana Souza', email: 'ana@example.test', quando: '2026-11-01T10:00:00Z', status: 'delivered' });
+  await db.exec(`INSERT INTO sports.categories (slug, name) VALUES ('teste-lgpd', 'Teste LGPD') ON CONFLICT DO NOTHING;
+    INSERT INTO sports.products (category_id, name, slug) SELECT id, 'Chuteira X', 'teste-lgpd-x' FROM sports.categories WHERE slug = 'teste-lgpd';
+    INSERT INTO sports.variants (product_id, sku, size_label, color_label, price_cents, active) SELECT id, 'TESTE-LGPD-40', '40', 'Preta', 19990, true FROM sports.products WHERE slug = 'teste-lgpd-x';`);
+  await db.query(`INSERT INTO sports.order_items (order_id, variant_id, sku_snapshot, product_snapshot, size_snapshot, color_snapshot, quantity, unit_price_cents)
+    SELECT $1, id, 'X-40', 'Chuteira X', '40', 'Preta', 1, 19990 FROM sports.variants WHERE sku = 'TESTE-LGPD-40'`, [oa.id]);
+  await pedido(db, { nome: 'Bruno Alves', email: 'bruno@example.test', quando: '2026-11-05T10:00:00Z' });
+  await db.query("INSERT INTO sports.leads (nome, email, consentimento_em) VALUES ('Ana', 'ana@example.test', now()), ('Outro', 'x@example.test', now())");
+  await db.query("INSERT INTO sports.leads (whatsapp, consentimento_em) VALUES ('5511912345678', now())");
+  const { rows: [ana] } = await db.query("SELECT id FROM sports.customers WHERE email = 'ana@example.test'");
+  await assert.rejects(como(db, 'atendimento', () => rpc(db, 'exportar', { id: ana.id })), /privilege/i);
+  const arq = await como(db, 'gerente', () => rpc(db, 'exportar', { id: ana.id }));
+  assert.equal(arq.cliente.email, 'ana@example.test');
+  assert.equal(arq.pedidos.length, 1);
+  assert.equal(arq.pedidos[0].entrega.rua, 'Rua das Flores');
+  assert.deepEqual(arq.pedidos[0].itens, [{ produto: 'Chuteira X', tamanho: '40', cor: 'Preta', quantidade: 1, preco_unitario: 19990 }]);
+  assert.equal(arq.pedidos[0].comprador.cpf, 'não informado');
+  assert.equal(arq.cadastros_de_ofertas.length, 2, 'lead por e-mail e por WhatsApp; nada de outros clientes');
+  const { rows } = await db.query("SELECT entity_id FROM sports.admin_audit WHERE action = 'exportar_cliente'");
+  assert.deepEqual(rows.map((r) => r.entity_id), [ana.id]);
+});
+
+test('sc_dados_clientes (048): anonymize only by superadmin, typed confirmation, blocked with order in progress, keeps order values', async (t) => {
+  const db = await setup(t);
+  const o = await pedido(db, { nome: 'Ana Souza', email: 'ana@example.test', quando: '2026-11-01T10:00:00Z', status: 'shipped', complemento: 'Apto 12' });
+  await db.query("INSERT INTO sports.leads (nome, email, consentimento_em) VALUES ('Ana', 'ana@example.test', now())");
+  const { rows: [ana] } = await db.query("SELECT id FROM sports.customers WHERE email = 'ana@example.test'");
+  await assert.rejects(como(db, 'store_admin', () => rpc(db, 'anonimizar', { id: ana.id, confirmacao: 'ANONIMIZAR' })), /privilege/i);
+  await assert.rejects(como(db, 'superadmin', () => rpc(db, 'anonimizar', { id: ana.id })), /Digite ANONIMIZAR/);
+  await assert.rejects(como(db, 'superadmin', () => rpc(db, 'anonimizar', { id: ana.id, confirmacao: 'ANONIMIZAR' })), new RegExp('Nº ' + o.order_number + ' ainda está em andamento'));
+  await db.query("UPDATE sports.orders SET status = 'delivered' WHERE id = $1", [o.id]);
+  const r = await como(db, 'superadmin', () => rpc(db, 'anonimizar', { id: ana.id, confirmacao: 'ANONIMIZAR' }));
+  assert.deepEqual(r, { ok: true, pedidos: 1, cadastros_removidos: 1 });
+  const { rows: [c] } = await db.query('SELECT full_name, email, phone FROM sports.customers WHERE id = $1', [ana.id]);
+  assert.equal(c.full_name, 'Cliente anonimizado');
+  assert.match(c.email, /^anonimizado-[0-9a-f]{12}@invalido\.local$/);
+  const { rows: [d] } = await db.query('SELECT buyer_name, buyer_phone, street, complement, postal_code, city FROM sports.order_private_details WHERE order_id = $1', [o.id]);
+  assert.deepEqual(d, { buyer_name: 'Cliente anonimizado', buyer_phone: '', street: '—', complement: null, postal_code: '01001000'.slice(0, 5) + '000', city: 'São Paulo' });
+  const { rows: [v] } = await db.query('SELECT total_cents FROM sports.orders WHERE id = $1', [o.id]);
+  assert.equal(v.total_cents, 19990, 'valores do pedido continuam');
+  assert.equal((await db.query("SELECT count(*)::int n FROM sports.leads")).rows[0].n, 0);
+  await assert.rejects(como(db, 'superadmin', () => rpc(db, 'anonimizar', { id: ana.id, confirmacao: 'ANONIMIZAR' })), /já foi anonimizado/);
+  assert.equal((await db.query("SELECT count(*)::int n FROM sports.admin_audit WHERE action = 'anonimizar_cliente'")).rows[0].n, 1);
+});
+
+test('migration 048 is reversible: back to the 035 function (no mask, no export)', async (t) => {
+  const db = await setup(t);
+  await pedido(db, { nome: 'Ana Souza', email: 'ana@example.test', quando: '2026-11-01T10:00:00Z' });
+  await db.exec(await readFile(new URL('../db/reverter/048_lgpd_clientes_down.sql', import.meta.url), 'utf8'));
+  const lista = await como(db, 'atendimento', () => rpc(db, 'listar', {}));
+  assert.equal(lista[0].email, 'ana@example.test');
+  await assert.rejects(como(db, 'superadmin', () => rpc(db, 'exportar', { id: lista[0].id })), /Ação inválida/);
+  assert.equal((await db.query("select to_regprocedure('sports.mascarar_email(text)') f")).rows[0].f, null);
+});
