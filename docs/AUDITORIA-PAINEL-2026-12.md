@@ -1,0 +1,103 @@
+# Auditoria do painel admin e plano de evolução — SportsChuteiras
+
+Data: 17/12/2026 · Base: `main` em `3c8e49f` · Nenhum código foi alterado nesta etapa.
+
+## 1. O que existe hoje
+
+| Camada | Como é |
+|---|---|
+| Loja | Node 22 + Express 5 (ESM, HTML no servidor), função serverless na Vercel (`api/index.mjs`) |
+| Painel | `admin-web/`: site estático (2º projeto Vercel), JavaScript puro, 40 telas, chama o Supabase (RPCs `sc_*`) e o servidor da loja (`/api/painel/*`) |
+| Banco | Supabase Postgres, esquema `sports`, 44 migrações aplicadas à mão no SQL Editor, RLS em 29 tabelas, `admin_audit` |
+| Login | Supabase Auth (e-mail + senha); perfis em `sports.admins`: superadmin, store_admin, gerente, financeiro, marketing, atendimento |
+| Integrações | Mercado Pago (Pix e cartão), VizzionPay/OmegaPay/Paradise, Stripe (reserva), RastroCode, Meta CAPI, TikTok Ads (relatório), WhatsApp Cloud, Web Push |
+| Testes | `node:test` + PGlite: 262 testes da loja e do banco, todos passando. Não há lint nem typecheck |
+
+Já existe parte do que foi pedido: modo escuro, PWA com aviso de venda no celular, edição em massa, importação e exportação CSV, cupons, auditoria, perfis, funil próprio, captura de UTM no pedido, Meta CAPI, relatório do TikTok por campanha, avaliações com fotos e importação do WhatsApp.
+
+## 2. Relatório de segurança
+
+| # | Achado | Gravidade | Correção proposta |
+|---|---|---|---|
+| S1 | **Site hospedado no plano Hobby da Vercel**: a loja já caiu uma vez com `402 DEPLOYMENT_DISABLED`, e o Hobby não permite uso comercial | **Crítica** (disponibilidade) | Migrar para o Vercel Pro com alerta de gastos (ação do dono) |
+| S2 | Painel **sem 2FA** e sem bloqueio por conta após várias senhas erradas (só o limite por IP do Supabase) | Alta | Fase 2: TOTP (MFA nativo do Supabase), com as RPCs do painel exigindo sessão com 2FA (`aal2`) |
+| S3 | Selo **"Compra verificada" marcado à mão** na avaliação: é possível exibir o selo sem um pedido real (risco ao consumidor, art. 37 do CDC) | Alta (jurídico e confiança) | Selo automático, só quando a avaliação está ligada a um pedido pago e entregue; a marcação manual sai |
+| S4 | Upload de imagens: **tipo e tamanho só são validados no navegador**; a regra do Storage confere apenas pasta e perfil | Média | Migração no bucket com `allowed_mime_types` (JPG, PNG, WebP) e `file_size_limit` de 5 MB |
+| S5 | Limites de tentativas (`express-rate-limit`) ficam **na memória de cada instância** serverless, fracos na Vercel | Média | Limite guardado no banco para login, leads, checkout e webhooks, ou Vercel Firewall |
+| S6 | Sessão do painel: token no `sessionStorage`, **sem renovação** (expira em cerca de 1 h e pede login de novo) e sem "sair de todos os dispositivos" | Média | Renovação de token com rotação, botão para encerrar todas as sessões e tempo de inatividade |
+| S7 | Sem **recuperação de senha** no painel | Média | Fase 2: e-mail de recuperação do Supabase (link de uso único que expira); exige SMTP próprio e SPF/DMARC |
+| S8 | `MERCADOPAGO_WEBHOOK_SECRET` é opcional: sem ele, avisos sem assinatura são aceitos. O pagamento é sempre relido na API do Mercado Pago, então não dá para forjar uma venda | Baixa | Tornar obrigatório em produção e mostrar alerta em Integrações |
+| S9 | LGPD: dados de clientes restritos a perfis e auditados, mas **não há exportação nem exclusão/anonimização** de um cliente, e telefone e e-mail aparecem inteiros nas listas | Média (LGPD, art. 18) | Botões "Exportar dados" e "Anonimizar" com auditoria; mascarar dados nas listas para perfis sem necessidade |
+| S10 | Alterações de preço e estoque são auditadas, mas **sem o valor antigo e o novo** em todas as ações | Baixa | Fase 2: auditoria com antes/depois |
+
+Itens verificados e corretos:
+- `npm audit`: 0 vulnerabilidades.
+- Nenhum segredo real no histórico do Git; `.env` nunca foi versionado.
+- CSP sem `unsafe-inline` na loja e no painel, HSTS, `frame-ancestors 'none'` e `nosniff`.
+- Webhooks com token ou assinatura HMAC e reconsulta ao gateway antes de confirmar.
+- Preços e totais recalculados no servidor e CPF criptografado.
+- Tabelas sem acesso direto pelo navegador: só RPCs que conferem o perfil no banco.
+- Rotas `/api/painel/*` conferem o token e o perfil no servidor.
+- Login do `/admin` da loja com cookie `__Host-` `httpOnly` + `secure` + `SameSite=Strict` e limite de tentativas.
+
+Sobre itens do pedido que não se aplicam do jeito escrito:
+- **bcrypt/argon2**: as senhas ficam no Supabase Auth, que já usa bcrypt; o projeto não guarda senha.
+- **Cookies e CSRF no painel**: o painel usa token Bearer e não cookie, então não há CSRF; os formulários da loja já exigem a mesma origem.
+- **zod**: o projeto valida cada API à mão, sem dependências. Manter esse padrão segue a regra de não instalar dependências desnecessárias; troco para zod só se você preferir.
+
+## 3. Plano por fases
+
+Estimativa em dias de trabalho meu, com testes. Cada fase sai em branches e PRs pequenos.
+
+### Fase 1 — Segurança · 2 a 3 dias · risco baixo
+- S3 selo automático, S4 limites do bucket, S5 limite de tentativas no banco, S6 sessão (renovação e "sair de todos"), S8 webhook obrigatório, S9 exportar/anonimizar e mascaramento.
+- Migrações novas, cada uma com script de reversão (`*_down.sql`). Aviso você antes de qualquer uma.
+- Configuração do projeto: `npm test` passa a rodar só `tests/` (hoje inclui `previa/`, que tem falhas antigas) e um passo de checagem de sintaxe (`node --check`) no lugar de lint, sem dependências.
+
+### Fase 2 — Login e controle de acesso · 3 a 4 dias · risco médio
+- Nova tela de login para o celular, 2FA com TOTP (obrigatório para Dono e Gerente), recuperação de senha, bloqueio temporário após várias senhas erradas e aviso de login novo pelo push que já existe.
+- Perfis: mapear para Dono (superadmin), Gerente, Financeiro, Marketing e Atendimento e revisar tela por tela o que cada um vê, em tabela para você aprovar.
+- Auditoria com antes/depois (preço, estoque, cancelamento, exclusão) e filtro por pessoa.
+- **Risco:** ativar o 2FA de forma obrigatória pode trancar alguém fora. Por isso, uma semana opcional antes de virar regra.
+
+### Fase 3 — Campanhas estilo UTMfy · 7 a 10 dias · risco alto (depende do TikTok)
+- **3.1** Conexão por OAuth com o TikTok (vários anunciantes), tokens criptografados com renovação automática e sincronização de campanha, conjunto e anúncio (gasto, impressões, cliques, CPC, CPM, CTR, conversões), agendada e por botão. Interface pronta para Meta, Google e Kwai.
+- **3.2** Captura de `ttclid`, `fbclid` e `gclid` além das UTMs (hoje o `ttclid` só é guardado no pop-up de leads); atribuição por último clique com janela configurável; vendas aprovadas, pendentes, recusadas e reembolsadas separadas; TikTok Events API no servidor (ViewContent, AddToCart, InitiateCheckout, Purchase) com deduplicação pelo pixel, no mesmo molde da Meta CAPI que já existe.
+- **3.3** Tabela campanha › conjunto › anúncio com ROAS, CPA, lucro e margem; custos cadastráveis (produto, frete, taxa do gateway, impostos, fixos); gastos manuais; alertas de ROAS, CPA e gasto sem venda por push.
+- **Riscos:** o TikTok exige um app aprovado no TikTok for Business para OAuth e Events API (quem cria é você). O lucro real depende do custo de cada produto estar cadastrado.
+
+### Fase 4 — Dashboard e relatórios · 3 a 4 dias · risco baixo
+- Faturamento, lucro, gasto em anúncios, ROAS geral, período "Ontem", vendas por hora, tamanhos mais vendidos, origem do tráfego e funil (o funil próprio já coleta os dados).
+- Relatórios de estoque com ruptura por numeração, clientes, cupons e carrinhos abandonados (exige guardar o contato na finalização antes do pagamento, com consentimento).
+- Exportação CSV de todos os relatórios (o Excel abre CSV; um `.xlsx` de verdade exigiria uma dependência nova).
+- Totais agregados no banco, para não travar com muito pedido. A tela Relatórios passa a somar o Pix avulso.
+
+### Fase 5 — Avaliações reais · 4 a 5 dias · risco médio
+- Já existe: cadastro manual com até 4 fotos, importação do WhatsApp e moderação.
+- Falta: lote por CSV, vínculo a vários produtos, origem (WhatsApp, Instagram, marketplace, e-mail), destaque e ordenação, selo automático (S3) e pedido de avaliação após a entrega com cupom opcional (WhatsApp Cloud já integrado).
+- IA pela API da Anthropic para corrigir ortografia sem mudar o sentido, ler print de conversa (OCR), sugerir resposta da loja e resumir pontos fortes e reclamações. **A IA nunca escreve avaliação**: o texto final sempre vem do cliente e a correção mostra o antes e o depois.
+- **Depende de:** chave da API da Anthropic na Vercel.
+
+### Fase 6 — Celular e desktop · 2 a 3 dias · risco baixo
+- Tabelas viram cards no celular, área de toque de 44 px e teste em 360, 768, 1024 e 1440 px. PWA e push já existem; só revisão.
+- Loja: medir Core Web Vitals em produção e corrigir o que aparecer.
+
+### Fase 7 — Melhorias gerais (você define a ordem)
+Pedidos em Kanban com ações em massa; busca global Ctrl+K; ranking de criativos (depende da Fase 3); cupom por influenciador ou criativo com relatório; recuperação de carrinho abandonado; aviso automático de envio ao cliente (sem o widget da RastroCode, que inventa movimentações); monitoramento de erros (Sentry é um serviço externo, então pergunto antes); backups (o Supabase Pro faz diários com restauração; confira o seu plano).
+Já existem e ficam fora: modo escuro, edição em massa e CSV de produtos.
+
+## 4. Melhorias que encontrei e não estavam no pedido
+1. **Plano Pro da Vercel** (S1): é a prioridade número um, porque sem ele a loja pode cair de novo.
+2. **Selo de compra verificada automático** (S3).
+3. **Migrações sem controle**: são aplicadas à mão, sem registro do que já rodou em produção (existe só `db/verificar_migracoes.sql`). Proposta: uma tabela de versão e uma tela em Configurações → Banco de dados mostrando o que falta rodar.
+4. **`npm test` inclui a pasta antiga `previa/`**, que tem 8 falhas conhecidas e gera ruído.
+5. **Pasta `Sports-Chuteiras/` duplicada e dois `.zip` de 45 MB** na raiz do projeto, fora do Git. Sugiro arquivar fora do projeto, depois que você confirmar.
+6. **Relatórios sem o Pix avulso** (o Dashboard já soma).
+7. **Pendências antigas** em `docs/PENDENCIAS.md`: revogar a chave da Paradise exposta em conversa, criar SPF/DMARC e preencher CNPJ e razão social nas políticas.
+
+## 5. Preciso de você para começar
+1. Aprovar o plano e a ordem das fases (sugestão: 1 → 2 → 3 → 4 → 5 → 6 → 7).
+2. Plano da Vercel (Pro) e do Supabase (com ou sem backups diários).
+3. Para a Fase 3: criar o app no TikTok for Business (eu passo o passo a passo).
+4. Para a Fase 5: chave da API da Anthropic.
+5. Para a Fase 2: provedor de e-mail (SMTP) para recuperação de senha e avisos.
