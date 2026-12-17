@@ -197,8 +197,8 @@ export async function createServerApp(env = process.env) {
   // TikTok Ads (migração 031): métricas reais por campanha, buscadas com o token guardado só na Vercel.
   const tiktokAds = tiktokAdsConfig(env);
   if (tiktokAds && !tiktokAds.error) {
-    app.use(createTikTokAdsRoutes({ db, express, auth: api, panelOrigins, cronSecret: env.CRON_SECRET || '',
-      client: createTikTokAdsClient({ token: tiktokAds.token, advertiserId: tiktokAds.advertiserId }) }));
+    app.use(createTikTokAdsRoutes({ db, express, auth: api, panelOrigins, cronSecret: env.CRON_SECRET || '', notificar: (m) => notificacoes.notificar(m),
+      clients: tiktokAds.advertiserIds.map((advertiserId) => createTikTokAdsClient({ token: tiktokAds.token, advertiserId })) }));
   } else if (tiktokAds?.error) console.error(tiktokAds.error);
   app.use(createStorefront({ db, productMediaBaseUrl: env.PRODUCT_MEDIA_BASE_URL, checkout, notify, conversions }));
   app.use(createAdminApp({ origin: APP_ORIGIN, auth: api, db, trustProxy: ingressCidrs }));

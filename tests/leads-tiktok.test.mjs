@@ -139,7 +139,8 @@ function fakeTikTok({ code = 0 } = {}) {
 test('tiktok ads: config, official request shape, sync to daily table, panel metrics with store sales and leads', async (t) => {
   assert.equal(tiktokAdsConfig({}), null);
   assert.match(tiktokAdsConfig({ TIKTOK_ADS_ACCESS_TOKEN: 'x', TIKTOK_ADS_ADVERTISER_ID: 'abc' }).error, /só números/);
-  assert.deepEqual(tiktokAdsConfig({ TIKTOK_ADS_ACCESS_TOKEN: 'tok', TIKTOK_ADS_ADVERTISER_ID: '7000000000001' }), { token: 'tok', advertiserId: '7000000000001' });
+  assert.deepEqual(tiktokAdsConfig({ TIKTOK_ADS_ACCESS_TOKEN: 'tok', TIKTOK_ADS_ADVERTISER_ID: '7000000000001' }), { token: 'tok', advertiserId: '7000000000001', advertiserIds: ['7000000000001'] });
+  assert.deepEqual(tiktokAdsConfig({ TIKTOK_ADS_ACCESS_TOKEN: 'tok', TIKTOK_ADS_ADVERTISER_ID: '7000000000001, 7000000000002' }).advertiserIds, ['7000000000001', '7000000000002']);
   assert.equal(integrationStatus({ env: {} }).itens.find((i) => i.id === 'tiktok_ads').estado, 'desligado');
   assert.equal(integrationStatus({ env: { TIKTOK_ADS_ACCESS_TOKEN: 'tok', TIKTOK_ADS_ADVERTISER_ID: '7000000000001', CRON_SECRET: 's' } }).itens.find((i) => i.id === 'tiktok_ads').estado, 'ligado');
 
@@ -147,7 +148,7 @@ test('tiktok ads: config, official request shape, sync to daily table, panel met
   const fake = fakeTikTok();
   const client = createTikTokAdsClient({ token: 'tok-secreto', advertiserId: '7000000000001', fetchImpl: fake.fetchImpl });
   const r = await syncTikTokAds({ db, client });
-  assert.deepEqual(r, { ok: true, campanhas: 2, linhas: 3 });
+  assert.deepEqual(r, { ok: true, campanhas: 2, linhas: 3, anuncios: 0 });
   const rel = new URL(fake.calls.find((c) => c.url.includes('/report/integrated/get/')).url);
   assert.equal(rel.origin + rel.pathname, TIKTOK_ADS_API + '/report/integrated/get/');
   assert.equal(rel.searchParams.get('data_level'), 'AUCTION_CAMPAIGN');
