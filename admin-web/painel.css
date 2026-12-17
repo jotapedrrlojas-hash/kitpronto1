@@ -316,6 +316,9 @@ dialog::backdrop { background: rgb(5 7 13 / 55%); backdrop-filter: blur(2px); }
 .modal-body h2 { font-size: 18px; }
 .modal-body p { color: var(--text-2); }
 .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
+/* Saída do painel: três opções; no celular empilham com área de toque cheia. */
+.modal-actions--saida { flex-wrap: wrap; }
+@media (max-width: 520px) { .modal-actions--saida { flex-direction: column-reverse; } .modal-actions--saida .btn { width: 100%; min-height: 44px; } }
 .confirm-icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; background: var(--blue-50); color: var(--blue); }
 .confirm-icon.is-danger { background: var(--red-50); color: var(--red); }
 .drawer { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(560px, 100vw); border-radius: 18px 0 0 18px; box-shadow: var(--shadow-lg); display: flex; flex-direction: column; animation: drawer-in .28s var(--ease); }

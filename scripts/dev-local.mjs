@@ -175,11 +175,23 @@ app.get('/admin/:file', async (req, res) => {
 });
 const api = express.Router();
 api.use(express.json({ limit: '1mb' }));
+// Simula a sessão do Supabase: login, renovação (o refresh token muda a cada uso) e saída local/global.
+// LOCAL_TOKEN_SEGUNDOS curto (ex.: 150) permite ver a renovação automática do painel.
+const refreshValidos = new Set();
+const novaSessao = (res) => {
+  const refresh = 'r-' + randomUUID();
+  refreshValidos.add(refresh);
+  res.json({ access_token: 'local-' + adminId, refresh_token: refresh, expires_in: Number(process.env.LOCAL_TOKEN_SEGUNDOS) || 3600 });
+};
 api.post('/auth/v1/token', (req, res) => {
+  if (req.query.grant_type === 'refresh_token') {
+    if (!refreshValidos.delete(req.body?.refresh_token)) return res.status(400).json({ message: 'Invalid Refresh Token' });
+    return novaSessao(res);
+  }
   if (req.body?.email !== ADMIN_EMAIL) return res.status(400).json({ message: 'Use ' + ADMIN_EMAIL });
-  res.json({ access_token: 'local-' + adminId });
+  novaSessao(res);
 });
-api.post('/auth/v1/logout', (_req, res) => res.status(204).end());
+api.post('/auth/v1/logout', (req, res) => { if (req.query.scope === 'global') refreshValidos.clear(); res.status(204).end(); });
 api.post('/rest/v1/rpc/:fn', async (req, res) => {
   const fn = req.params.fn;
   const token = (req.get('authorization') ?? '').replace(/^Bearer local-/, '');

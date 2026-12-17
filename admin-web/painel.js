@@ -5,12 +5,35 @@ import { esc, icon, toast, skeleton, confirmar, empty } from './ui.js';
 import { perfis } from './gestao.js';
 import { VIEWS, GRUPOS } from './rotas.js';
 import { registrarServiceWorker, sincronizarAparelho } from './notificacoes.js';
+import { criarSessao, lerSessao, precisaRenovar, inativo } from './sessao.mjs';
 
 const el = (id) => document.getElementById(id);
-let token = sessionStorage.getItem('sc.admin.session') || '';
+const CHAVE_SESSAO = 'sc.admin.session';
+let sessao = lerSessao(sessionStorage.getItem(CHAVE_SESSAO));
+let token = sessao?.access_token || '';
+let renovando = null;
+
+function guardarSessao(s) { sessao = s; token = s.access_token; sessionStorage.setItem(CHAVE_SESSAO, JSON.stringify(s)); }
+
+/** Renova o token antes de vencer (o Supabase troca também o refresh token a cada renovação). */
+function tokenValido() {
+  if (!token || !precisaRenovar(sessao)) return Promise.resolve(token);
+  renovando ||= (async () => {
+    try {
+      const res = await fetch(endpoint + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: key, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: sessao.refresh_token }), cache: 'no-store', signal: AbortSignal.timeout(15000) });
+      // 400/401: sessão revogada (ex.: "Sair de todos os aparelhos" em outro aparelho) ou vencida.
+      if (res.status === 400 || res.status === 401) { clearSession(); return ''; }
+      if (res.ok) guardarSessao(criarSessao(await res.json()));
+    } catch {} finally { renovando = null; }
+    return token;
+  })().then((t) => { if (!t) throw Error('Sua sessão terminou. Entre novamente.'); return t; });
+  return renovando;
+}
 let role = '', access = [], sequence = 0, atual = null, sujoFn = null;
 
 async function request(path, body, method = 'POST') {
+  if (!path.startsWith('/auth/v1/token')) await tokenValido();
   const headers = { apikey: key, 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
   let res;
@@ -33,6 +56,7 @@ async function request(path, body, method = 'POST') {
 // Envio de imagem ao Storage (bucket produtos): pastas banners/ e avaliacoes/ (migração 022) e
 // fotos/<produto>/ (fotos dos produtos, migração 024).
 async function enviarFoto(pasta, arquivo, produto = '') {
+  await tokenValido();
   const tipos = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
   const fotoProduto = pasta === 'fotos' && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(produto);
   if (!(['banners', 'avaliacoes'].includes(pasta) || fotoProduto) || !tipos[arquivo.type]) throw Error('Use imagens JPG, PNG ou WebP.');
@@ -49,6 +73,7 @@ async function enviarFoto(pasta, arquivo, produto = '') {
 // Servidor da loja (rotas /api/painel/*): integrações cujas chaves ficam só no servidor, como a RastroCode.
 // Usa o mesmo token da sessão; o servidor confere o token e o perfil no banco.
 async function servidor(path, body) {
+  await tokenValido();
   const headers = { Authorization: 'Bearer ' + token };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let res;
@@ -66,6 +91,7 @@ async function servidor(path, body) {
 
 // Chamada autenticada ao servidor da loja (ex.: atualizar métricas do TikTok Ads, CPF). O servidor confere a sessão e o perfil.
 async function chamarLoja(path, dados = null) {
+  await tokenValido();
   let res;
   const headers = { Authorization: 'Bearer ' + token, ...(dados ? { 'Content-Type': 'application/json' } : {}) };
   try { res = await fetch(loja + path, { method: 'POST', headers, body: dados ? JSON.stringify(dados) : undefined, cache: 'no-store', signal: AbortSignal.timeout(30000) }); }
@@ -79,6 +105,7 @@ async function chamarLoja(path, dados = null) {
 // Galeria de clientes (migração 033): arquivos na pasta clientes/ (foto WebP já tratada no navegador, vídeo e capa).
 const TIPOS_CLIENTES = { 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/quicktime': 'mov' };
 async function enviarArquivoCliente(arquivo) {
+  await tokenValido();
   const ext = TIPOS_CLIENTES[arquivo.type];
   if (!ext) throw Error('Formato não aceito.');
   if (arquivo.size > 50 * 1024 * 1024) throw Error('Arquivo acima de 50 MB.');
@@ -93,6 +120,7 @@ async function enviarArquivoCliente(arquivo) {
   return nome;
 }
 async function apagarArquivoCliente(nome) {
+  await tokenValido();
   if (!/^clientes\/[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(nome)) return false;
   const res = await fetch(endpoint + '/storage/v1/object/produtos/' + nome, { method: 'DELETE', headers: { apikey: key, Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(20000) }).catch(() => null);
   return Boolean(res?.ok);
@@ -124,7 +152,7 @@ const ctx = {
 
 function clearSession() {
   sequence++; access = []; token = ''; role = ''; ctx.sujo = null;
-  sessionStorage.removeItem('sc.admin.session');
+  sessao = null; sessionStorage.removeItem(CHAVE_SESSAO);
   el('conteudo').replaceChildren(); el('abas').replaceChildren();
   el('app').hidden = true; el('login').hidden = false; el('entrar').reset();
   document.title = 'Painel administrativo | SportsChuteiras';
@@ -313,16 +341,39 @@ el('entrar').onsubmit = async (e) => {
   b.disabled = true; b.classList.add('is-loading');
   try {
     const data = await request('/auth/v1/token?grant_type=password', { email: f.email.value.trim(), password: f.senha.value });
-    token = data.access_token; f.reset();
+    guardarSessao(criarSessao(data)); f.reset();
     await openPanel();
-    sessionStorage.setItem('sc.admin.session', token);
   } catch (err) { clearSession(); ctx.falha(err); }
   finally { b.disabled = false; b.classList.remove('is-loading'); }
 };
+// Sair: deste aparelho (scope=local) ou de todos (scope=global, revoga as renovações em todos os aparelhos).
+function escolherSaida() {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'modal modal--sm';
+    d.innerHTML = `<form method="dialog" class="modal-body"><div class="confirm-icon">${icon('logout', 22)}</div><h2>Sair do painel</h2>` +
+      (ctx.sujo?.() ? '<p>Há alterações não salvas nesta tela. Elas serão perdidas.</p>' : '') +
+      '<p class="muted small">"Todos os aparelhos" encerra também o painel aberto em outros celulares e computadores (use se perdeu um aparelho ou suspeita de acesso indevido).</p>' +
+      '<div class="modal-actions modal-actions--saida"><button value="" class="btn btn--secondary">Cancelar</button><button value="global" class="btn btn--secondary">Todos os aparelhos</button><button value="local" class="btn btn--primary">Sair deste aparelho</button></div></form>';
+    document.body.append(d);
+    let feito = false;
+    const fim = (v) => { if (feito) return; feito = true; if (d.open) d.close(); d.remove(); resolve(v); };
+    d.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); fim(e.submitter?.value || ''); });
+    d.addEventListener('cancel', (e) => { e.preventDefault(); fim(''); });
+    d.showModal();
+  });
+}
+async function encerrar(escopo, aviso) {
+  try { await request('/auth/v1/logout?scope=' + escopo, {}); } catch {} finally { clearSession(); toast(aviso, 'info'); }
+}
 el('sair').onclick = async () => {
-  if (ctx.sujo?.() && !(await confirmar({ titulo: 'Sair sem salvar?', texto: 'Há alterações não salvas nesta tela.', ok: 'Sair', perigo: true }))) return;
-  try { await request('/auth/v1/logout?scope=local', {}); } catch {} finally { clearSession(); toast('Sessão encerrada.', 'info'); }
+  const escopo = await escolherSaida();
+  if (escopo) encerrar(escopo, escopo === 'global' ? 'Sessão encerrada em todos os aparelhos.' : 'Sessão encerrada.');
 };
+// Inatividade: encerra depois de 60 min sem uso (não encerra com alterações não salvas na tela).
+let ultimaAtividade = Date.now();
+for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, () => { ultimaAtividade = Date.now(); }, { passive: true, capture: true });
+setInterval(() => { if (token && inativo(ultimaAtividade, Date.now(), Boolean(ctx.sujo?.()))) encerrar('local', 'Sessão encerrada por inatividade.'); }, 60_000);
 if (token) openPanel().catch((e) => { clearSession(); ctx.falha(e); });
 // App instalável e notificações push: o service worker abre a tela da notificação tocada.
 registrarServiceWorker();
