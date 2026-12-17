@@ -29,8 +29,11 @@ test('panel coupons: only allowed roles, validated rules, audited, never deleted
   await cupom('desativar', { codigo: 'BEMVINDO' });
   const [c] = await cupom('listar');
   assert.deepEqual([c.codigo, c.tipo, c.valor, c.limite, c.ativo, c.usos], ['BEMVINDO', 'percent', 10, 100, false, 0]);
-  const { rows } = await db.query('SELECT action, entity_id FROM sports.admin_audit ORDER BY id');
+  const { rows } = await db.query("SELECT action, entity_id FROM sports.admin_audit WHERE action LIKE 'cupom.%' ORDER BY id");
   assert.deepEqual(rows.map((r) => r.action + ':' + r.entity_id), ['cupom.criar:BEMVINDO', 'cupom.desativar:BEMVINDO']);
+  // Migração 049: o gatilho guarda também o antes e o depois.
+  const { rows: [g] } = await db.query("SELECT antes, depois FROM sports.admin_audit WHERE action = 'coupons.update' ORDER BY id DESC LIMIT 1");
+  assert.deepEqual([g.antes, g.depois], [{ active: true }, { active: false }]);
   const { rows: [e] } = await db.query("SELECT * FROM sports.coupon_evaluate('BEMVINDO', 10000)");
   assert.equal(e.reason, 'invalido', 'inactive coupon does not apply');
 });
