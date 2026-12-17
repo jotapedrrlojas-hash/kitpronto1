@@ -27,6 +27,7 @@ import { rastreio } from './rastreio.js';
 import { pixAvulso } from './pix-avulso.js';
 import { notificacoes } from './notificacoes.js';
 import { seguranca, auditoria } from './seguranca.js';
+import { trafego } from './trafego.js';
 
 export const GRUPOS = ['Visão geral', 'Vendas', 'Produtos e estoque', 'Aparência da loja', 'Marketing', 'Clientes', 'Avaliações', 'Configurações'];
 const vitrinistas = ['superadmin', 'store_admin', 'gerente', 'marketing'];
@@ -61,6 +62,7 @@ export const VIEWS = [
   { id: 'colecoes', titulo: 'Menu, categorias e coleções', grupo: 'Aparência da loja', icone: 'layers', termos: 'premium colecao menu categoria bolas bolsas garrafas acessorios visibilidade', pode: perfil(...vitrinistas, 'estoque'), render: colecoes },
   { id: 'vitrine', titulo: 'Texto do banner (legado)', grupo: 'Aparência da loja', icone: 'text', termos: 'vitrine titulo', pode: tem('vitrine'), render: vitrineTexto },
 
+  { id: 'trafego', titulo: 'Tráfego pago (ROAS e lucro)', grupo: 'Marketing', icone: 'money', termos: 'tiktok ads anuncios roas cpa lucro margem utmfy campanha conjunto gasto custo trafego', pode: perfil(...vitrinistas), render: trafego },
   { id: 'funil', titulo: 'Funil e conversão', grupo: 'Marketing', icone: 'chart', termos: 'conversao carrinho abandono ticket medio receita visitante busca', pode: perfil(...vitrinistas), render: funil },
   { id: 'promocoes', titulo: 'Promoções', grupo: 'Marketing', icone: 'percent', termos: 'oferta desconto campanha preco', pode: perfil(...vitrinistas), render: promocoes },
   { id: 'brindes', titulo: 'Brindes e descontos', grupo: 'Marketing', icone: 'sparkle', termos: 'brinde garrafa bolsa compre ganhe desconto carrinho campanha premium', pode: perfil(...vitrinistas), render: brindes },

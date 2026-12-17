@@ -132,3 +132,18 @@ Já existem e ficam fora: modo escuro, edição em massa e CSV de produtos.
   Auth Hook (plano pago do Supabase): fica como decisão sua.
 - **Perfis (RBAC)**: matriz em `docs/PERFIS-E-PERMISSOES.md`, aguardando sua aprovação (nada foi mudado de permissão).
 
+## Situação da Fase 3 (17/12/2026, branch `fase3-tiktok`)
+
+- **Tráfego pago** (Marketing): campanha › conjunto › anúncio com gasto, cliques, CTR, CPC, CPM, vendas, receita, ROAS, CPA,
+  lucro e margem; vendas aprovadas, pendentes, recusadas e reembolsadas; período e origem; vendas sem anúncio identificado.
+- **Lucro real**: custo por produto, taxa do Pix e do cartão (pela forma de pagamento de cada pedido), imposto, custo de envio,
+  custos fixos rateados e janela de atribuição de 1 a 30 dias (migração 050).
+- **TikTok por anúncio** e **várias contas** na mesma sincronização; **gastos manuais** para Meta, Google, Kwai e influenciador.
+- **Atribuição**: o pedido guarda o ID do anúncio (`utm_id=__CID__`), `ttclid`, `fbclid`, `gclid` e a hora do clique.
+- **Events API do TikTok** no servidor (ViewContent, AddToCart, InitiateCheckout, CompletePayment), só com consentimento,
+  deduplicada com o pixel pelo `event_id`, junto com a API de Conversões da Meta.
+- **Alertas no celular**: gasto sem venda, ROAS abaixo do mínimo e CPA acima do máximo, uma vez por campanha, tipo e dia.
+- **Fica para depois (depende de você)**: OAuth do TikTok e APIs de Meta/Google/Kwai exigem app aprovado em cada plataforma.
+  Os formatos da Events API e dos atributos do relatório por anúncio seguem a documentação do TikTok; valide com Test Events e
+  com o primeiro "Atualizar TikTok" (a mensagem da sincronização mostra se o relatório por anúncio falhou).
+

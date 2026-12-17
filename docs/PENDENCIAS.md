@@ -18,6 +18,12 @@ Todas são aditivas (só criam funções/tabelas). Mesmo assim, confira que o ba
   - Supabase → Authentication → Email Templates → "Reset password": deixar o link padrão (`{{ .ConfirmationURL }}`).
   - No painel: ativar o seu 2FA em Configurações → Segurança da conta e só então marcar os perfis que precisam de 2FA.
   - Decidir a matriz de perfis em `docs/PERFIS-E-PERMISSOES.md`.
+- [ ] Fase 3 de tráfego pago (17/12/2026): rodar `050_trafego_pago.sql` **depois** da 049 (reversão em `db/reverter/050_trafego_pago_down.sql`). Depois:
+  - Painel → Marketing → **Tráfego pago** → Custos e alertas: preencher taxa do Pix e do cartão, imposto, custos fixos e o custo de cada produto (sem custo, o lucro aparece maior).
+  - Gerar de novo o link dos anúncios do TikTok em Marketing → Campanhas e trocar no Ads Manager: o link novo leva `utm_id=__CID__` (ID do anúncio), que liga cada venda ao anúncio certo. Conferir na prévia de URL do TikTok que `__CID__` vira um número.
+  - Vercel: `TIKTOK_EVENTS_ACCESS_TOKEN` (Events Manager → pixel → Configurações → Events API) para a Events API. Para conferir, usar por alguns minutos `TIKTOK_EVENTS_TEST_CODE` e olhar Test Events; depois apagar a variável.
+  - Vercel (opcional): várias contas de anúncio em `TIKTOK_ADS_ADVERTISER_ID`, separadas por vírgula.
+  - Conexão por OAuth (botão "Conectar TikTok") e Meta/Google/Kwai por API: dependem de app aprovado em cada plataforma (criado por você). Até lá, use o token atual do TikTok e o gasto manual para as outras.
 
 ## 2. Pagamentos
 - [ ] **VizzionPay (gateway principal, qualquer valor):** cadastrar na Vercel `VIZZIONPAY_PUBLIC_KEY`, `VIZZIONPAY_SECRET_KEY` e `VIZZIONPAY_WEBHOOK_TOKEN` (32+ caracteres aleatórios) e fazer redeploy. A tela Integrações do painel passa a mostrar "Gateway principal: VizzionPay".
