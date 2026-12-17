@@ -2,6 +2,21 @@
 
 Data: 17/12/2026 · Base: `main` em `3c8e49f` · Nenhum código foi alterado nesta etapa.
 
+## Situação da Fase 1 (17/12/2026)
+
+| Item | Situação |
+|---|---|
+| S3 selo "Compra verificada" | Feito: só com pedido pago que tem o produto (gatilho no banco). Migração 046 |
+| S4 upload | Feito: extensão conferida no Storage por pasta; bucket com 50 MB e lista de tipos. Migração 045 |
+| S5 limite de tentativas | Feito: contagem no banco para login, leads, finalização, cartão, Pix, rastreio, avaliações e webhooks. Migração 047 |
+| S6 sessão do painel | Feito: renovação automática, fim após 60 min parado, "Sair de todos os aparelhos" |
+| S8 webhook Mercado Pago | Já exige assinatura quando `MERCADOPAGO_WEBHOOK_SECRET` existe; confira a variável na Vercel. Webhooks entram no limite do S5 |
+| S9 LGPD | Feito: lista mascarada, exportar dados (gerente para cima), anonimizar (só superadmin). Migração 048 |
+| S1 Vercel Pro | Depende de você |
+| S2, S7, S10 | Fase 2 |
+
+Cada migração tem a reversão em `db/reverter/`. Ordem para rodar no SQL Editor do Supabase: 045 → 046 → 047 → 048.
+
 ## 1. O que existe hoje
 
 | Camada | Como é |
