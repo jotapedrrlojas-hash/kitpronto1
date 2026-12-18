@@ -210,6 +210,46 @@ if (withSamples) {
     } catch { /* foto local ausente: segue sem o exemplo */ }
   }
 }
+if (withSamples) {
+  // Migração 060 (exemplo local): dois sócios fictícios (60/40), um mês fechado de R$ 3.000 − R$ 1.800 e o mês seguinte em aberto.
+  const como = async (acao, dados) => db.transaction(async (tx) => {
+    await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [adminId]);
+    return (await tx.query('select public.sc_socios($1, $2) r', [acao, JSON.stringify(dados)])).rows[0].r;
+  });
+  const { rows: [m] } = await db.query(`SELECT to_char(x - interval '2 months', 'YYYY-MM') antes, to_char(x - interval '1 month', 'YYYY-MM') passado, to_char(x, 'YYYY-MM-DD') hoje
+    FROM (SELECT date_trunc('month', now() AT TIME ZONE 'America/Sao_Paulo') x) t`);
+  const { rows: [v] } = await db.query('UPDATE sports.variants SET cost_cents = 180000 WHERE id = (SELECT id FROM sports.variants ORDER BY sku LIMIT 1) RETURNING id, sku');
+  const venda = async (valor, dia, estornada) => {
+    const { rows: [o] } = await db.query("INSERT INTO sports.orders (status, subtotal_cents, shipping_cents, created_at) VALUES ('confirmed', $1, 0, $2) RETURNING id, order_number::text numero", [valor, dia]);
+    await db.query(`INSERT INTO sports.order_items (order_id, variant_id, sku_snapshot, product_snapshot, size_snapshot, color_snapshot, quantity, unit_price_cents)
+      VALUES ($1, $2, $3, 'Exemplo local', '40', 'Preta', 1, $4)`, [o.id, v.id, v.sku, valor]);
+    const { rows: [p] } = await db.query(`INSERT INTO sports.payments (order_id, provider, provider_charge_id, idempotency_key, amount_cents, status, expires_at, paid_at, method)
+      VALUES ($1, 'manual', $2, $3, $4, 'paid', now(), $5, 'pix') RETURNING id`, [o.id, randomUUID(), randomUUID(), valor, dia]);
+    if (estornada) {
+      await db.query("UPDATE sports.payments SET status = 'refunded' WHERE id = $1", [p.id]);
+      await db.query("INSERT INTO sports.payment_events (provider, event_id, payment_id, event_type, received_at) VALUES ('manual', $1, $2, 'refunded', $3)", [randomUUID(), p.id, estornada]);
+    }
+    return o.numero;
+  };
+  if (v) {
+    await venda(300000, m.antes + '-10T12:00:00-03:00');
+    await venda(300000, m.passado + '-08T12:00:00-03:00');
+    await venda(320000, m.passado + '-12T12:00:00-03:00');
+    await venda(330000, m.passado + '-22T12:00:00-03:00');
+    await venda(290000, m.passado + '-15T12:00:00-03:00', m.passado + '-20T12:00:00-03:00');
+    await db.query("INSERT INTO sports.pix_avulso (amount_cents, description, payer_email, status, paid_at) VALUES (320000, 'Exemplo local: venda pelo WhatsApp', 'cliente@example.test', 'paid', $1)", [m.passado + '-12T15:00:00-03:00']);
+    const a = (await como('salvar_socio', { nome: 'Sócio Exemplo A' })).id, b = (await como('salvar_socio', { nome: 'Sócio Exemplo B' })).id;
+    await como('salvar_divisao', { mes: m.antes, itens: [{ id: a, percentual_bp: 6000 }, { id: b, percentual_bp: 4000 }] });
+    await como('lancar', { id: randomUUID(), tipo: 'aporte', socio: a, valor_cents: 500000, dia: m.antes + '-02', observacao: 'Exemplo: capital inicial' });
+    await como('lancar', { id: randomUUID(), tipo: 'aporte', socio: b, valor_cents: 300000, dia: m.antes + '-02', observacao: 'Exemplo: capital inicial' });
+    const r = await como('resumo', { mes: m.antes });
+    await como('fechar', { mes: m.antes, lucro_visto: String(r.apuracao.lucro), aceitar_provisorio: true, reserva_cents: 0 });
+    await como('lancar', { id: randomUUID(), tipo: 'repasse', socio: a, valor_cents: 30000, dia: m.passado + '-05', observacao: 'Exemplo: primeira parte' });
+    const despesa = randomUUID();
+    await como('lancar', { id: despesa, tipo: 'despesa_socio', socio: b, valor_cents: 20000, dia: m.passado + '-06', categoria: 'embalagem', observacao: 'Exemplo: caixas e fitas' });
+    await como('lancar', { id: randomUUID(), tipo: 'reembolso', despesa, valor_cents: 5000, dia: m.passado + '-18' });
+  }
+}
 app.get('/img/:w/*key', async (req, res) => {
   const width = Number(req.params.w);
   const key = imageKey(req.params.key);
@@ -249,7 +289,7 @@ app.get('/admin/:file', async (req, res) => {
   catch { res.status(404).end(); }
 });
 const api = express.Router();
-api.use(express.json({ limit: '1mb' }));
+api.use(express.json({ limit: '6mb' })); // comprovante de até 3 MB em base64 (migração 060)
 // Simula a sessão do Supabase: login, renovação (o refresh token muda a cada uso) e saída local/global.
 // LOCAL_TOKEN_SEGUNDOS curto (ex.: 150) permite ver a renovação automática do painel.
 // Token local: "local-<id>" (só senha, aal1) ou "local-<id>.aal2" (senha + código do app autenticador).
