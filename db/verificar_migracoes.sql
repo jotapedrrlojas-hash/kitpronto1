@@ -49,6 +49,7 @@ from (values
   ('055_vitrine_campanhas', to_regprocedure('public.sc_custos_campanha(jsonb)') is not null),
   ('056_cupom_por_cliente', to_regprocedure('sports.apply_order_coupon(uuid,text,text[])') is not null),
   ('057_carrinho_abandonado', to_regprocedure('public.sc_recuperacao(text,jsonb)') is not null),
-  ('058_dashboard_rapido', to_regprocedure('public.sc_dashboard(date,date,text)') is not null)
+  ('058_dashboard_rapido', to_regprocedure('public.sc_dashboard(date,date,text)') is not null),
+  ('061_pix_recebido_manual', exists (select 1 from information_schema.columns where table_schema = 'sports' and table_name = 'pix_avulso' and column_name = 'received_key'))
 ) as m(migracao, aplicada)
 order by migracao;

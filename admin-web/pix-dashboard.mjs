@@ -16,7 +16,7 @@ export function somarSerie(pedidos = [], avulsos = []) {
 
 /** Últimos pagamentos: pedidos e Pix avulsos juntos, do mais recente para o mais antigo. */
 export function misturarPagos(pedidos = [], avulsos = [], limite = 8) {
-  const av = (avulsos ?? []).map((a) => ({ avulso: true, numero: a.descricao, nome: a.nome, status: 'paid', gateway: 'mercadopago', metodo: 'pix',
+  const av = (avulsos ?? []).map((a) => ({ avulso: true, numero: a.descricao, nome: a.nome, status: 'paid', gateway: a.provedor === 'manual' ? 'Pix recebido por fora' : a.provedor || 'Pix avulso', metodo: a.provedor === 'manual' || !a.provedor ? null : 'pix',
     centavos: a.centavos, desconto: 0, pago: a.pago }));
   const t = (r) => (r.pago ? Date.parse(r.pago) || 0 : 0);
   return [...(pedidos ?? []), ...av].sort((a, b) => t(b) - t(a)).slice(0, limite);
