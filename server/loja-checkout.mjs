@@ -14,7 +14,7 @@
  *   Sem a chave, o CPF não é gravado e a compra segue normalmente.
  */
 import express from 'express';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHmac } from 'node:crypto';
 import { rateLimit } from 'express-rate-limit';
 import { limitar } from './limite-banco.mjs';
 import { orderAssemblyRepository, OrderAssemblyError } from './order-assembly.mjs';
@@ -248,12 +248,30 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     return couponsOn;
   }
   const couponCode = (value) => String(value ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 30);
-  const couponMessages = { invalido: 'Cupom inválido ou fora da validade.', esgotado: 'Este cupom atingiu o limite de usos.' };
-  /** Desconto calculado pelo banco (nunca pelo navegador). { code, discount } ou { code, error }. */
-  async function quoteCoupon(code, subtotal) {
+  const couponMessages = { invalido: 'Cupom inválido ou fora da validade.', esgotado: 'Este cupom atingiu o limite de usos.',
+    ja_usado: 'Você já usou este cupom. Ele tem limite de usos por cliente.' };
+  // Limite por cliente (migração 056): o banco reconhece o comprador por e-mail, celular ou CPF.
+  let perCustomerOn = null; let perCustomerAt = 0;
+  async function perCustomerReady() {
+    if (perCustomerOn || Date.now() - perCustomerAt < 60_000) return Boolean(perCustomerOn);
+    perCustomerAt = Date.now();
+    const { rows: [r] } = await db.query("SELECT to_regprocedure('sports.apply_order_coupon(uuid,text,text[])') IS NOT NULL AS ok").catch(() => ({ rows: [] }));
+    perCustomerOn = Boolean(r?.ok);
+    return perCustomerOn;
+  }
+  /** Dados do comprador para as chaves: e-mail e celular como digitados; o CPF só como HMAC (nunca aberto no banco). */
+  const buyerKeyArgs = (buyer) => {
+    const cpf = String(buyer?.cpf ?? '').replace(/\D/g, '');
+    return [buyer?.email ?? null, buyer?.telefone ?? null, cpfKey && cpf.length === 11 ? createHmac('sha256', cpfKey).update('cupom:' + cpf).digest('hex').slice(0, 40) : null];
+  };
+  /** Desconto calculado pelo banco (nunca pelo navegador). { code, discount } ou { code, error }. Com buyer, confere o limite por cliente. */
+  async function quoteCoupon(code, subtotal, buyer = null) {
     if (!code) return null;
     if (code.length < 3) return { code, error: couponMessages.invalido };
-    const { rows: [e] } = await db.query('SELECT * FROM sports.coupon_evaluate($1, $2)', [code, subtotal]);
+    const porCliente = buyer && (buyer.email || buyer.telefone) && await perCustomerReady();
+    const { rows: [e] } = porCliente
+      ? await db.query('SELECT * FROM sports.coupon_evaluate($1, $2, sports.chaves_cliente($3, $4, $5))', [code, subtotal, ...buyerKeyArgs(buyer)])
+      : await db.query('SELECT * FROM sports.coupon_evaluate($1, $2)', [code, subtotal]);
     if (!e || e.reason === 'invalido') return { code, error: couponMessages.invalido };
     if (e.reason === 'minimo') return { code, error: `Este cupom vale para compras a partir de ${brl(e.min_subtotal_cents)} em produtos.` };
     if (e.reason) return { code, error: couponMessages[e.reason] ?? couponMessages.invalido };
@@ -263,10 +281,10 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
    * Cupom guardado no navegador (pop-up de WhatsApp ou aplicado antes): { coupon } quando vale para este subtotal,
    * { hint } quando falta chegar ao mínimo (fica guardado e entra sozinho depois). Inválido/esgotado: esquece o cupom.
    */
-  async function savedCouponFor(req, res, base) {
+  async function savedCouponFor(req, res, base, buyer = null) {
     const code = savedCoupon(req);
     if (!code || !(await couponsReady())) return {};
-    const q = await quoteCoupon(code, base);
+    const q = await quoteCoupon(code, base, buyer);
     if (q?.discount) return { coupon: q };
     const { rows: [c] } = await db.query('SELECT kind, value, min_subtotal_cents FROM sports.coupons WHERE code = $1', [code]);
     const { rows: [e] } = await db.query('SELECT reason FROM sports.coupon_evaluate($1, $2)', [code, base]);
@@ -799,11 +817,11 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       const action = req.body.acao;
       // O cupom vale sobre o valor dos produtos já com o desconto da campanha (mesma regra do banco).
       const campaignCents = benefits.discount_cents ?? 0;
-      let coupon = couponsOn && action !== 'remover_cupom' ? await quoteCoupon(couponCode(req.body.cupom), subtotal - campaignCents) : null;
+      let coupon = couponsOn && action !== 'remover_cupom' ? await quoteCoupon(couponCode(req.body.cupom), subtotal - campaignCents, buyer) : null;
       // Cupom guardado no navegador (pop-up): entra quando o campo veio vazio e ele vale para esta compra.
       let couponHint = '';
       if (couponsOn && !coupon && action !== 'remover_cupom' && action !== 'cupom') {
-        const saved = await savedCouponFor(req, res, subtotal - campaignCents);
+        const saved = await savedCouponFor(req, res, subtotal - campaignCents, buyer);
         coupon = saved.coupon ?? null; couponHint = saved.hint ?? '';
       }
       if (action === 'remover_cupom') forgetCoupon(req, res);
@@ -861,10 +879,15 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       if (coupon?.discount) {
         // O banco confere o cupom de novo (validade, mínimo, limite de usos) antes de qualquer cobrança.
         try {
-          const { rows: [r] } = await db.query('SELECT sports.apply_order_coupon($1::uuid, $2) AS r', [order.order_id, coupon.code]);
+          const { rows: [r] } = await perCustomerReady()
+            ? await db.query('SELECT sports.apply_order_coupon($1::uuid, $2, sports.chaves_cliente($3, $4, $5)) AS r', [order.order_id, coupon.code, ...buyerKeyArgs(buyer)])
+            : await db.query('SELECT sports.apply_order_coupon($1::uuid, $2) AS r', [order.order_id, coupon.code]);
           order = { ...order, discount_cents: r.r.discount_cents, total_cents: r.r.total_cents };
         } catch (error) {
           log('checkout.cupom.erro', error?.code ?? 'SEM_CODIGO');
+          if (error?.code === 'P0111' && error?.message === 'ja_usado') {
+            return again({ attempt: randomUUID(), coupon: { code: coupon.code, error: couponMessages.ja_usado }, errors: ['O cupom não pôde ser aplicado. Remova-o para continuar.'] });
+          }
           // O pedido sem desconto fica sem cobrança e expira sozinho; o cliente refaz com outro cupom.
           return again({ attempt: randomUUID(),
             coupon: { code: coupon.code, error: 'O cupom deixou de valer agora há pouco (limite ou validade).' }, errors: ['O cupom não pôde ser aplicado. Remova-o ou tente outro.'] });

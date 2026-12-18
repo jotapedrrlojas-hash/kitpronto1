@@ -240,3 +240,14 @@ Pendente: rodar a 052; `ANTHROPIC_API_KEY` (opcional); modelo da Meta para o env
 - A 030 só ajusta dados e não deixa rastro no esquema: aparece como rodada quando alguma posterior já rodou.
 - `vercel.json` passa a levar `db/migrations` e `db/reverter` junto com a função, para o "Copiar SQL" funcionar na produção. Se o arquivo não vier, o painel avisa para abrir no repositório (a conferência continua funcionando).
 - Testes: `tests/migracoes-controle.test.mjs` aplica as migrações uma a uma e confere que cada checagem só fica verdadeira depois do próprio arquivo. Total 322/322.
+
+## Situação da Fase 12 (18/12/2026, branch `fase12-cupom-cliente`)
+
+- **Cupom com limite por cliente** (migração 056): campo "Usos por cliente" ao criar o cupom (ex.: 1 para primeira compra), além do limite total.
+  - O mesmo cliente é reconhecido pelo e-mail (sem o "+apelido"; no Gmail, sem pontos), pelo celular (com ou sem 55) ou pelo CPF. Basta um coincidir.
+  - O CPF nunca é gravado aberto: o servidor manda só um HMAC dele com a chave `CPF_ENCRYPTION_KEY` (que não está no banco). Sem a chave, valem e-mail e celular.
+  - A loja avisa "Você já usou este cupom" ao aplicar o cupom (antes de criar pedido) e o banco confere de novo ao criar o pedido, travando o cupom para pedidos simultâneos.
+  - Como no limite total, pedido cancelado ou Pix expirado devolve o uso.
+- **Cupons → Quem usou**: pedidos com o cupom, cliente (e-mail mascarado para Marketing), desconto, situação e o selo "Repetiu" para quem usou mais de uma vez — inclusive nos usos antigos, que ganharam as chaves pelo e-mail e celular do pedido. O limite por cliente pode ser mudado ali.
+- Sem a 056: a tela esconde o campo e avisa para rodar a migração (o banco antigo ignoraria o limite); a loja continua como antes.
+- Testes: `tests/cupom-por-cliente.test.mjs` (3, inclui reversão) e um teste de compra em `tests/loja-checkout.test.mjs`. Total 326/326.

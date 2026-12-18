@@ -31,6 +31,7 @@ Todas são aditivas (só criam funções/tabelas). Mesmo assim, confira que o ba
 - [ ] Fase 9 de relatórios e vitrine (18/12/2026): rodar `055_vitrine_campanhas.sql` **depois** da 054 (reversão em `db/reverter/055_vitrine_campanhas_down.sql`). Libera "Publicar só a /oferta" e o custo por pedido pago em Campanhas.
 - [ ] Fase 10 (18/12/2026): abrir Vendas → Pagamentos → Saldo Mercado Pago na produção, clicar "Ativar relatório" nas duas abas e gerar um período. Se aparecer 401/403, o access token não tem permissão de relatórios (usar o token de produção da conta dona). Sem migração.
 - [ ] Fase 11 (18/12/2026): depois de publicar, abrir Configurações → Banco de dados e conferir a lista "Rode nesta ordem" — ela substitui colar o db/verificar_migracoes.sql. Sem migração.
+- [ ] Fase 12 (18/12/2026): rodar `056_cupom_por_cliente.sql` **depois** da 055 (reversão em `db/reverter/056_cupom_por_cliente_down.sql`). Libera "Usos por cliente" e "Quem usou" em Cupons.
   - O lucro do Dashboard e dos Relatórios usa os custos e taxas de Tráfego pago → Custos e alertas: sem eles, o lucro aparece maior.
   - Carrinho abandonado **antes** de criar o pedido exige guardar o contato na finalização com consentimento (decisão sua sobre o texto do aviso). Hoje a tela "Pedidos não pagos" cobre quem criou o pedido e não pagou.
 
@@ -79,7 +80,7 @@ Todas são aditivas (só criam funções/tabelas). Mesmo assim, confira que o ba
 
 ## 8. Jurídico
 - [ ] Revisão jurídica das políticas (publicadas como versão 1, com aviso em cada página): privacidade, cookies, termos, trocas, reembolso.
-- [ ] Regras dos cupons que você criar (ex.: um uso por cliente não é controlado hoje; só o limite total).
+- [x] Regras dos cupons que você criar (ex.: um uso por cliente não é controlado hoje; só o limite total). → resolvido na Fase 12 (migração 056).
 
 ## Segurança — lembretes
 - Nunca cole chaves ou tokens no chat; configure direto na Vercel.
