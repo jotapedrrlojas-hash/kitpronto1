@@ -7,6 +7,7 @@ import { banners } from './banners.js';
 import { clientesGaleria } from './clientes-galeria.js';
 import { clientes } from './clientes.js';
 import { homepage } from './homepage.js';
+import { ofertaPagina } from './oferta-pagina.js';
 import { avaliacoes } from './avaliacoes.js';
 import { pedidosAvaliacao } from './avaliacoes-extra.js';
 import { cupons } from './cupons.js';
@@ -78,6 +79,7 @@ export const VIEWS = [
 
   { id: 'trafego', titulo: 'Tráfego pago (ROAS e lucro)', grupo: 'Marketing', icone: 'money', termos: 'tiktok ads anuncios roas cpa lucro margem utmfy campanha conjunto gasto custo trafego', pode: perfil(...vitrinistas), render: trafego },
   { id: 'funil', titulo: 'Funil e conversão', grupo: 'Marketing', icone: 'chart', termos: 'conversao carrinho abandono ticket medio receita visitante busca', pode: perfil(...vitrinistas), render: funil },
+  { id: 'oferta', titulo: 'Pré-página da oferta', grupo: 'Marketing', icone: 'megaphone', termos: 'oferta pre pagina quiz anuncio landing page /oferta piso numeracao tiktok trafego', pode: perfil(...vitrinistas), render: ofertaPagina },
   { id: 'promocoes', titulo: 'Promoções', grupo: 'Marketing', icone: 'percent', termos: 'oferta desconto campanha preco', pode: perfil(...vitrinistas), render: promocoes },
   { id: 'brindes', titulo: 'Brindes e descontos', grupo: 'Marketing', icone: 'sparkle', termos: 'brinde garrafa bolsa compre ganhe desconto carrinho campanha premium', pode: perfil(...vitrinistas), render: brindes },
   { id: 'conversao', titulo: 'Contador e urgência', grupo: 'Marketing', icone: 'clock', termos: 'contador regressivo urgencia escassez ultimas unidades gatilho mensagem', pode: perfil(...vitrinistas), render: conversao },

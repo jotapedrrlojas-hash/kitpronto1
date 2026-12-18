@@ -1377,3 +1377,21 @@ b.neg { color: var(--red, #ef4444); }
   :root[data-tema] .kpi-meta-btn { justify-self: start; min-height: 44px; }
   :root[data-tema] .chart-dica { min-width: 150px; }
 }
+
+/* Pré-página da oferta (/oferta): textos à esquerda, prévia ao vivo à direita */
+.oferta-aba { display: grid; gap: 18px; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
+.oferta-aba > .card:last-child { position: sticky; top: 16px; }
+.oferta-aba__acoes { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.oferta-previa { background: var(--ink); color: #fff; border-radius: var(--radius-lg); padding: 22px 18px; display: grid; gap: 12px; }
+.oferta-previa__kicker { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: rgba(255, 255, 255, .7); font-weight: 600; }
+.oferta-previa__titulo { font-size: 24px; line-height: 1.1; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.oferta-previa__titulo span { color: var(--cyan); }
+.oferta-previa__texto { font-size: 13.5px; color: rgba(255, 255, 255, .82); line-height: 1.45; }
+.oferta-previa__passo { display: grid; gap: 8px; padding-top: 4px; }
+.oferta-previa__passo b { font-size: 14px; }
+.oferta-previa__opcoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.oferta-previa__opcoes--num { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.oferta-previa__opcoes span { border: 1px solid rgba(255, 255, 255, .22); border-radius: 10px; padding: 8px 6px; font-size: 12px; text-align: center; }
+.oferta-previa__botao { background: var(--blue-solid); color: #fff; border-radius: 999px; padding: 11px 14px; text-align: center; font-weight: 700; font-size: 14px; }
+.oferta-previa__pular { font-size: 12.5px; text-align: center; color: rgba(255, 255, 255, .75); text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 1024px) { .oferta-aba { grid-template-columns: minmax(0, 1fr); } .oferta-aba > .card:last-child { position: static; } }
