@@ -12,7 +12,7 @@
     const tema = pref === 'auto' ? (sistema?.matches ? 'escuro' : 'claro') : pref;
     raiz.dataset.tema = tema;
     raiz.dataset.temaPref = pref;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tema === 'escuro' ? '#0A0E17' : '#05070D');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', tema === 'escuro' ? '#060A14' : '#05070D');
     document.dispatchEvent(new CustomEvent('sc:tema', { detail: { pref, tema } }));
   };
   aplicar();
