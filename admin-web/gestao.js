@@ -1,5 +1,6 @@
 // Telas de consulta e gestão (migrações 008–011): estoque, movimentações, clientes, entregas, histórico,
 // pagamentos, imagens, usuários, auditoria, atendimento e campanhas. Tabelas com busca e ordenação locais.
+import { migracoesBanco } from './migracoes.js';
 import { esc, icon, brl, num, badge, badgePedido, gatewayForma, situacoesPedido, cabecalho, tabelaViva, paginacao, painelLateral, carregando, campo, dataHora } from './ui.js';
 
 export const perfis = { superadmin: 'Superadministrador', store_admin: 'Administrador da loja', gerente: 'Gerente', estoque: 'Estoque', atendimento: 'Atendimento', marketing: 'Marketing', financeiro: 'Financeiro' };
@@ -114,9 +115,10 @@ const tabelaFixa = (linhas) => `<div class="table-wrap"><table class="table"><tb
 export async function saude(box, ctx) {
   const d = await ctx.operacao('saude');
   if (!ctx.ativo()) return;
-  box.innerHTML = cabecalho('Banco de dados', 'Contagens gerais do banco da loja (somente leitura).') +
+  box.innerHTML = cabecalho('Banco de dados', 'Migrações que faltam rodar e contagens gerais do banco da loja (somente leitura).') + '<div data-migracoes class="mb-2"></div>' +
     `<section class="kpis">${Object.entries(d).filter(([k]) => !['verificado', 'banco'].includes(k)).map(([k, v]) => `<article class="kpi"><span class="kpi-top">${esc(k.charAt(0).toUpperCase() + k.slice(1))}<span class="kpi-ico">${icon('db', 18)}</span></span><strong>${esc(num(v))}</strong></article>`).join('')}</section>` +
     `<p class="muted mt-2"><small>Banco ${esc(d.banco)} · verificado em ${esc(dataHora(d.verificado))}.</small></p>`;
+  migracoesBanco(box.querySelector('[data-migracoes]'), ctx);
 }
 
 /** Texto do banner (legado, migração 008): usado pela vitrine antiga; a home atual usa a tela Banners. */
