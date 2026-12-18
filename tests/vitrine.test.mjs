@@ -247,3 +247,47 @@ test('home sem banner ativo e barra do topo com vários avisos girando', async (
   assert.match(html, /&lt;b&gt;oi&lt;\/b&gt;/);
   assert.match(html, /<ul class="topbar-list" aria-hidden="true">/, 'copy for the loop is hidden from screen readers');
 });
+
+// Migração 046: o selo "Compra verificada" só vem de um pedido pago com o produto, nunca de marcação manual.
+test('reviews: verified badge only from a paid order with the product (migration 046), reversible', async (t) => {
+  const { db, avaliacao } = await setup(t);
+  const pedido = async (status, slug) => {
+    const { rows: [o] } = await db.query('INSERT INTO sports.orders (status, subtotal_cents, shipping_cents) VALUES ($1, 20000, 0) RETURNING id, order_number', [status]);
+    await db.query(`INSERT INTO sports.order_items (order_id, variant_id, sku_snapshot, product_snapshot, size_snapshot, color_snapshot, quantity, unit_price_cents)
+      SELECT $1, v.id, v.sku, p.name, '40', 'Preta', 1, 20000 FROM sports.variants v JOIN sports.products p ON p.id = v.product_id WHERE p.slug = $2`, [o.id, slug]);
+    return String(o.order_number);
+  };
+  const pago = await pedido('delivered', 'chuteira-campo');
+  const pendente = await pedido('awaiting_payment', 'chuteira-campo');
+  const outro = await pedido('confirmed', 'chuteira-futsal');
+  const base = { produto: 'chuteira-campo', nome: 'Carlos M.', nota: '5', comentario: 'Chuteira excelente, muito confortável.', autorizacao: 'WhatsApp, autorizou' };
+  const selo = async (id) => (await db.query('SELECT verified_purchase v FROM sports.product_reviews WHERE id = $1', [id])).rows[0].v;
+
+  const manual = await avaliacao('criar', { ...base, verificada: true });
+  assert.equal(await selo(manual.id), false, 'a caixinha antiga não dá mais o selo');
+  await assert.rejects(avaliacao('criar', { ...base, pedido: pendente }), /não está pago/);
+  await assert.rejects(avaliacao('criar', { ...base, pedido: outro }), /não está pago ou não tem este produto/);
+  const ok = await avaliacao('criar', { ...base, pedido: '#' + pago });
+  assert.equal(await selo(ok.id), true);
+  await assert.rejects(avaliacao('criar', { ...base, pedido: pago }), /já tem uma avaliação/);
+  const lista = await avaliacao('listar');
+  assert.equal(String(lista.find((r) => r.id === ok.id).pedido), pago);
+  await avaliacao('editar', { ...base, id: ok.id, pedido: '' });
+  assert.equal(await selo(ok.id), false, 'tirar o pedido tira o selo');
+
+  // Nem um INSERT direto consegue o selo sem pedido.
+  const { rows: [d] } = await db.query(`INSERT INTO sports.product_reviews (product_id, public_name, rating, comment, verified_purchase)
+    SELECT id, 'Ana', 5, 'Comentário direto no banco.', true FROM sports.products WHERE slug = 'chuteira-campo' RETURNING id, verified_purchase`);
+  assert.equal(d.verified_purchase, false);
+
+  // Reversão: um selo antigo sem pedido (gravado antes da 046) volta.
+  await db.exec('ALTER TABLE sports.product_reviews DISABLE TRIGGER selo_compra_verificada');
+  await db.query('UPDATE sports.product_reviews SET verified_purchase = true WHERE id = $1', [manual.id]);
+  await db.exec('ALTER TABLE sports.product_reviews ENABLE TRIGGER selo_compra_verificada');
+  await db.exec(await readFile(new URL('../db/migrations/046_selo_compra_verificada.sql', import.meta.url), 'utf8'));
+  assert.equal(await selo(manual.id), false);
+  await db.exec(await readFile(new URL('../db/reverter/046_selo_compra_verificada_down.sql', import.meta.url), 'utf8'));
+  assert.equal(await selo(manual.id), true);
+  const voltou = await avaliacao('criar', { ...base, nome: 'Bia', verificada: true });
+  assert.equal(await selo(voltou.id), true, 'função antiga restaurada');
+});

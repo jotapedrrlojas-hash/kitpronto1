@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { eventIdFrom } from './meta-conversoes.mjs';
 import { rateLimit } from 'express-rate-limit';
+import { limitar } from './limite-banco.mjs';
 import { catalogRepository, maxPage, pageSize, parseCatalogQuery, slugPattern, COLOR_FILTERS } from './catalog-data.mjs';
 import { experienceRepository, lowStockText } from './experiencia.mjs';
 import { paymentBadges } from './pagamento-icones.mjs';
@@ -1173,7 +1174,7 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
   });
 
   // Avaliação enviada pelo cliente: entra como pendente e só aparece depois da moderação no painel.
-  const reviewLimiter = rateLimit({ windowMs: 60 * 60_000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false,
+  const reviewLimiter = limitar('avaliacao', { windowMs: 60 * 60_000, limit: 5, standardHeaders: 'draft-8', legacyHeaders: false,
     handler: (_req, res) => res.status(429).type('text').send('Muitas avaliações enviadas. Tente novamente mais tarde.') });
   const sameOrigin = (req, res, next) => {
     const expected = publicOrigin ?? `${req.protocol}://${req.get('host')}`;

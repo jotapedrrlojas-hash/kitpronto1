@@ -16,6 +16,7 @@
 import express from 'express';
 import { randomUUID } from 'node:crypto';
 import { rateLimit } from 'express-rate-limit';
+import { limitar } from './limite-banco.mjs';
 import { orderAssemblyRepository, OrderAssemblyError } from './order-assembly.mjs';
 import { decideVerifiedPixEvent } from './pix-state.mjs';
 import { createParadiseClient } from './paradise.mjs';
@@ -502,7 +503,8 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
 
   const router = express.Router();
   const form = express.urlencoded({ extended: false, limit: '8kb', parameterLimit: 30 });
-  const limiter = (limit) => rateLimit({ windowMs: 60_000, limit, standardHeaders: 'draft-8', legacyHeaders: false,
+  // Com nome: contagem no banco, compartilhada entre instâncias (pagamento e finalização). Sem nome: memória (navegação).
+  const limiter = (limit, nome) => (nome ? (o) => limitar(nome, o) : rateLimit)({ windowMs: 60_000, limit, standardHeaders: 'draft-8', legacyHeaders: false,
     handler: (_req, res) => res.status(429).type('text').send('Muitas tentativas. Aguarde um minuto.') });
   // Formulários só valem quando enviados pela própria loja.
   const sameOrigin = (req, res, next) => req.get('origin') === origin ? next() : res.status(403).type('text').send('Envie o formulário pela loja.');
@@ -767,7 +769,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
   const sameBenefits = (quoted, applied) => (quoted?.discount_cents ?? 0) === (applied?.discount_cents ?? 0) &&
     JSON.stringify((quoted?.gifts ?? []).map((g) => g.sku).sort()) === JSON.stringify([...(applied?.gifts ?? [])].sort());
 
-  router.post('/finalizar', limiter(10), sameOrigin, form, async (req, res, next) => {
+  router.post('/finalizar', limiter(10, 'finalizar'), sameOrigin, form, async (req, res, next) => {
     try {
       const scope = scopeOf(req, res);
       const { items, subtotal, benefits } = await priced(parseCart(readCookie(req, CART)));
@@ -1117,7 +1119,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
   });
 
   // client_secret da sessão de cartão do pedido (só para o próprio navegador do pedido, pedido aguardando pagamento).
-  router.post('/pedido/:id/cartao', limiter(30), sameOrigin, async (req, res) => {
+  router.post('/pedido/:id/cartao', limiter(30, 'cartao'), sameOrigin, async (req, res) => {
     try {
       const o = cardProvider === 'stripe' ? await loadOrder(req, req.params.id) : null;
       const pay = o?.pay;
@@ -1148,7 +1150,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
   }
 
   // Pagamento com cartão (Mercado Pago): recebe o token do Brick e cobra o total gravado do pedido.
-  router.post('/pedido/:id/cartao/pagar', limiter(12), sameOrigin, express.json({ limit: '4kb' }), async (req, res) => {
+  router.post('/pedido/:id/cartao/pagar', limiter(12, 'cartao-pagar'), sameOrigin, express.json({ limit: '4kb' }), async (req, res) => {
     const reply = (status, json) => res.status(status).set('Cache-Control', 'no-store').json(json);
     try {
       if (cardProvider !== 'mercadopago') return reply(404, { erro: 'Pagamento com cartão indisponível.' });
@@ -1201,7 +1203,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     }
   });
 
-  router.post('/pedido/:id/refazer', limiter(20), sameOrigin, async (req, res, next) => {
+  router.post('/pedido/:id/refazer', limiter(20, 'refazer-pix'), sameOrigin, async (req, res, next) => {
     try {
       const o = await loadOrder(req, req.params.id);
       if (!o) return res.redirect(303, '/carrinho');

@@ -5,7 +5,7 @@
  * Sem a migração 031 o endpoint responde que o cadastro está indisponível e não grava nada.
  */
 import express from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { limitar } from './limite-banco.mjs';
 import { utmFrom } from './atribuicao.mjs';
 import { WELCOME_COUPON, saveCoupon } from './cupom-salvo.mjs';
 
@@ -84,7 +84,7 @@ export function createLeads({ db, log = console.error, notify = null }) {
     return r.id;
   }
 
-  const limiter = rateLimit({ windowMs: 10 * 60_000, limit: 8, standardHeaders: false, legacyHeaders: false,
+  const limiter = limitar('leads', { windowMs: 10 * 60_000, limit: 8, standardHeaders: false, legacyHeaders: false,
     handler: (req, res) => responder(req, res, 429, 'Muitas tentativas. Tente de novo em alguns minutos.') });
   const querJson = (req) => (req.get('accept') || '').includes('application/json');
   function responder(req, res, status, mensagem, pagina) {

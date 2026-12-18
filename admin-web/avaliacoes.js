@@ -35,7 +35,7 @@ export async function avaliacoes(box, ctx) {
     (lista.length ? lista.map((r, i) => {
       const [st, tom] = SITUACOES[r.status] || [r.status, 'neutral'];
       return `<article class="review-card" data-i="${i}"><div class="review-top"><div><b>${esc(r.produto_nome)}</b><div>${estrelas(Number(r.nota))} ${r.titulo ? `<b>${esc(r.titulo)}</b>` : ''}</div></div>${badge(st, tom)}</div>` +
-        `<p>${esc(r.comentario)}</p><div class="meta"><span><b>${esc(r.nome)}</b></span><span>${esc(dia(r.data))}</span>${r.verificada ? `<span class="text-success">${icon('check', 14)} Compra verificada</span>` : ''}<span>${esc(ORIGENS[r.origem] || r.origem)}</span>${r.fotos?.length ? `<span>${r.fotos.length} foto(s)</span>` : ''}${r.autorizacao ? `<span title="${esc(r.autorizacao)}">Autorização registrada</span>` : ''}${r.moderado_em ? `<span>Moderada em ${esc(new Date(r.moderado_em).toLocaleString('pt-BR'))}</span>` : ''}</div>` +
+        `<p>${esc(r.comentario)}</p><div class="meta"><span><b>${esc(r.nome)}</b></span><span>${esc(dia(r.data))}</span>${r.verificada ? `<span class="text-success">${icon('check', 14)} Compra verificada${r.pedido ? ' · pedido Nº ' + esc(r.pedido) : ''}</span>` : ''}<span>${esc(ORIGENS[r.origem] || r.origem)}</span>${r.fotos?.length ? `<span>${r.fotos.length} foto(s)</span>` : ''}${r.autorizacao ? `<span title="${esc(r.autorizacao)}">Autorização registrada</span>` : ''}${r.moderado_em ? `<span>Moderada em ${esc(new Date(r.moderado_em).toLocaleString('pt-BR'))}</span>` : ''}</div>` +
         '<div class="row">' + (r.status !== 'approved' ? `<button type="button" class="btn btn--success btn--sm" data-mod="approved">${icon('check', 15)} Aprovar</button>` : '') +
         (r.status !== 'rejected' && r.status !== 'hidden' ? `<button type="button" class="btn btn--secondary btn--sm" data-mod="rejected">Rejeitar</button>` : '') +
         (r.status === 'approved' ? `<button type="button" class="btn btn--secondary btn--sm" data-mod="hidden">${icon('eyeoff', 15)} Ocultar da loja</button>` : '') +
@@ -76,7 +76,7 @@ function formulario(ctx, call, r) {
     campo('Título (opcional)', `<input name="titulo" maxlength="80" value="${esc(r.titulo || '')}">`) +
     campo('Comentário', `<textarea name="comentario" required minlength="10" maxlength="2000" rows="5">${esc(r.comentario || '')}</textarea>`) +
     '<div class="form-grid">' + campo('Data da avaliação', `<input name="data" type="date" value="${esc(r.data || '')}">`) + (novo ? campo('Situação inicial', '<select name="status"><option value="pending">Pendente</option><option value="approved">Aprovada (publicar)</option></select>') : '<span></span>') + '</div>' +
-    `<label class="check"><input type="checkbox" name="verificada"${r.verificada ? ' checked' : ''}> Compra verificada (conferi que o cliente comprou este produto na loja)</label>` +
+    campo('Nº do pedido (opcional)', `<input name="pedido" inputmode="numeric" maxlength="12" value="${esc(r.pedido || '')}" placeholder="Ex.: 1042">`, 'Com o número de um pedido pago que tem este produto, a avaliação recebe o selo "Compra verificada" automaticamente.') +
     (novo ? campo('Origem e autorização', '<input name="autorizacao" required minlength="5" maxlength="300" placeholder="Ex.: WhatsApp em 02/12, cliente autorizou publicar">', 'Obrigatório: de onde veio o depoimento e como o cliente autorizou a publicação.') : '') +
     `<div class="upload"><span class="field-label">Fotos (até 4)</span><div class="gallery" data-fotos></div><label class="btn btn--secondary btn--sm">${icon('upload', 15)} Enviar fotos<input type="file" accept="image/jpeg,image/png,image/webp" multiple class="visually-hidden" data-upload></label></div>` +
     `<div class="drawer-foot"><button type="button" class="btn btn--secondary" data-fechar>Cancelar</button><button class="btn btn--primary">${icon('check', 16)} ${novo ? 'Salvar avaliação' : 'Salvar alterações'}</button></div></form>`;
@@ -112,7 +112,7 @@ function formulario(ctx, call, r) {
     }, 250);
   };
   f.onsubmit = (e) => { e.preventDefault(); carregando(f.querySelector('.btn--primary'), async () => {
-    const dados = { ...Object.fromEntries(new FormData(f)), verificada: f.verificada.checked, fotos };
+    const dados = { ...Object.fromEntries(new FormData(f)), fotos };
     try { await call(novo ? 'criar' : 'editar', novo ? dados : { ...dados, id: r.id }); d.proteger(null); d.fechar(); ctx.aviso(novo ? 'Avaliação criada.' : 'Avaliação salva.'); ctx.recarregar(); }
     catch (err) { ctx.falha(err); }
   }); };

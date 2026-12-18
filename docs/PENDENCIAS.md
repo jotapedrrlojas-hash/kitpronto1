@@ -10,6 +10,8 @@ Todas são aditivas (só criam funções/tabelas). Mesmo assim, confira que o ba
 
 - [ ] `db/migrations/031_leads_tiktok_ads.sql` — leads do formulário "Receba ofertas" (rodapé da loja) e métricas do TikTok Ads no painel. Sem ela, o formulário responde "indisponível" e as telas pedem a migração.
 
+- [ ] Fase 1 de segurança (17/12/2026), nesta ordem: `045_upload_seguro.sql`, `046_selo_compra_verificada.sql`, `047_limite_tentativas.sql`, `048_lgpd_clientes.sql`. Cada uma tem reversão em `db/reverter/`. Atenção na 046: avaliações com o selo marcado à mão, sem pedido ligado, perdem o selo (a reversão devolve).
+
 ## 2. Pagamentos
 - [ ] **VizzionPay (gateway principal, qualquer valor):** cadastrar na Vercel `VIZZIONPAY_PUBLIC_KEY`, `VIZZIONPAY_SECRET_KEY` e `VIZZIONPAY_WEBHOOK_TOKEN` (32+ caracteres aleatórios) e fazer redeploy. A tela Integrações do painel passa a mostrar "Gateway principal: VizzionPay".
 - [ ] Fazer **um Pix real de valor baixo e um acima de R$ 200** (VizzionPay) e confirmar que o pedido muda sozinho para "Pagamento confirmado" e aparece na visão geral do painel.

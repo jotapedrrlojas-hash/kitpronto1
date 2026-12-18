@@ -10,7 +10,7 @@
  * Mensagem igual para pedido inexistente e e-mail errado (não revela quais pedidos existem).
  */
 import express from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { limitar } from './limite-banco.mjs';
 import { esc } from './store-markup.mjs';
 
 const ORDER = /^[1-9][0-9]{0,17}$/;
@@ -64,7 +64,7 @@ export function trackingSteps({ createdAt, history, shipment, events }) {
 export function createPublicTracking({ db, render, limit = 10 }) {
   const router = express.Router();
   const form = express.urlencoded({ extended: false, limit: '2kb', parameterLimit: 4 });
-  const limiter = rateLimit({ windowMs: 60_000, limit, standardHeaders: 'draft-8', legacyHeaders: false,
+  const limiter = limitar('rastreio', { windowMs: 60_000, limit, standardHeaders: 'draft-8', legacyHeaders: false,
     handler: (_req, res) => page(res, trackingForm({ error: 'Muitas consultas seguidas. Aguarde um minuto e tente de novo.' }), 429) });
 
   function page(res, inner, status = 200) {

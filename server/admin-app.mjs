@@ -1,5 +1,5 @@
 import express from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { limitar } from './limite-banco.mjs';
 import { AdminAccessError, makeAdminGuard } from './admin-access.mjs';
 
 const css = `*{box-sizing:border-box}body{margin:0;background:#f4f5f2;color:#171915;font:16px system-ui,sans-serif}
@@ -64,7 +64,7 @@ export function createAdminApp({ origin, auth, db, trustProxy = false }) {
   });
   app.get('/admin/style.css', (_, res) => res.type('text/css').send(css));
   app.get('/admin/login', (_, res) => res.type('html').send(login()));
-  const limit = rateLimit({ windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false,
+  const limit = limitar('login-admin', { windowMs: 15 * 60_000, limit: 10, standardHeaders: 'draft-8', legacyHeaders: false,
     handler: (_, res) => res.status(429).type('html').send(login('Muitas tentativas. Aguarde e tente novamente.')) });
   app.post('/admin/login', limit, express.urlencoded({ extended: false, limit: '8kb', parameterLimit: 4 }), async (req, res) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
