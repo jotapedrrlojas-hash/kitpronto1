@@ -80,7 +80,7 @@ function hero(banners, products, base) {
     // Arte com o texto já na imagem: o texto fica só para leitores de tela e o banner inteiro vira link.
     const imageOnly = Boolean(photo) && b.text_visible === false;
     const words = b.title.split(' ');
-    const title = words.length > 2 ? words.slice(0, -2).map(esc).join(' ') + ' <span>' + words.slice(-2).map(esc).join(' ') + '</span>' : accent;
+    const title = words.length > 2 ? words.slice(0, -2).map(esc).join(' ') + ' <span>' + words.slice(-2).map(esc).join(' ') + '</span>' : '<span>' + esc(b.title) + '</span>';
     return `<article class="hero-slide${photo ? ' has-photo' : ''}${imageOnly ? ' is-image-only' : ''}" id="banner-${i + 1}" aria-roledescription="slide" aria-label="${i + 1} de ${active.length || 1}">` +
       photo +
       (imageOnly ? `<a class="hero-link" href="${esc(b.cta1.href)}" aria-label="${esc(b.cta1.label || b.title)}"></a>` : '<div class="hero-bg" aria-hidden="true"><span class="hero-lines"></span><span class="hero-glow"></span></div>') +
