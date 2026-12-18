@@ -196,7 +196,7 @@ export function dispatchRepository(db) {
                d.buyer_name, d.buyer_email, d.buyer_phone, d.postal_code, d.street, d.street_number, d.complement,
                d.neighborhood, d.city, d.state,
                COALESCE((SELECT json_agg(json_build_object('sku', i.sku_snapshot, 'name', i.product_snapshot, 'size', i.size_snapshot,
-                 'color', i.color_snapshot, 'quantity', i.quantity, 'unit_price_cents', i.unit_price_cents) ORDER BY i.sku_snapshot)
+                 'color', i.color_snapshot, 'quantity', i.quantity, 'unit_price_cents', i.unit_price_cents, 'is_gift', i.is_gift) ORDER BY i.sku_snapshot)
                  FROM sports.order_items i WHERE i.order_id = o.id), '[]'::json) AS items
         FROM sports.orders o JOIN sports.order_private_details d ON d.order_id = o.id
         WHERE o.id = $1`, [orderId]);
@@ -290,6 +290,8 @@ const text = (v, max) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, ma
  * Monta o corpo de POST /api/v1/orders a partir do pedido gravado + CPF/CNPJ informado no painel
  * (a loja não guarda CPF). Lança RastrocodeValidationError com a lista do que falta corrigir.
  * total = soma de price × quantity dos produtos (regra da RastroCode); frete e desconto não entram.
+ * Brindes (is_gift, preço R$ 0 por regra do banco) ficam fora da lista: a documentação da RastroCode
+ * não diz que aceita produto de preço zero, e o total já não os inclui.
  */
 export function mapRastrocodeOrder(order, { document } = {}) {
   const problemas = [];
@@ -312,7 +314,7 @@ export function mapRastrocodeOrder(order, { document } = {}) {
   if (!address.street || !address.number || !address.neighborhood || !address.city) problemas.push('Endereço de entrega incompleto (rua, número, bairro ou cidade).');
   const paidAt = order.paid_at ? brasiliaIso(order.paid_at) : null;
   if (!paidAt) problemas.push('Pedido sem pagamento confirmado.');
-  const items = Array.isArray(order.items) ? order.items : [];
+  const items = (Array.isArray(order.items) ? order.items : []).filter((i) => i?.is_gift !== true);
   if (!items.length) problemas.push('Pedido sem produtos.');
   let totalCents = 0;
   const products = items.map((i) => {

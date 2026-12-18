@@ -25,6 +25,8 @@ const fakeFetch = async (url, options) => {
 before(async () => {
   await db.exec("create role anon; create role authenticated;");
   for (const f of ['001_base.sql', '012_shipping_dispatch.sql']) await db.exec(await readFile(new URL('../db/migrations/' + f, import.meta.url), 'utf8'));
+  // Coluna de brinde da migração 020 (lida pelo envio à RastroCode).
+  await db.exec('ALTER TABLE sports.order_items ADD COLUMN IF NOT EXISTS is_gift boolean NOT NULL DEFAULT false');
   await db.exec("alter type sports.admin_role add value if not exists 'marketing'");
   await db.query("INSERT INTO sports.admins (subject_id, role) VALUES ($1, 'superadmin'), ($2, 'marketing')", [admin, marketing]);
   const cat = (await db.query("INSERT INTO sports.categories (slug, name) VALUES ('campo', 'Campo') RETURNING id")).rows[0].id;
@@ -69,6 +71,14 @@ test('mapper follows the documented contract: digits only, UF, total = Σ price 
   assert.equal(brasiliaIso('x'), null);
   assert.ok(validDocument('11.222.333/0001-81'), 'CNPJ válido');
   assert.ok(!validDocument('111.111.111-11'));
+  // Brinde (R$ 0) fica fora da lista e não bloqueia o envio; pedido só com brinde continua sem produtos.
+  const comBrinde = mapRastrocodeOrder({ order_number: '1002', paid_at: '2026-11-16T13:30:00Z', buyer_name: 'Ana', buyer_email: 'a@b.co', buyer_phone: '11999999999',
+    postal_code: '01001000', street: 'Rua A', street_number: '10', neighborhood: 'Centro', city: 'São Paulo', state: 'SP',
+    items: [{ name: 'Chuteira', quantity: 1, unit_price_cents: 17999 }, { name: 'Meião', quantity: 1, unit_price_cents: 0, is_gift: true }] }, { document: CPF });
+  assert.deepEqual(comBrinde.products, [{ name: 'Chuteira', quantity: 1, price: 179.99 }]);
+  assert.equal(comBrinde.total, 179.99);
+  assert.throws(() => mapRastrocodeOrder({ ...comBrinde, items: [{ name: 'Meião', quantity: 1, unit_price_cents: 0, is_gift: true }] }, { document: CPF }),
+    (e) => e.problemas.includes('Pedido sem produtos.'));
   assert.throws(() => mapRastrocodeOrder({ items: [] }, { document: '123' }), (e) => e instanceof RastrocodeValidationError && e.problemas.length >= 5);
 });
 
