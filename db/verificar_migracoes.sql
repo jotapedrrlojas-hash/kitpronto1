@@ -41,6 +41,7 @@ from (values
   ('047_limite_tentativas', to_regclass('sports.rate_limits') is not null),
   ('048_lgpd_clientes', to_regprocedure('sports.mascarar_email(text)') is not null),
   ('049_seguranca_acesso', to_regprocedure('public.sc_minha_seguranca()') is not null),
-  ('050_trafego_pago', to_regprocedure('public.sc_trafego(text,jsonb)') is not null)
+  ('050_trafego_pago', to_regprocedure('public.sc_trafego(text,jsonb)') is not null),
+  ('051_relatorios_gerenciais', to_regprocedure('public.sc_relatorios(text,jsonb)') is not null)
 ) as m(migracao, aplicada)
 order by migracao;

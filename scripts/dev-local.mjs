@@ -124,8 +124,19 @@ if (withSamples) {
       SELECT $1, v.id, v.sku, p.name, v.size_label, v.color_label, 1, 29990 FROM sports.variants v JOIN sports.products p ON p.id = v.product_id
       WHERE p.published_at IS NOT NULL ORDER BY p.slug LIMIT 1`, [o.id]);
     await db.query(`INSERT INTO sports.order_attribution (order_id, utm_source, utm_medium, utm_campaign, utm_content, ad_id, clicked_at)
-      VALUES ($1, 'tiktok', 'cpc', 'exemplo-local-society', 'Exemplo', $2, now() - make_interval(days => $3))`, [o.id, anuncio, dias]);
+      VALUES ($1, 'tiktok', 'cpc', 'exemplo-local-society', 'Exemplo', $2, now() - make_interval(days => $3))`, [o.id, anuncio, dias]);    // Migração 051 (exemplo local): pagamento dos pedidos aprovados, para ver Relatórios (hora, tamanho, origem, lucro).
+    if (status !== 'awaiting_payment') await db.query(`INSERT INTO sports.payments (order_id, provider, provider_charge_id, idempotency_key, amount_cents, status, expires_at, paid_at, method)
+      SELECT id, 'manual', 'local-pix-' || id, gen_random_uuid(), total_cents, 'paid', now(), created_at + interval '10 minutes', 'pix' FROM sports.orders WHERE id = $1`, [o.id]);
   }
+  // Ruptura de exemplo: duas numerações de um produto com estoque controlado (uma esgotada, uma com 1 par).
+  await db.exec(`
+    WITH v AS (SELECT v.id, row_number() OVER (ORDER BY v.size_label) n FROM sports.variants v
+               WHERE v.product_id = (SELECT id FROM sports.products WHERE published_at IS NOT NULL ORDER BY slug LIMIT 1 OFFSET 5) LIMIT 2)
+    UPDATE sports.variants x SET unlimited_stock = false FROM v WHERE x.id = v.id;
+    INSERT INTO sports.inventory (variant_id, on_hand)
+      SELECT v.id, CASE WHEN row_number() OVER (ORDER BY v.size_label) = 1 THEN 0 ELSE 1 END FROM sports.variants v
+      WHERE v.product_id = (SELECT id FROM sports.products WHERE published_at IS NOT NULL ORDER BY slug LIMIT 1 OFFSET 5) AND NOT v.unlimited_stock
+    ON CONFLICT (variant_id) DO UPDATE SET on_hand = excluded.on_hand, reserved = 0;`);
 }
 
 const app = express();

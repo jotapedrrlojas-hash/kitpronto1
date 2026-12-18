@@ -161,6 +161,29 @@ small { font-size: 13px; }
 .nivel { display: inline-block; padding-left: 22px; }
 .nivel--2 { padding-left: 44px; color: var(--text-2); }
 :root[data-tema="escuro"] .table--trafego .is-bom { color: #4ADE80; }
+/* Relatórios (Fase 4) */
+.horas { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; align-items: end; height: 150px; }
+.hora { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 4px; }
+.hora i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--brand, var(--green-700)); min-height: 2px; }
+.hora small { font-size: 10px; color: var(--muted); height: 12px; }
+.hora i.h-0 { height: 2px; }
+.hora i.h-1 { height: 10%; }
+.hora i.h-2 { height: 20%; }
+.hora i.h-3 { height: 30%; }
+.hora i.h-4 { height: 40%; }
+.hora i.h-5 { height: 50%; }
+.hora i.h-6 { height: 60%; }
+.hora i.h-7 { height: 70%; }
+.hora i.h-8 { height: 80%; }
+.hora i.h-9 { height: 90%; }
+.hora i.h-10 { height: 100%; }
+.hora i.h-0 { opacity: .35; }
+.ruptura li { padding: 12px 16px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
+.ruptura .row { gap: 8px; flex-wrap: wrap; align-items: center; }
+.chips-tam { display: flex; flex-wrap: wrap; gap: 6px; }
+.tam { display: inline-flex; flex-direction: column; align-items: center; min-width: 42px; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--border); font-weight: 700; font-size: 13px; }
+.tam small { font-weight: 500; font-size: 11px; color: var(--muted); }
+.tam.is-zero { border-color: var(--red); color: var(--red-text); background: color-mix(in srgb, var(--red) 10%, transparent); }
 @media (max-width: 700px) {
   .kpis.kpis--compacto { grid-template-columns: 1fr 1fr; gap: 10px; }
   .kpis--compacto .kpi { padding: 12px; }

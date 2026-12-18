@@ -2,11 +2,14 @@
 import { esc, icon, brl, num, badge, badgePedido, gatewayForma, empty, cabecalho, graficoBarras, dataHora, relativo, situacoesPedido, tabela } from './ui.js';
 import { exportar } from './relatorios.js';
 import { somarSerie, misturarPagos } from './pix-dashboard.mjs';
+import { resultado } from './relatorios-calc.mjs';
+import { abasRelatorio, renderAba, vendasExtras } from './relatorios-extra.js';
 
 const hojeSP = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const somar = (iso, dias) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10); };
 const PERIODOS = [
   ['hoje', 'Hoje', () => [hojeSP(), hojeSP(), 'day']],
+  ['ontem', 'Ontem', () => [somar(hojeSP(), -1), somar(hojeSP(), -1), 'day']],
   ['7d', '7 dias', () => [somar(hojeSP(), -6), hojeSP(), 'day']],
   ['30d', '30 dias', () => [somar(hojeSP(), -29), hojeSP(), 'day']],
   ['mes', 'Este mês', () => [hojeSP().slice(0, 8) + '01', hojeSP(), 'day']],
@@ -62,12 +65,14 @@ const kpi = ({ titulo, valor, ico, tom = '', nota = '', ir = '', alerta = false 
 
 export async function dashboard(box, ctx) {
   const [ini, fim, agr] = intervalo();
-  const [resumo, rel, pend, cont, ativ] = await Promise.all([
+  const [resumo, rel, pend, cont, ativ, ger] = await Promise.all([
     ctx.rpc('resumo', { inicio: ini, fim }),
     ctx.request('/rest/v1/rpc/sc_relatorio', { inicio: ini, fim, agrupamento: agr }).catch(() => null),
     ctx.request('/rest/v1/rpc/sc_pendencias', {}).catch(() => null),
     ctx.v2('contagens').catch(() => null),
     ctx.pode('pedidos') ? ctx.v2('atividade').catch(() => null) : null,
+    // Resultado (migração 051): lucro, anúncios e ROAS. Sem a migração ou sem perfil, a linha não aparece.
+    ctx.request('/rest/v1/rpc/sc_relatorios', { acao: 'geral', dados: { inicio: ini, fim } }).catch(() => null),
   ]);
   // Leads do site no mesmo período (migração 031); perfis sem acesso ou banco sem a migração não mostram o card.
   const podeLeads = ['superadmin', 'store_admin', 'gerente', 'marketing', 'atendimento'].includes(ctx.role);
@@ -93,6 +98,14 @@ export async function dashboard(box, ctx) {
     pixOk && kpi({ titulo: 'Pix avulsos pagos', valor: esc(brl(pix.recebido)), ico: 'money', tom: pix.quantidade ? 'green' : '', nota: num(pix.quantidade) + ' cobrança(s) paga(s) no período', ir: ['superadmin', 'store_admin', 'gerente', 'atendimento'].includes(ctx.role) ? 'gerar-pix' : '' }),
     kpi({ titulo: 'Ticket médio', valor: rel?.ticket == null ? '—' : esc(brl(rel.ticket)), ico: 'card', nota: rel ? num(rel.unidades) + ' unidade(s) vendida(s)' : '' }),
   ];
+  const res = ger && resultado(ger);
+  const pct = (v) => (v == null ? '—' : (v * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%');
+  const resultadoKpis = res ? [
+    kpi({ titulo: 'Lucro estimado', valor: esc(brl(res.lucro)), ico: 'sparkle', tom: res.lucro < 0 ? 'red' : 'green', nota: 'margem ' + pct(res.margem) + (ger.custo_incompleto ? ` · <span class="text-warning">${num(ger.custo_incompleto)} venda(s) sem custo cadastrado</span>` : ''), ir: 'relatorios' }),
+    kpi({ titulo: 'Investimento em anúncios', valor: esc(brl(res.anuncios)), ico: 'megaphone', nota: 'TikTok sincronizado + gastos lançados', ir: ['superadmin', 'store_admin', 'gerente', 'marketing'].includes(ctx.role) ? 'trafego' : '' }),
+    kpi({ titulo: 'ROAS geral', valor: res.roas == null ? '—' : esc(res.roas.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })), ico: 'chart', tom: res.roas == null ? '' : res.roas >= 2 ? 'green' : res.roas < 1 ? 'red' : 'amber', nota: 'faturamento ÷ anúncios' }),
+    kpi({ titulo: 'Custos da venda', valor: esc(brl(res.custos)), ico: 'tag', nota: 'produtos, taxas, imposto e envio' + (res.fixo ? ' · fixos ' + esc(brl(res.fixo)) : '') }),
+  ] : [];
   const operacao = [
     pend && kpi({ titulo: 'Aguardando processamento', valor: esc(num(pend.a_preparar)), ico: 'box', tom: pend.a_preparar ? 'amber' : '', alerta: pend.a_preparar > 0, nota: pend.em_preparacao + ' em preparação', ir: ctx.pode('pedidos') ? 'pedidos?estado=confirmed' : '' }),
     pend && kpi({ titulo: 'Pix aguardando pagamento', valor: esc(num(pend.aguardando_pix)), ico: 'clock', nota: 'cobranças ainda válidas', ir: ctx.pode('pedidos') ? 'pedidos?estado=awaiting_payment' : '' }),
@@ -115,6 +128,7 @@ export async function dashboard(box, ctx) {
     ctx.pode('pedidos') ? `<a class="btn btn--primary" href="#/pedidos">${icon('bag', 16)} Ver pedidos</a>` : '') +
     seletorPeriodo() +
     `<section class="kpis mt-2" aria-label="Vendas do período">${vendas.filter(Boolean).join('')}</section>` +
+    (resultadoKpis.length ? `<section class="kpis mt-2" aria-label="Resultado do período">${resultadoKpis.join('')}</section>` : '') +
     (operacao.length ? `<h2 class="visually-hidden">Operação agora</h2><section class="kpis mt-2" aria-label="Operação agora">${operacao.join('')}</section>` : '') +
     '<div class="grid-3-1 mt-3">' +
     `<section class="card"><div class="card-head"><div><h2>Receita por ${agr === 'month' ? 'mês' : agr === 'week' ? 'semana' : 'dia'}</h2><p>Pagamentos confirmados (data do pagamento, horário de Brasília)</p></div>${ctx.pode('resumo') ? '<a class="btn btn--ghost btn--sm" href="#/relatorios">Relatórios ' + icon('chevron', 14) + '</a>' : ''}</div><div class="card-body">${rel ? graficoBarras(serieCompleta(rel.serie, ini, fim, agr), { formato: brl }) : empty({ icone: 'chart', titulo: 'Relatório indisponível para este perfil' })}</div></section>` +
@@ -134,8 +148,20 @@ export async function dashboard(box, ctx) {
   for (const b of box.querySelectorAll('[data-ir]')) b.onclick = () => ctx.ir(b.dataset.ir);
 }
 
+let abaRel = 'vendas';
 export async function relatorios(box, ctx) {
   const [ini, fim, agr] = intervalo();
+  const abas = abasRelatorio(ctx);
+  if (!abas.some(([k]) => k === abaRel)) abaRel = 'vendas';
+  const abasHtml = `<div class="tabs mt-1" role="tablist">${abas.map(([k, t]) => `<button type="button" role="tab" data-aba-rel="${k}" aria-selected="${abaRel === k}">${t}</button>`).join('')}</div>`;
+  const ligarAbas = () => { for (const b of box.querySelectorAll('[data-aba-rel]')) b.onclick = () => { abaRel = b.dataset.abaRel; ctx.recarregar(); }; };
+  if (abaRel !== 'vendas') {
+    box.innerHTML = cabecalho('Relatórios', 'Somados no banco da loja. Exporte qualquer tabela em CSV (abre no Excel).') + abasHtml +
+      (abaRel === 'estoque' ? '<p class="muted mt-1"><small>Estoque de agora, sem período.</small></p>' : seletorPeriodo()) + '<div data-aba-corpo><div class="sk mt-2"></div></div>';
+    ligarAbas();
+    if (abaRel !== 'estoque') ligarPeriodo(box, ctx);
+    return renderAba(box.querySelector('[data-aba-corpo]'), ctx, abaRel, ini, fim);
+  }
   const [resumo, r] = await Promise.all([ctx.rpc('resumo', { inicio: ini, fim }), ctx.request('/rest/v1/rpc/sc_relatorio', { inicio: ini, fim, agrupamento: agr })]);
   if (!ctx.ativo()) return;
   const estados = Object.fromEntries(Object.entries(situacoesPedido).map(([k, v]) => [k, v[0]]));
@@ -146,7 +172,7 @@ export async function relatorios(box, ctx) {
     ['Pedidos criados por situação', ['Situação atual', 'Pedidos'], r.situacoes.map((x) => [estados[x.status] || x.status, x.quantidade])],
   ];
   box.innerHTML = cabecalho('Relatórios', 'Recebimentos consideram pagamentos com situação atual “pago” e data de pagamento no período (fuso de São Paulo). Exporte qualquer tabela em CSV.') +
-    seletorPeriodo() +
+    abasHtml + seletorPeriodo() +
     `<section class="kpis mt-2">${[
       kpi({ titulo: 'Recebido', valor: esc(brl(resumo.recebido)), ico: 'money', tom: 'green', nota: 'Período anterior: ' + brl(r.anterior) }),
       kpi({ titulo: 'Pedidos pagos', valor: esc(num(resumo.pagos)), ico: 'check', tom: 'green', nota: num(resumo.pedidos) + ' criado(s)' }),
@@ -158,7 +184,9 @@ export async function relatorios(box, ctx) {
     '<div class="grid-2 mt-3">' + blocos.map(([t, cols, linhas], i) =>
       `<section class="card"><div class="card-head"><h2>${esc(t)}</h2>${linhas.length ? `<button type="button" class="btn btn--secondary btn--sm" data-csv="${i}">${icon('download', 15)} CSV</button>` : ''}</div><div class="card-body card-body--flush">` +
       tabela(cols.map((c, j) => ({ chave: j, titulo: c, classe: j && /Valor|Unidades|Pagamentos|Pedidos/.test(c) ? 'num' : '', sort: false })), linhas.map((l) => ({ ...l })), { vazio: 'Nenhum registro no período.' }) + '</div></section>').join('') + '</div>' +
-    '<p class="muted mt-2"><small>Produtos com maior visualização e taxa de conversão de visitas dependem de rastreamento de navegação, que ainda não está ativo na loja.</small></p>';
+    '<div data-extras></div>';
   ligarPeriodo(box, ctx);
+  ligarAbas();
+  vendasExtras(box.querySelector('[data-extras]'), ctx, ini, fim);
   for (const b of box.querySelectorAll('[data-csv]')) b.onclick = () => { const [t, c, l] = blocos[Number(b.dataset.csv)]; exportar(t.toLowerCase().replaceAll(' ', '-') + '-' + ini + '-a-' + fim, c, l); };
 }
