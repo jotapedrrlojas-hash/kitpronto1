@@ -424,7 +424,7 @@ dialog::backdrop { background: rgb(5 7 13 / 55%); backdrop-filter: blur(2px); }
 @media (max-width: 640px) { .drawer { border-radius: 0; } .drawer-body { padding: 18px; } .drawer-foot { margin: 0 -18px -18px; padding: 12px 18px; bottom: -18px; } .drawer-head { padding: 16px 18px; } }
 
 /* Abas internas */
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; flex-shrink: 0; min-height: max-content; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; flex-shrink: 0; min-height: max-content; }
 .tabs button { height: 40px; padding: 0 14px; border: 0; background: none; border-bottom: 2px solid transparent; font: 600 14px var(--font); color: var(--muted); cursor: pointer; white-space: nowrap; margin-bottom: -1px; }
 .tabs button[aria-selected=true] { color: var(--blue); border-color: var(--blue); }
 
@@ -899,3 +899,11 @@ ol.pick-list { list-style: none; padding: 0; margin-inline: 0; }
 .marca-logo { display: grid; gap: 8px; }
 .marca-drop.has-image { aspect-ratio: 16 / 9; background: #05070D; padding: 14px; }
 .marca-drop.has-image img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Fase 6: filas de pedidos, consultas ao gateway e transações */
+.filas-pedidos { padding: 14px 16px 0; }
+.filas-pedidos + .toolbar { border-top: 0; }
+.fila-explica { padding: 8px 16px 0; margin: 0; }
+.field--inline { display: inline-flex; align-items: center; gap: 8px; }
+.field--inline .field-label { margin: 0; }
+.lista-simples { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }

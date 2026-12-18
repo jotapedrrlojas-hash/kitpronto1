@@ -140,6 +140,19 @@ if (withSamples) {
     if (status !== 'awaiting_payment') await db.query(`INSERT INTO sports.payments (order_id, provider, provider_charge_id, idempotency_key, amount_cents, status, expires_at, paid_at, method)
       SELECT id, 'manual', 'local-pix-' || id, gen_random_uuid(), total_cents, 'paid', now(), created_at + interval '10 minutes', 'pix' FROM sports.orders WHERE id = $1`, [o.id]);
   }
+  // Migração 053 (exemplo local): Pix em aberto, Pix expirado, falha de envio e um pedido aceito pela RastroCode sem postagem.
+  await db.exec(`
+    INSERT INTO sports.payments (order_id, provider, provider_charge_id, idempotency_key, amount_cents, status, expires_at, method)
+      SELECT id, 'mercadopago', 'local-aberto-' || id, gen_random_uuid(), total_cents, 'pending', now() + interval '20 minutes', 'pix'
+      FROM sports.orders WHERE status = 'awaiting_payment' AND created_at > now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM sports.payments p WHERE p.order_id = sports.orders.id) LIMIT 1;
+    WITH o AS (INSERT INTO sports.orders (status, subtotal_cents, shipping_cents, created_at) VALUES ('awaiting_payment', 34990, 0, now() - interval '2 hours') RETURNING id, total_cents)
+      INSERT INTO sports.payments (order_id, provider, provider_charge_id, idempotency_key, amount_cents, status, expires_at, method)
+      SELECT id, 'mercadopago', 'local-expirado-' || id, gen_random_uuid(), total_cents, 'pending', now() - interval '90 minutes', 'pix' FROM o;
+    WITH o AS (INSERT INTO sports.orders (status, subtotal_cents, shipping_cents, created_at) VALUES ('confirmed', 27990, 0, now() - interval '5 hours') RETURNING id)
+      INSERT INTO sports.shipping_dispatches (order_id, state, last_error_code) SELECT id, 'rejected', 'HTTP_422' FROM o;
+    WITH o AS (INSERT INTO sports.orders (status, subtotal_cents, shipping_cents, created_at) VALUES ('preparing', 31990, 0, now() - interval '1 day') RETURNING id)
+      INSERT INTO sports.shipments (order_id, service_label, carrier, estimated_business_days, tracking_code, aceito_em)
+      SELECT id, 'Frete grátis', 'RastroCode', 10, 'RC000123456BR', now() - interval '3 hours' FROM o;`);
   // Ruptura de exemplo: duas numerações de um produto com estoque controlado (uma esgotada, uma com 1 par).
   await db.exec(`
     WITH v AS (SELECT v.id, row_number() OVER (ORDER BY v.size_label) n FROM sports.variants v

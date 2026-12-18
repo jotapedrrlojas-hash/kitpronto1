@@ -1,6 +1,7 @@
 // Mapa do menu: cada tela, seu grupo, ícone e quem pode ver (o banco confere de novo em cada ação).
 import { dashboard, relatorios } from './dashboard.js';
 import { pedidos } from './pedidos.js';
+import { pagamentos } from './pedidos-filas.js';
 import { produtos, skus } from './produtos.js';
 import { banners } from './banners.js';
 import { clientesGaleria } from './clientes-galeria.js';
@@ -46,7 +47,7 @@ export const VIEWS = [
   { id: 'historico', titulo: 'Histórico dos pedidos', grupo: 'Vendas', icone: 'history', pode: tem('historico'), render: listaGestao('historico') },
   { id: 'rastreio', titulo: 'Rastreio (RastroCode)', grupo: 'Vendas', icone: 'truck', termos: 'rastrocode rastreio enviar pedido codigo entrega logistica', pode: perfil('superadmin', 'store_admin', 'gerente'), render: rastreio },
   { id: 'gerar-pix', titulo: 'Gerar Pix', grupo: 'Vendas', icone: 'money', termos: 'pix qrcode qr code cobranca avulsa mercado pago link pagamento valor whatsapp', pode: perfil('superadmin', 'store_admin', 'gerente', 'atendimento'), render: pixAvulso },
-  { id: 'financeiro', titulo: 'Pagamentos', grupo: 'Vendas', icone: 'card', termos: 'pix financeiro', pode: tem('financeiro'), render: listaGestao('financeiro') },
+  { id: 'financeiro', titulo: 'Pagamentos', grupo: 'Vendas', icone: 'card', termos: 'pix financeiro transacoes taxa liquido mercado pago cartao divergencia', pode: tem('financeiro'), render: pagamentos },
   { id: 'cupons', titulo: 'Cupons de desconto', grupo: 'Vendas', icone: 'ticket', termos: 'desconto codigo', pode: perfil(...vitrinistas), render: cupons },
 
   { id: 'produtos', titulo: 'Produtos', grupo: 'Produtos e estoque', icone: 'box', termos: 'cadastrar produto editar publicar', pode: tem('catalogo'), render: produtos },

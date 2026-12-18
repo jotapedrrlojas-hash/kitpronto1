@@ -177,3 +177,11 @@ Testado: `npm run check`, `npm test` (302 + novos), navegador local (lista com d
 
 Pendente: rodar a 052; `ANTHROPIC_API_KEY` (opcional); modelo da Meta para o envio automático. Filtro por canal na lista ainda não existe (o canal aparece em cada cartão).
 
+## Situação da Fase 6 (17/12/2026, branch `fase6-pedidos`)
+
+- **Filas em Pedidos** (migração 053): Divergência · Pix em aberto · Pix expirado · Pago, a preparar · Aceito, falta postar · Falha de envio, com contagem; cada pedido cai em uma só fila (últimos 60 dias).
+- **Consultar pagamento**: cada consulta ao gateway (manual ou automática) fica em `sports.payment_checks`; o pedido mostra cobranças, última resposta do gateway, quando e por quem. Continua sem gerar cobrança nova.
+- **Aceito ≠ Postado**: o aceite da RastroCode grava código e `aceito_em` e deixa o pedido em preparação; "Marcar como postado" (ou "Registrar envio") passa a Enviado e libera o código para o cliente. Sem a 053, vale o comportamento antigo.
+- **Vendas → Pagamentos → Transações**: Pix e cartão do checkout e Pix avulsos no mesmo período, com bruto, taxa e líquido **estimados** pelas taxas cadastradas, pedido ligado e destaque de pago no gateway com pedido pendente. Aba Cobranças mantém a lista antiga.
+- **Pendente**: taxa real, saldo e valores a liberar do Mercado Pago dependem dos relatórios do gateway (Liberações / Dinheiro em conta) e da permissão do token — fase própria, sem inventar endpoint.
+- Testes: `tests/filas-pedidos.test.mjs` (2). Total 304/304.

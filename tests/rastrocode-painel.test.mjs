@@ -103,6 +103,7 @@ test('lists only paid orders and sends the documented JSON with X-API-Key; never
   assert.equal(r.envio, 'accepted');
   assert.equal(r.rastreio, 'AB123', 'código gravado no pedido na hora');
   const { rows: [env] } = await db.query(`SELECT s.tracking_code, s.carrier, o.status::text FROM sports.shipments s JOIN sports.orders o ON o.id = s.order_id WHERE o.order_number::text = $1`, [n]);
+  // Sem a migração 053 (este teste só carrega 001 e 012) vale o comportamento antigo; com ela, ver tests/filas-pedidos.test.mjs.
   assert.deepEqual(env, { tracking_code: 'AB123', carrier: 'RastroCode', status: 'shipped' });
   assert.equal((await db.query("SELECT count(*)::int c FROM sports.order_history WHERE status = 'shipped'")).rows[0].c, 1);
   assert.equal(calls.length, 1);
