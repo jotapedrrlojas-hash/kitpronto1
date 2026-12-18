@@ -147,7 +147,7 @@ test('envio: um destinatário por mensagem, com nome, UTM e descadastro próprio
   for (const x of [a, b]) {
     assert.equal(x.mime.match(/^To: /gm).length, 1);
     assert.doesNotMatch(x.mime, /^(Cc|Bcc):/mi);
-    assert.equal(x.de, 'SportsChuteiras <sportschuteiras@gmail.com>');
+    assert.equal(x.de, 'SportsChuteiras <sportschuteirasofc@gmail.com>');
     assert.equal(x.listUnsubscribePost, 'List-Unsubscribe=One-Click');
     assert.ok(x.html.includes('/descadastro/' + tokenDe(x)) && x.texto.includes('/descadastro/' + tokenDe(x)));
     const link = new URL(/href="([^"]*\/catalogo[^"]*)"/.exec(x.html)[1].replaceAll('&amp;', '&'));
@@ -324,7 +324,7 @@ test('OAuth: só gmail.send, estado de uso único, token cifrado e nenhum segred
   const u = await conectar();
   assert.equal(u.origin + u.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
   assert.equal(u.searchParams.get('scope'), 'https://www.googleapis.com/auth/gmail.send');
-  assert.deepEqual(['response_type', 'access_type', 'prompt', 'login_hint', 'redirect_uri'].map((k) => u.searchParams.get(k)), ['code', 'offline', 'consent', 'sportschuteiras@gmail.com', ORIGEM + '/api/gmail/callback']);
+  assert.deepEqual(['response_type', 'access_type', 'prompt', 'login_hint', 'redirect_uri'].map((k) => u.searchParams.get(k)), ['code', 'offline', 'consent', 'sportschuteirasofc@gmail.com', ORIGEM + '/api/gmail/callback']);
   assert.ok(!u.href.includes(SEGREDO));
   const volta = (p) => fetch(`${base}/api/gmail/callback?${new URLSearchParams(p)}`);
   const state = u.searchParams.get('state');

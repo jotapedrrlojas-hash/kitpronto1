@@ -1,6 +1,6 @@
 # Recuperação por e-mail (Marketing → Leads)
 
-Envio manual, um a um, pela conta **sportschuteiras@gmail.com**, só para quem autorizou receber ofertas por e-mail.
+Envio manual, um a um, pela conta **sportschuteirasofc@gmail.com**, só para quem autorizou receber ofertas por e-mail.
 
 ## Quem pode receber
 
@@ -28,7 +28,7 @@ caminho é convidar a pessoa a se cadastrar de novo no formulário.
 Rodar `db/migrations/059_recuperacao_email.sql` no SQL Editor do Supabase. Reversão: `db/reverter/059_recuperacao_email_down.sql`
 (apaga aceites e descadastros: exporte antes).
 
-### 2. Google Cloud (entrar com sportschuteiras@gmail.com)
+### 2. Google Cloud (entrar com sportschuteirasofc@gmail.com)
 1. Abrir <https://console.cloud.google.com> e criar um projeto (ex.: "SportsChuteiras E-mail").
 2. Em **APIs e serviços → Biblioteca**, procurar **Gmail API** e clicar em **Ativar**.
 3. Abrir <https://console.cloud.google.com/auth/overview/personal> e criar o app no modo **Pessoal (Personal)**. Nesse modo só
@@ -52,7 +52,7 @@ Rodar `db/migrations/059_recuperacao_email.sql` no SQL Editor do Supabase. Rever
 Depois, publicar a loja de novo (Redeploy).
 
 ### 4. Painel
-1. Marketing → **Recuperação por e-mail** → **Conectar Gmail** (só o dono), entrar com sportschuteiras@gmail.com e autorizar.
+1. Marketing → **Recuperação por e-mail** → **Conectar Gmail** (só o dono), entrar com sportschuteirasofc@gmail.com e autorizar.
 2. **Enviar teste para mim** e conferir na caixa de entrada: remetente, botão do catálogo e link de descadastro.
    O escopo `gmail.send` não deixa a loja perguntar qual conta autorizou; o remetente do teste é a conferência.
 3. Quando quiser liberar: `EMAIL_RECUPERACAO_ENVIO=ligado` e Redeploy.
