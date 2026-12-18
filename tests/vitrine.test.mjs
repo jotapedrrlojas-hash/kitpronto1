@@ -190,6 +190,20 @@ test('home: section texts, category order, card text and panel cover come from t
   assert.match(html, /class="cat-photo"[^>]*src="\/img\/\d+\/banners\/capa-campo\.webp"|src="\/img\/\d+\/banners\/capa-campo\.webp"[^>]*class="cat-photo"/);
 });
 
+test('home: banner com título de uma ou duas palavras não derruba a página inicial', async (t) => {
+  const { db } = await setup(t);
+  const { default: express } = await import('express');
+  const { createStorefront } = await import('../server/storefront.mjs');
+  for (const [title, esperado] of [['Promoção', /hero-title"><span>Promoção<\/span><\/h1>/], ['Nova <coleção>', /hero-title"><span>Nova &lt;coleção&gt;<\/span><\/h1>/], ['Entre em campo', /hero-title">Entre <span>em campo<\/span><\/h1>/]]) {
+    await db.query('update sports.home_settings set published = $1::jsonb', [JSON.stringify(normalizeHome({ banners: [{ active: true, title }] }))]);
+    const server = express().use(createStorefront({ db, productMediaBaseUrl: 'https://midia.example.test/produtos/' })).listen(0);
+    t.after(() => server.close());
+    const r = await fetch(`http://127.0.0.1:${server.address().port}/`);
+    assert.equal(r.status, 200, title);
+    assert.match(await r.text(), esperado);
+  }
+});
+
 test('vitrine v3: vantagens do painel, até 3 cards de coleção, categorias em bolinhas e preço em destaque', async (t) => {
   const { db } = await setup(t);
   const padrao = normalizeHome({ sections: [{ id: 'destaques', active: true }] });

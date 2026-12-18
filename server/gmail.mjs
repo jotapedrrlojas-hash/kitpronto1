@@ -11,7 +11,7 @@
  */
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 
-export const GMAIL_REMETENTE = 'sportschuteiras@gmail.com';
+export const GMAIL_REMETENTE = 'sportschuteirasofc@gmail.com';
 export const GMAIL_ESCOPO = 'https://www.googleapis.com/auth/gmail.send';
 const AUTORIZAR = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN = 'https://oauth2.googleapis.com/token';
