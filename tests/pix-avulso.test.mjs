@@ -74,7 +74,7 @@ test('session and profile are required', async () => {
   assert.equal((await call('/estado', { token: null })).status, 401);
   const est = await call('/estado', { token: 'tok-estoque' });
   assert.ok([401, 403].includes(est.status));
-  assert.deepEqual((await call('/estado')).json, { configurado: true, migracao: true });
+  assert.deepEqual((await call('/estado')).json, { configurado: true, migracao: true, manual: false });
 });
 
 test('creates a Pix with the chosen value, shows QR, and only "paid" after re-reading Mercado Pago', async () => {

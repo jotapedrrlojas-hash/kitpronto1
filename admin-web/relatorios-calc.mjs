@@ -33,7 +33,7 @@ export function origemReceita(g) {
     { titulo: 'Vendas da loja', valor: loja, parte: parte(loja), qtd: `${pedidos} pedido${pedidos === 1 ? '' : 's'} pago${pedidos === 1 ? '' : 's'}`,
       explica: 'Pedidos feitos no site e pagos (Pix ou cartão), com o frete cobrado. Só estes entram em ticket médio, tamanhos, produtos e campanhas.' },
     { titulo: 'Pix avulsos', valor: avulso, parte: parte(avulso), qtd: `${cobr} cobrança${cobr === 1 ? '' : 's'} paga${cobr === 1 ? '' : 's'}`,
-      explica: 'Cobranças Pix criadas no painel, fora do carrinho (ex.: venda pelo WhatsApp). Não têm pedido nem produto ligado.' },
+      explica: 'Cobranças Pix criadas no painel e Pix recebidos por fora que a equipe registrou (ex.: venda pelo WhatsApp). Não têm pedido nem produto ligado.' },
     { titulo: 'Total recebido', valor: total, parte: null, total: true, qtd: `${pedidos + cobr} pagamento${pedidos + cobr === 1 ? '' : 's'}`,
       explica: 'Vendas da loja + Pix avulsos. É o "Faturamento" do resultado abaixo, antes de custos, taxas e anúncios.' },
   ];
