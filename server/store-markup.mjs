@@ -415,7 +415,7 @@ const drawer = `<dialog id="cart-drawer" class="cart-drawer" aria-labelledby="dr
   <div class="drawer-head"><h2 id="drawer-title">Seu carrinho</h2><form method="dialog"><button class="button">Fechar</button></form></div>
   <p role="status"></p><div data-drawer-content></div></dialog>`;
 
-export function pageLayout({ title, description = site.description, body, cart = null, preview = false, scripts = [], active = '', bodyClass = '', whatsappContext = '', cspHash = null, analyticsEvent = null, image = null, jsonLd = null, topbar = null, robots = null, minimal = false, menu = null }) {
+export function pageLayout({ title, description = site.description, body, cart = null, preview = false, scripts = [], active = '', bodyClass = '', whatsappContext = '', cspHash = null, analyticsEvent = null, image = null, jsonLd = null, topbar = null, robots = null, minimal = false, semPopup = false, menu = null }) {
   const scriptTags = scripts.map((src) => `<script defer src="${esc(src)}"></script>`).join('');
   return `<!doctype html><html lang="pt-BR"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -438,7 +438,7 @@ ${minimal ? `<footer class="foot foot--minimal"><div class="wrap footnote"><span
 ${whatsappButton(whatsappContext)}
 ${cart?.drawer ? drawer : ''}
 <div class="toast" role="status" aria-live="polite" data-toast hidden></div>
-${minimal || preview ? '' : whatsPopup()}
+${minimal || preview || semPopup ? '' : whatsPopup()}
 ${consentBanner()}
 ${scriptTags}</body></html>`;
 }

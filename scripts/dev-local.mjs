@@ -31,6 +31,8 @@ import { mercadoPagoSettings, createMercadoPagoCardClient } from '../server/merc
 import { createInstallments, maxInstallments } from '../server/parcelas.mjs';
 import { vapidConfig, generateVapidKeys, createWebPush } from '../server/web-push.mjs';
 import { createNotificacoesPainel } from '../server/notificacoes-painel.mjs';
+import { createAvaliacoesPainel } from '../server/avaliacoes-painel.mjs';
+import { avaliacoesIaConfig, createAvaliacoesIA, createAnthropicClient } from '../server/avaliacoes-ia.mjs';
 
 const root = new URL('../', import.meta.url);
 const PORT = Number(process.env.PORT) || 3030;
@@ -73,6 +75,16 @@ if (withSamples) {
       VALUES ($1, 'Cliente Exemplo Local', 'cliente@example.test', '11912345678', '11010000', 'Rua de Exemplo', '100', 'Apto 1', 'Centro', $2, 'SP')`, [o.id, cidade]);
     await db.query('SELECT sports.salvar_cliente_do_pedido($1)', [o.id]);
   }
+  // Migração 052 (exemplo local): pedido entregue com link de avaliação (/avaliar/<token>), destaque e resposta da loja.
+  await db.exec(`
+    INSERT INTO sports.order_items (order_id, variant_id, sku_snapshot, product_snapshot, size_snapshot, color_snapshot, quantity, unit_price_cents)
+      SELECT o.id, v.id, v.sku, p.name, v.size_label, v.color_label, 1, 29990 FROM sports.orders o
+      JOIN LATERAL (SELECT v.* FROM sports.variants v JOIN sports.products p ON p.id = v.product_id WHERE p.published_at IS NOT NULL ORDER BY p.slug LIMIT 1) v ON true
+      JOIN sports.products p ON p.id = v.product_id WHERE o.status = 'delivered' AND NOT EXISTS (SELECT 1 FROM sports.order_items i WHERE i.order_id = o.id);
+    UPDATE sports.orders SET status = 'shipped' WHERE status = 'delivered' AND created_at < now() - interval '10 days';
+    UPDATE sports.orders SET status = 'delivered' WHERE status = 'shipped' AND created_at < now() - interval '10 days';
+    UPDATE sports.product_reviews SET canal = 'whatsapp', destaque = true, posicao = 1,
+      resposta_loja = 'Exemplo de resposta da loja (ambiente local).', resposta_em = now() WHERE public_name = 'Exemplo local B.';`);
   // Migração 020 (exemplo local): 4 chuteiras na coleção Premium e uma regra "chuteira + brinde" com um brinde
   // fictício em rascunho (fora da vitrine), só para ver menu, faixa Premium, carrinho e pedido com brinde.
   await db.exec(`
@@ -351,6 +363,12 @@ const notificacoes = createNotificacoesPainel({ db, push: vapidLocal && !vapidLo
   verifyToken: async (token) => sessaoLocal(token)?.sub ?? null });
 app.use(notificacoes.router);
 const notify = (ev) => notificacoes.evento(ev);
+
+// Avaliações (Fase 5): IA só com ANTHROPIC_API_KEY no .env (chamadas reais, cobradas). Sem WhatsApp local: o cron só registra "desligado".
+const iaLocal = avaliacoesIaConfig(process.env);
+app.use(createAvaliacoesPainel({ db, express, allowedOrigins: [ORIGIN, `http://localhost:${PORT}`], cronSecret: process.env.CRON_SECRET || '', origem: ORIGIN,
+  ia: iaLocal && !iaLocal.error ? createAvaliacoesIA({ client: createAnthropicClient(iaLocal), model: iaLocal.model }) : null, iaMotivo: iaLocal?.error ?? null,
+  verifyToken: async (token) => sessaoLocal(token)?.sub ?? null }));
 
 let loja;
 // Cartão Mercado Pago com credenciais de TESTE (node --env-file-if-exists=.env scripts/dev-local.mjs). Sem as chaves, sem cartão.

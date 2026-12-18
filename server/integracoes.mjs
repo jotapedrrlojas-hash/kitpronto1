@@ -68,6 +68,8 @@ export function integrationStatus({ env = process.env, checkout = {}, stripe = {
       Buffer.isBuffer(cpf) ? item('cpf', 'CPF dos clientes (criptografado)', 'Loja', 'ligado', 'O CPF de cada pedido é gravado criptografado e aparece no pedido para administrador, gerente e atendimento.')
         : cpf?.error ? item('cpf', 'CPF dos clientes (criptografado)', 'Loja', 'atencao', cpf.error + '. O CPF não está sendo gravado.')
         : item('cpf', 'CPF dos clientes (criptografado)', 'Loja', 'desligado', 'Falta CPF_ENCRYPTION_KEY (32+ caracteres) no servidor: o CPF vai só para o gateway e não fica salvo.'),
+      env.ANTHROPIC_API_KEY ? item('ia_avaliacoes', 'IA das avaliações (Anthropic)', 'Loja', 'ligado', 'Correção de ortografia, leitura de prints, sugestão de resposta e resumo no painel. A IA nunca escreve avaliação.')
+        : item('ia_avaliacoes', 'IA das avaliações (Anthropic)', 'Loja', 'desligado', 'Opcional. Para usar a IA em Avaliações, cadastre ANTHROPIC_API_KEY na Vercel e publique a loja de novo.'),
       item('catalogo', 'Catálogo (Google Drive)', 'Loja', 'atencao', 'Sem sincronização automática: os produtos são cadastrados no painel ou importados por CSV.'),
     ],
   };
