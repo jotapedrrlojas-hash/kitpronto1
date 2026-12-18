@@ -8,6 +8,7 @@ import express from 'express';
 import { limitar } from './limite-banco.mjs';
 import { utmFrom } from './atribuicao.mjs';
 import { WELCOME_COUPON, saveCoupon } from './cupom-salvo.mjs';
+import { LEAD_CONSENT_TEXT } from './store-markup.mjs';
 
 export const LEAD_ORIGENS = ['rodape', 'home', 'produto', 'catalogo', 'popup', 'site'];
 const BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|pingdom|monitor|curl|wget|python|axios|node-fetch/i;
@@ -84,6 +85,22 @@ export function createLeads({ db, log = console.error, notify = null }) {
     return r.id;
   }
 
+  /**
+   * Prova do aceite de e-mail (migração 059): e-mail, quando, onde e o texto marcado. Só quando a pessoa envia o
+   * formulário da loja com e-mail. Se falhar, o cadastro continua valendo e o contato fica sem aceite (não recebe e-mail).
+   */
+  async function recordEmailConsent(lead, id) {
+    if (!lead.email) return false;
+    try {
+      await db.query('INSERT INTO sports.email_aceites (email, lead_id, origem, pagina, texto) VALUES ($1, $2, $3, $4, $5)', [lead.email, id, lead.origem, lead.pagina, LEAD_CONSENT_TEXT]);
+      return true;
+    } catch (error) {
+      // 42P01: a migração 059 ainda não rodou.
+      if (error?.code !== '42P01') log('leads.aceite', /^[A-Z0-9_]{1,40}$/.test(error?.code ?? '') ? error.code : 'SEM_CODIGO');
+      return false;
+    }
+  }
+
   const limiter = limitar('leads', { windowMs: 10 * 60_000, limit: 8, standardHeaders: false, legacyHeaders: false,
     handler: (req, res) => responder(req, res, 429, 'Muitas tentativas. Tente de novo em alguns minutos.') });
   const querJson = (req) => (req.get('accept') || '').includes('application/json');
@@ -111,6 +128,7 @@ export function createLeads({ db, log = console.error, notify = null }) {
     try {
       const id = await record(v.lead, utmFrom(req));
       if (id == null) return responder(req, res, 503, 'Cadastro indisponível no momento. Tente mais tarde.', pagina);
+      await recordEmailConsent(v.lead, id);
       return responder(req, res, 201, 'Pronto! Você vai receber lançamentos e ofertas em primeira mão.', pagina);
     } catch (error) {
       log('leads.gravar', /^[A-Z0-9_]{1,40}$/.test(error?.code ?? '') ? error.code : 'SEM_CODIGO');

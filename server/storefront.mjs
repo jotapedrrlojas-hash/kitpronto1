@@ -24,6 +24,7 @@ import { createImageProxy, imagePath } from './imagens.mjs';
 import { vitrineRepository, parseReviewForm, parsePedidoAvaliacao, isLive } from './vitrine-data.mjs';
 import { createFunnel } from './funil.mjs';
 import { createLeads } from './leads.mjs';
+import { createDescadastro } from './recuperacao-email.mjs';
 import { customersRepository, customerStrip, customerProof, customersPage, CUSTOMER_TEXTS } from './clientes-galeria.mjs';
 import { ofertaBody, parseQuiz, quizTarget, quizSizes, QUIZ_CATEGORIES } from './oferta.mjs';
 import { merchRepository, DEPARTMENTS, departmentLink, collectionLink, campaignLabel, campaignBadge, fecharFrase } from './catalogo-comercial.mjs';
@@ -957,6 +958,8 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
 
   registerStorePages(router, { send, layout: page });
   router.use(createPublicTracking({ db, render: (res, options, status) => send(res, page(options), status) }));
+  // Link "Não quero mais receber" dos e-mails de recuperação (migração 059).
+  router.use(createDescadastro({ db, render: (res, options, status) => send(res, page(options), status) }));
 
   router.get('/robots.txt', (_, r) => r.type('text/plain').set('Cache-Control', 'public, max-age=3600').send(robotsTxt({ origin: publicOrigin, index: Boolean(publicOrigin) })));
   router.get('/sitemap.xml', async (_, r, next) => {

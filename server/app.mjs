@@ -25,6 +25,8 @@ import { avaliacoesIaConfig, createAvaliacoesIA, createAnthropicClient } from '.
 import { createAvaliacoesPainel } from './avaliacoes-painel.mjs';
 import { createPainelRoutes } from './painel-api.mjs';
 import { createMpRelatorios } from './mercadopago-relatorios.mjs';
+import { gmailConfig, createGmail } from './gmail.mjs';
+import { createRecuperacaoEmail } from './recuperacao-email.mjs';
 import { vapidConfig, createWebPush } from './web-push.mjs';
 import { createNotificacoesPainel } from './notificacoes-painel.mjs';
 import { configurarLimiteBanco, limitar } from './limite-banco.mjs';
@@ -124,6 +126,13 @@ export async function createServerApp(env = process.env) {
   app.use(createPainelRoutes({ db, auth: api, express, panelOrigins, cpfKey, pagamentos: () => lojaPagamentos, mpRelatorios: () => mpRelatorios }));
   const ingressCidrs = proxyTrust(env);
   app.set('trust proxy', ingressCidrs);
+  // Recuperação por e-mail (migração 059): Gmail só para enviar, credenciais só na Vercel.
+  // O envio para clientes exige EMAIL_RECUPERACAO_ENVIO=ligado; sem ela, só o teste para quem está logado.
+  const gmailCfg = gmailConfig(env);
+  const origemLoja = new URL(APP_ORIGIN).origin;
+  app.use(createRecuperacaoEmail({ db, auth: api, origem: origemLoja, allowedOrigins: [origemLoja, ...panelOrigins], faltam: gmailCfg.faltam ?? [],
+    painelUrl: panelOrigins[0] ? panelOrigins[0] + '/admin#/recuperacao-email' : null, liberado: env.EMAIL_RECUPERACAO_ENVIO?.trim() === 'ligado',
+    gmail: gmailCfg.faltam ? null : createGmail({ ...gmailCfg, redirectUri: origemLoja + '/api/gmail/callback' }) }));
   const checkoutQuote = await configureCheckoutQuote({ db, enabled: env.CHECKOUT_QUOTE_ENABLED });
   if (checkoutQuote) {
     const checkoutApp = express();
