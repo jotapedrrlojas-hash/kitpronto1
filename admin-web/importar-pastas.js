@@ -6,8 +6,6 @@ import { lerZip } from './zip.js';
 import { planejar, definirSlugs, descricaoFoto, opcoesCategoria, IMAGEM } from './pastas-plano.js';
 import { situacaoParecido, vagasFotos } from './conferencia.mjs';
 
-const PERFIS = ['superadmin', 'store_admin', 'gerente', 'estoque'];
-export const podeImportarPastas = (ctx) => PERFIS.includes(ctx.role) && ctx.pode('catalogo');
 const reais = (v) => { const n = Number(String(v).replace(/\s|R\$/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) && n >= 1 ? Math.round(n * 100) : null; };
 const emReais = (c) => (c / 100).toFixed(2).replace('.', ',');
 const TIPOS = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };

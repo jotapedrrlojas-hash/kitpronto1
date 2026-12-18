@@ -1395,3 +1395,55 @@ b.neg { color: var(--red, #ef4444); }
 .oferta-previa__botao { background: var(--blue-solid); color: #fff; border-radius: 999px; padding: 11px 14px; text-align: center; font-weight: 700; font-size: 14px; }
 .oferta-previa__pular { font-size: 12.5px; text-align: center; color: rgba(255, 255, 255, .75); text-decoration: underline; text-underline-offset: 2px; }
 @media (max-width: 1024px) { .oferta-aba { grid-template-columns: minmax(0, 1fr); } .oferta-aba > .card:last-child { position: static; } }
+
+/* ================================================================ Período do Dashboard e fluidez no celular */
+/* Faixa de períodos: fica presa logo abaixo do topo; cada botão tem 44px de altura */
+.periodo-barra { position: sticky; top: calc(var(--top) + env(safe-area-inset-top)); z-index: 20; margin: 0 calc(-1 * clamp(18px, 3vw, 36px)); padding: 8px clamp(18px, 3vw, 36px); background: var(--bg); border-bottom: 1px solid var(--border); }
+.periodo-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px; scrollbar-width: none; overscroll-behavior-x: contain; }
+.periodo-chips::-webkit-scrollbar { display: none; }
+.periodo-chip { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; min-height: 44px; padding: 0 18px; border: 1.5px solid var(--border-strong); border-radius: 99px;
+  background: var(--surface); color: var(--text); font: 700 14.5px var(--font); white-space: nowrap; cursor: pointer; }
+.periodo-chip:hover { border-color: var(--blue); }
+.periodo-chip:active { transform: scale(.97); }
+.periodo-chip[aria-pressed=true] { background: var(--blue-solid); border-color: var(--blue-solid); color: #fff; box-shadow: 0 6px 16px -6px rgb(8 107 255 / 70%); }
+.periodo-linha { position: absolute; inset: auto 0 -1px; height: 3px; overflow: hidden; opacity: 0; }
+.periodo-linha::after { content: ""; position: absolute; inset: 0 70% 0 0; border-radius: 99px; background: var(--blue); }
+.periodo-barra.is-carregando .periodo-linha { opacity: 1; }
+.periodo-barra.is-carregando .periodo-linha::after { animation: sc-corre 1s ease-in-out infinite; }
+@keyframes sc-corre { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.periodo-info { margin: 10px 0 14px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.period[data-custom]:not([hidden]) { margin-top: 12px; }
+
+.dash-corpo > [data-secao]:not(:empty) ~ [data-secao]:not(:empty) { margin-top: 20px; }
+/* Trocando de período: o número antigo some no lugar (não é do período marcado) e nada muda de tamanho */
+.dash-corpo.is-carregando :is([data-secao=vendas], [data-secao=resultado]) .kpi-valor strong { color: transparent; border-radius: 8px; background: linear-gradient(90deg, var(--sk-1), var(--sk-2), var(--sk-1)); background-size: 200% 100%; animation: sk 1.2s ease-in-out infinite; }
+.dash-corpo.is-carregando :is([data-secao=vendas], [data-secao=resultado]) :is(.kpi-valor .variacao, .kpi-spark, small) { opacity: .15; }
+.dash-corpo.is-carregando [data-secao=graficos] .card-body { opacity: .25; }
+:root[data-tema] .sem-entrada .kpis > * { animation: none; }
+:root[data-tema] .skeleton-page .sk--chips { height: 44px; border-radius: 99px; }
+
+/* Recarregar a mesma tela (filtros, abas): ela fica no lugar e avisa que está atualizando */
+.view.is-atualizando { opacity: .55; transition: opacity .15s .12s; }
+.view--entra { animation: sc-aparece .16s ease-out; }
+@keyframes sc-aparece { from { opacity: 0; } }
+
+/* Toque sem atraso nem realce cinza */
+button, a, summary, label, select { touch-action: manipulation; }
+@media (max-width: 1024px) {
+  button, a, summary { -webkit-tap-highlight-color: transparent; }
+  /* Desfoque de fundo é recalculado a cada quadro da rolagem: no celular, fundo liso */
+  :root[data-tema] :is(.topbar, .tabbar, .scrim, .toast, .sb-search input) { backdrop-filter: none; }
+  :root[data-tema] .topbar { background: var(--bg); }
+  .sidebar { overscroll-behavior: contain; }
+}
+@media (max-width: 640px) {
+  :root[data-tema] .tabbar:not([hidden]) { background: rgb(8 16 38); backdrop-filter: none; }
+  .periodo-barra { margin: 0 -14px; padding: 8px 14px; }
+  /* Hoje, Ontem, 7 dias e 30 dias cabem na tela de 375px, com a ponta do próximo à vista */
+  .periodo-chips { gap: 6px; }
+  .periodo-chip { padding: 0 12px; font-size: 14px; }
+  /* Pedidos já está na barra de baixo: o período sobe */
+  .page-head:has(+ .periodo-barra) .page-actions { display: none; }
+  :root[data-tema] .page-head:has(+ .periodo-barra) { margin-bottom: 10px; }
+  :root[data-tema] .sk-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}

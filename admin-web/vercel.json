@@ -49,6 +49,14 @@
       ]
     },
     {
+      "source": "/admin/(.*)\\.(js|mjs|css)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
+    },
+    {
+      "source": "/admin/(.*)\\.(png|ico)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
+    },
+    {
       "source": "/admin/sw.js",
       "headers": [
         {

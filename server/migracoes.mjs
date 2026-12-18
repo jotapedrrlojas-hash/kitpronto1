@@ -58,6 +58,7 @@ export const MIGRACOES = [
   ['055_vitrine_campanhas', 'Fase 9: /oferta separada e custo por pedido', "to_regprocedure('public.sc_custos_campanha(jsonb)') is not null"],
   ['056_cupom_por_cliente', 'Fase 12: cupom com limite por cliente', "to_regprocedure('sports.apply_order_coupon(uuid,text,text[])') is not null"],
   ['057_carrinho_abandonado', 'Fase 13: carrinho abandonado com consentimento', "to_regprocedure('public.sc_recuperacao(text,jsonb)') is not null"],
+  ['058_dashboard_rapido', 'Dashboard rápido: uma chamada por período', "to_regprocedure('public.sc_dashboard(date,date,text)') is not null"],
 ];
 
 const NOME = /^\d{3}_[a-z0-9_]+$/;
