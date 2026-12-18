@@ -105,7 +105,7 @@ export function empty({ icone = 'info', titulo, texto = '', acao = '' }) {
  * tipo: 'dashboard' (cartões + gráfico), 'tabela' (busca + linhas), 'cartoes' (grade), 'formulario' (campos),
  * 'detalhe' (painel lateral) ou 'linhas' (só linhas de tabela, para um pedaço da tela). Número = formato antigo.
  */
-export function skeleton(tipo = 'tabela', { linhas = 6 } = {}) {
+export function skeleton(tipo = 'tabela', { linhas = 6, corpo = false } = {}) {
   const sk = (c) => `<i class="sk ${c}"></i>`;
   const caixa = (t, c) => `<div class="skeleton-page skeleton-page--${t}" aria-busy="true" aria-label="Carregando">${c}</div>`;
   const cabeca = sk('sk--head') + sk('sk--sub');
@@ -113,10 +113,12 @@ export function skeleton(tipo = 'tabela', { linhas = 6 } = {}) {
   const tabelaSk = (n) => `<div class="sk-card">${sk('sk--toolbar')}${Array.from({ length: n }, (_, i) => linha(i)).join('')}</div>`;
   if (typeof tipo === 'number') return caixa('tabela', cabeca + tabelaSk(tipo));
   if (tipo === 'linhas') return caixa('linhas', Array.from({ length: linhas }, (_, i) => linha(i)).join(''));
+  const kpi = `<div class="sk-card sk-kpi">${sk('sk--c2')}${sk('sk--big')}${sk('sk--spark')}</div>`;
+  if (tipo === 'kpi') return kpi.replace('sk-card', 'skeleton-page sk-card');
   if (tipo === 'dashboard') {
-    const kpi = `<div class="sk-card sk-kpi">${sk('sk--c2')}${sk('sk--big')}${sk('sk--spark')}</div>`;
-    return caixa('dashboard', cabeca + `<div class="sk-card">${sk('sk--c1')}${[0, 1, 2].map(linha).join('')}</div>` +
-      `<div class="sk-kpis">${kpi.repeat(4)}</div><div class="sk-grid"><div class="sk-card">${sk('sk--c2')}${sk('sk--chart')}</div><div class="sk-card">${sk('sk--c3')}${[0, 1, 2, 3].map(linha).join('')}</div></div>`);
+    // Mesma ordem da tela pronta (período, cartões, lista, gráfico), para nada pular quando os dados chegam.
+    return caixa('dashboard', (corpo ? '' : cabeca + sk('sk--chips')) + `<div class="sk-kpis">${kpi.repeat(4)}</div>` +
+      `<div class="sk-card">${sk('sk--c1')}${[0, 1, 2].map(linha).join('')}</div><div class="sk-grid"><div class="sk-card">${sk('sk--c2')}${sk('sk--chart')}</div><div class="sk-card">${sk('sk--c3')}${[0, 1, 2, 3].map(linha).join('')}</div></div>`);
   }
   if (tipo === 'cartoes') return caixa('cartoes', cabeca + `<div class="sk-cards">${`<div class="sk-card">${sk('sk--thumb')}${sk('sk--c1')}${sk('sk--c3')}</div>`.repeat(6)}</div>`);
   if (tipo === 'formulario') return caixa('formulario', cabeca + `<div class="sk-card">${`<div class="sk-field">${sk('sk--label')}${sk('sk--input')}</div>`.repeat(4)}${sk('sk--btn')}</div>`);

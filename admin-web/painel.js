@@ -5,6 +5,7 @@ import { esc, icon, toast, skeleton, confirmar, empty } from './ui.js';
 import { perfis } from './gestao.js';
 import { VIEWS, GRUPOS, GRUPO_LEGADO, ESQUELETOS } from './rotas.js';
 import { registrarServiceWorker, sincronizarAparelho } from './notificacoes.js';
+import { criarCache } from './cache-painel.mjs';
 import { criarSessao, lerSessao, precisaRenovar, inativo, aalDoToken, lerRetornoEmail, mensagemAuth } from './sessao.mjs';
 
 const el = (id) => document.getElementById(id);
@@ -32,14 +33,22 @@ function tokenValido() {
 }
 let role = '', access = [], sequence = 0, atual = null, sujoFn = null;
 
-async function request(path, body, method = 'POST') {
+/** Tempo limite da chamada, junto com o cancelamento de quem pediu (ex.: trocar o período do Dashboard). */
+function sinal(ms, externo) {
+  const limite = AbortSignal.timeout(ms);
+  return externo && AbortSignal.any ? AbortSignal.any([limite, externo]) : limite;
+}
+const cancelada = () => Object.assign(Error('Busca cancelada.'), { code: 'CANCELADO' });
+
+async function request(path, body, method = 'POST', { signal } = {}) {
   if (!path.startsWith('/auth/v1/token')) await tokenValido();
   const headers = { apikey: key, 'Content-Type': 'application/json' };
   if (token) headers.Authorization = 'Bearer ' + token;
   let res;
-  try { res = await fetch(endpoint + path, { method, headers, body: JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(15000) }); }
-  catch { throw Error('Sem conexão com o servidor. Verifique a internet e tente de novo.'); }
+  try { res = await fetch(endpoint + path, { method, headers, body: JSON.stringify(body), cache: 'no-store', signal: sinal(15000, signal) }); }
+  catch { if (signal?.aborted) throw cancelada(); throw Error('Sem conexão com o servidor. Verifique a internet e tente de novo.'); }
   const result = await res.json().catch(() => null);
+  if (signal?.aborted) throw cancelada();
   if (!res.ok) {
     if (res.status === 401 && token) clearSession();
     if (result?.message === 'MFA_NECESSARIO') { exigirSegundaEtapa(); const e2 = Error('Confirme o código do app autenticador (2FA).'); e2.code = 'MFA'; throw e2; }
@@ -73,13 +82,13 @@ async function enviarFoto(pasta, arquivo, produto = '') {
 
 // Servidor da loja (rotas /api/painel/*): integrações cujas chaves ficam só no servidor, como a RastroCode.
 // Usa o mesmo token da sessão; o servidor confere o token e o perfil no banco.
-async function servidor(path, body) {
+async function servidor(path, body, { signal } = {}) {
   await tokenValido();
   const headers = { Authorization: 'Bearer ' + token };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let res;
-  try { res = await fetch(loja + path, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal: AbortSignal.timeout(25000) }); }
-  catch { throw Error('Sem conexão com o servidor da loja.'); }
+  try { res = await fetch(loja + path, { method: body === undefined ? 'GET' : 'POST', headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal: sinal(25000, signal) }); }
+  catch { if (signal?.aborted) throw cancelada(); throw Error('Sem conexão com o servidor da loja.'); }
   const result = await res.json().catch(() => null);
   if (!res.ok) {
     if (res.status === 401 && token) clearSession();
@@ -127,12 +136,24 @@ async function apagarArquivoCliente(nome) {
   return Boolean(res?.ok);
 }
 
+// Memória curta (cache-painel.mjs): números de agora, usados no Dashboard e nos contadores do menu, e os períodos já abertos.
+const cacheAgora = criarCache(), cachePeriodos = criarCache();
+const AGORA = {
+  pendencias: () => request('/rest/v1/rpc/sc_pendencias', {}),
+  contagens: () => ctx.v2('contagens'),
+  atividade: () => ctx.v2('atividade'),
+  filas: () => request('/rest/v1/rpc/sc_pedidos_fila', { acao: 'contagens', dados: {} }),
+};
+
 /** Contexto entregue a cada tela. */
 const ctx = {
   request, enviarFoto, enviarArquivoCliente, apagarArquivoCliente, loja, chamarLoja, servidor,
   rpc: (acao, dados = {}) => request('/rest/v1/rpc/sc_painel', { acao, dados }),
   operacao: (acao, dados = {}) => request('/rest/v1/rpc/sc_operacao', { acao, dados }),
   v2: (acao, dados = {}) => request('/rest/v1/rpc/sc_painel_v2', { acao, dados }),
+  agora: (nome, maxIdade = 60_000) => cacheAgora.buscar(nome, AGORA[nome], { maxIdade }),
+  agoraGuardado: (nome) => cacheAgora.ler(nome)?.dado,
+  cachePeriodos,
   get role() { return role; },
   get aal() { return aalDoToken(token); },
   auth: (path, body, method) => auth(path, body, method),
@@ -164,6 +185,7 @@ const ctx = {
 };
 
 function clearSession() {
+  cacheAgora.limpar(); cachePeriodos.limpar();
   sequence++; access = []; token = ''; role = ''; ctx.sujo = null; fatorPendente = null;
   for (const d of document.querySelectorAll('.login-etapa')) d.hidden = d.dataset.etapa !== 'senha';
   sessao = null; sessionStorage.removeItem(CHAVE_SESSAO);
@@ -201,8 +223,7 @@ function montarBarraInferior(lista) {
 }
 
 async function openPanel() {
-  role = await ctx.rpc('perfil');
-  access = await ctx.rpc('acesso');
+  [role, access] = await Promise.all([ctx.rpc('perfil'), ctx.rpc('acesso')]);
   if (!Object.hasOwn(perfis, role) || !Array.isArray(access)) throw Error('Acesso administrativo necessário.');
   el('login').hidden = true; el('app').hidden = false;
   el('perfil').textContent = perfis[role];
@@ -210,12 +231,20 @@ async function openPanel() {
   await show();
   atualizarContadores();
   sincronizarAparelho(ctx);
+  adiantarTelas();
+}
+
+/** Com o painel parado, deixa prontas as telas do dia a dia: o toque seguinte abre sem esperar o arquivo. */
+function adiantarTelas() {
+  if (navigator.connection?.saveData) return;
+  const quando = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
+  quando(() => { for (const v of permitidas()) if (['pedidos', 'produtos'].includes(v.id)) v.render.carregar?.().catch(() => {}); });
 }
 
 async function atualizarContadores() {
-  const c = await ctx.v2('contagens').catch(() => null);
+  const c = await ctx.agora('contagens').catch(() => null);
   if (c?.avaliacoes_pendentes != null) ctx.contador('avaliacoes', c.avaliacoes_pendentes, true);
-  const p = await request('/rest/v1/rpc/sc_pendencias', {}).catch(() => null);
+  const p = await ctx.agora('pendencias').catch(() => null);
   if (p) ctx.contador('pedidos', p.a_preparar, false);
 }
 
@@ -246,14 +275,15 @@ async function show(recarga = false) {
   box.className = 'view';
   const mesma = recarga && el('conteudo').firstElementChild?.dataset.view === view.id;
   box.dataset.view = view.id;
-  if (!mesma) { box.innerHTML = skeleton(ESQUELETOS[view.id] || 'tabela'); el('conteudo').replaceChildren(box); el('conteudo').scrollTop = 0; window.scrollTo(0, 0); }
+  if (mesma) { const antes = el('conteudo').firstElementChild; antes.classList.add('is-atualizando'); antes.setAttribute('aria-busy', 'true'); }
+  else { box.classList.add('view--entra'); box.innerHTML = skeleton(ESQUELETOS[view.id] || 'tabela'); el('conteudo').replaceChildren(box); el('conteudo').scrollTop = 0; window.scrollTo(0, 0); }
   try {
     await view.render(box, Object.assign(Object.create(ctx), { params, ativo: () => serial === sequence && Boolean(token) }));
     if (mesma && serial === sequence) el('conteudo').replaceChildren(box);
   } catch (e) {
     if (mesma && serial === sequence) el('conteudo').replaceChildren(box);
     if (serial !== sequence) return;
-    box.innerHTML = empty({ icone: 'alert', titulo: 'Não foi possível abrir esta tela', texto: esc(e.message || 'Falha de conexão.'), acao: '<button type="button" class="btn btn--secondary" data-tentar>' + icon('refresh', 16) + ' Tentar novamente</button>' });
+    box.innerHTML = empty({ icone: 'alert', titulo: 'Não foi possível abrir esta tela', texto: esc(/dynamically imported|module script/i.test(e.message) ? 'Sem conexão para carregar a tela.' : e.message || 'Falha de conexão.'), acao: '<button type="button" class="btn btn--secondary" data-tentar>' + icon('refresh', 16) + ' Tentar novamente</button>' });
     box.querySelector('[data-tentar]').onclick = () => show(true);
   }
 }
@@ -402,8 +432,10 @@ async function confirmarTotp(id, codigo, tk = token) {
 }
 /** Depois da senha (ou ao reabrir com sessão salva): pede o código ou o cadastro do 2FA quando preciso, e abre o painel. */
 async function posLogin(novoLogin = false) {
-  const seg = await request('/rest/v1/rpc/sc_minha_seguranca', {}).catch((e) => (e.status === 404 ? null : Promise.reject(e)));
-  const u = await auth('/user', undefined, 'GET');
+  const [seg, u] = await Promise.all([
+    request('/rest/v1/rpc/sc_minha_seguranca', {}).catch((e) => (e.status === 404 ? null : Promise.reject(e))),
+    auth('/user', undefined, 'GET'),
+  ]);
   const fator = fatorVerificado(u);
   if (fator && aalDoToken(token) !== 'aal2') { fatorPendente = fator.id; return etapa('codigo'); }
   if (seg?.exige_2fa && !fator) {

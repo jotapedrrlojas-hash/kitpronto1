@@ -5,14 +5,12 @@ import { esc, icon, num, brl, badge, cabecalho, carregando, confirmar, empty, sk
 import { resumoAvisos } from './conferencia.mjs';
 import { CATEGORIAS } from './produtos.js';
 
-const PERFIS = ['superadmin', 'store_admin', 'gerente', 'estoque'];
 const PUBLICAM = ['superadmin', 'store_admin', 'gerente'];
 const noAr = (p) => Boolean(p.publicacao) && new Date(p.publicacao) <= new Date();
 function situacao(p) {
   const atual = !p.publicacao ? badge('Rascunho', 'neutral') : noAr(p) ? badge('Publicado', 'success') : badge('Agendado', 'info');
   return p.pubMudou ? atual + ' → ' + (p.publicar ? badge('Será publicado', 'success') : badge('Vai para rascunho', 'warning')) : atual;
 }
-export const podeEditarLote = (ctx) => PERFIS.includes(ctx.role) && ctx.pode('catalogo');
 const semMigracao = (e) => /sc_editar_lote|PGRST202|could not find the function/i.test(e?.message || '');
 const sem029 = (e) => /Nada para salvar/i.test(e?.message || '');
 const reais = (v) => { const s = String(v ?? '').replace(/\s|R\$/g, ''); if (!s) return null; const n = Number(s.replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.')); return Number.isFinite(n) && n >= 1 && n <= 1e6 ? Math.round(n * 100) : NaN; };

@@ -38,7 +38,7 @@ test('resumo: próxima a rodar e as que rodaram fora de ordem', () => {
 });
 
 test('verificar_migracoes.sql tem as mesmas checagens; arquivos e reversões só do catálogo', async () => {
-  const sql = await readFile(new URL('../db/verificar_migracoes.sql', import.meta.url), 'utf8');
+  const sql = await readFile(new URL('../db/verificar_migracoes.sql', import.meta.url), 'utf8').then((s) => s.replace(/\r\n/g, '\n'));
   const linhas = [...sql.matchAll(/\('(\d{3}_[a-z0-9_]+)',\s*([\s\S]*?)\),?\n(?=\s*\('|\) as m)/g)].map((m) => [m[1], m[2].replace(/\s+/g, ' ').trim()]);
   assert.deepEqual(linhas, MIGRACOES.map(([n, , c]) => [n, (c ?? 'null::boolean').replace(/\s+/g, ' ').trim()]));
   assert.match(await lerArquivo(DIR, '055_vitrine_campanhas'), /sc_custos_campanha/);

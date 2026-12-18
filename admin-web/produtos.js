@@ -2,8 +2,7 @@
 // (dados, numerações/SKUs com preço e saldo, imagens, publicação). Sem a 018, cai na listagem antiga.
 import { esc, icon, brl, num, badge, cabecalho, tabelaViva, paginacao, painelLateral, carregando, confirmar, empty, campo, skeleton } from './ui.js';
 import { escolherProdutos } from './seletor-produtos.js';
-import { podeImportarPastas } from './importar-pastas.js';
-import { podeEditarLote } from './editar-lote.js';
+import { podeImportarPastas, podeEditarLote } from './permissoes.mjs';
 import { opcoesCategoria } from './pastas-plano.js';
 import { avisosPublicacao } from './conferencia.mjs';
 
