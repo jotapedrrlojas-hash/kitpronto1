@@ -875,6 +875,7 @@ ol.pick-list { list-style: none; padding: 0; margin-inline: 0; }
 
 /* Gerar Pix (Mercado Pago) */
 .pixav-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; align-items: start; }
+.pixav-modos { margin-bottom: 16px; }
 .pixav-valor { font-size: 1.5rem; font-weight: 700; letter-spacing: -.01em; max-width: 240px; }
 .pixav-kpi { display: grid; gap: 4px; margin: 0 0 10px; }
 .pixav-kpi b { font-size: 1.8rem; color: var(--green-700); letter-spacing: -.02em; }
