@@ -2,6 +2,15 @@
 // Não guarda páginas nem dados em cache: o painel continua sempre buscando tudo ao vivo.
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+// Sem internet: em vez da tela de erro do navegador, um aviso simples. Nada é guardado em cache; com conexão, tudo segue ao vivo.
+const OFFLINE = '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+  '<title>Sem conexão | SC Painel</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#05070D;color:#E6EAF2;font:16px system-ui,sans-serif;text-align:center;padding:24px">' +
+  '<div><h1 style="font-size:20px">Sem conexão com a internet</h1><p style="color:#9AA6BD">O painel mostra só dados ao vivo. Confira a conexão e toque para tentar de novo.</p>' +
+  '<p><a href="/admin" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#086BFF;color:#fff;text-decoration:none;font-weight:600">Tentar de novo</a></p></div></body></html>';
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode !== 'navigate') return;
+  event.respondWith(fetch(event.request).catch(() => new Response(OFFLINE, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } })));
+});
 
 self.addEventListener('push', (event) => {
   let d = {};

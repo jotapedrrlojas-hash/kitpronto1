@@ -11,8 +11,61 @@
   "background_color": "#05070D",
   "theme_color": "#05070D",
   "icons": [
-    { "src": "/admin/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/admin/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/admin/icone-mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "/admin/icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/admin/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/admin/icone-mascara-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Pedidos",
+      "short_name": "Pedidos",
+      "url": "/admin/#/pedidos",
+      "icons": [
+        {
+          "src": "/admin/icone-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Produtos",
+      "short_name": "Produtos",
+      "url": "/admin/#/produtos",
+      "icons": [
+        {
+          "src": "/admin/icone-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Importar produtos",
+      "short_name": "Importar",
+      "url": "/admin/#/importar-pastas",
+      "icons": [
+        {
+          "src": "/admin/icone-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }
