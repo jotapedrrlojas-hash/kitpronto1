@@ -320,6 +320,12 @@ const consentBanner = () => needsConsent ? `<div class="consent" role="dialog" a
   </form>
 </dialog>` : '';
 
+/**
+ * Texto que a pessoa aceita no formulário. É gravado junto com o aceite de e-mail (migração 059) como prova do que foi
+ * mostrado: ao mudar a frase do formulário, mude aqui.
+ */
+export const LEAD_CONSENT_TEXT = 'Autorizo a SportsChuteiras a me enviar ofertas por e-mail ou WhatsApp. Veja a Política de Privacidade.';
+
 /** Cadastro sem login para receber lançamentos e ofertas (migração 031; POST /leads, funciona sem JavaScript). */
 export const leadForm = (origem = 'rodape') => `<section class="lead-band" id="receba-ofertas" aria-labelledby="lead-title"><div class="wrap lead-inner">
     <div class="lead-copy"><p class="lead-kicker">Clube SportsChuteiras</p><h2 id="lead-title">Lançamentos e ofertas antes de todo mundo</h2>
@@ -332,7 +338,7 @@ export const leadForm = (origem = 'rodape') => `<section class="lead-band" id="r
         <label><span>E-mail</span><input name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" placeholder="voce@email.com"></label>
         <label><span>WhatsApp</span><input name="whatsapp" type="tel" inputmode="tel" autocomplete="tel-national" maxlength="20" placeholder="(11) 91234-5678"></label>
       </div>
-      <label class="lead-consent"><input type="checkbox" name="consentimento" value="on" required> <span>Autorizo a SportsChuteiras a me enviar ofertas por e-mail ou WhatsApp. Veja a <a href="/privacidade">Política de Privacidade</a>.</span></label>
+      <label class="lead-consent"><input type="checkbox" name="consentimento" value="on" required> <span>${esc(LEAD_CONSENT_TEXT).replace('Política de Privacidade', '<a href="/privacidade">$&</a>')}</span></label>
       <button class="button lime" type="submit">Quero receber ${icon('arrow')}</button>
       <p class="lead-msg" role="status" aria-live="polite" data-lead-msg></p>
     </form>

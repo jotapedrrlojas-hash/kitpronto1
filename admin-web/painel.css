@@ -1379,6 +1379,17 @@ b.neg { color: var(--red, #ef4444); }
   :root[data-tema] .chart-dica { min-width: 150px; }
 }
 
+/* Recuperação por e-mail (usa o mesmo par texto + prévia da /oferta) */
+.recup-assunto { font-weight: 700; margin: 0 0 12px; overflow-wrap: anywhere; }
+.recup-email { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: #f2f5fa; overflow-wrap: anywhere; }
+.recup-quebra { overflow-wrap: anywhere; }
+td.recup-quebra, td small.recup-quebra { min-width: 170px; }
+td small.recup-quebra { display: inline-block; }
+.recup-selos { display: flex; flex-wrap: wrap; gap: 6px; }
+.recup-prova { font-size: 12.5px; color: var(--muted); max-width: 320px; }
+.recup-prova summary { cursor: pointer; }
+.recup-mais { padding: 12px 16px; margin: 0; }
+
 /* Pré-página da oferta (/oferta): textos à esquerda, prévia ao vivo à direita */
 .oferta-aba { display: grid; gap: 18px; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: start; }
 .oferta-aba > .card:last-child { position: sticky; top: 16px; }

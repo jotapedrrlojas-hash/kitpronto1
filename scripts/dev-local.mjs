@@ -28,6 +28,9 @@ import { createPixAvulsoPainel } from '../server/pix-avulso-painel.mjs';
 import { cpfKey } from '../server/cpf-cripto.mjs';
 import { createPainelRoutes } from '../server/painel-api.mjs';
 import { createMpRelatorios } from '../server/mercadopago-relatorios.mjs';
+import { createGmail } from '../server/gmail.mjs';
+import { createRecuperacaoEmail } from '../server/recuperacao-email.mjs';
+import { createGmailFalso } from './gmail-falso.mjs';
 import { mpRelatoriosExemplo } from './mp-relatorios-exemplo.mjs';
 import { mercadoPagoSettings, createMercadoPagoCardClient } from '../server/mercadopago-card.mjs';
 import { createInstallments, maxInstallments } from '../server/parcelas.mjs';
@@ -157,6 +160,20 @@ if (withSamples) {
     WITH o AS (INSERT INTO sports.orders (status, subtotal_cents, shipping_cents, created_at) VALUES ('preparing', 31990, 0, now() - interval '1 day') RETURNING id)
       INSERT INTO sports.shipments (order_id, service_label, carrier, estimated_business_days, tracking_code, aceito_em)
       SELECT id, 'Frete grátis', 'RastroCode', 10, 'RC000123456BR', now() - interval '3 hours' FROM o;`);
+  // Migração 059 (exemplo local): um contato para cada situação da Recuperação por e-mail. Endereços .test não existem.
+  await db.exec(`
+    INSERT INTO sports.leads (nome, email, whatsapp, origem, pagina, consentimento_em, status) VALUES
+      ('Ana Exemplo', 'ana@local.test', NULL, 'rodape', '/catalogo', now(), 'novo'),
+      (NULL, 'semnome@local.test', NULL, 'home', '/', now(), 'novo'),
+      ('Falha Exemplo', 'falha@local.test', NULL, 'rodape', '/', now(), 'novo'),
+      ('Incerto Exemplo', 'incerto@local.test', NULL, 'produto', '/', now(), 'novo'),
+      ('Saiu Exemplo', 'saiu@local.test', NULL, 'rodape', '/', now(), 'novo'),
+      ('Cliente exemplo', 'exemplo@local.test', NULL, 'rodape', '/', now(), 'novo'),
+      ('TikTok Exemplo', 'tiktok@local.test', '5511900000001', 'tiktok', NULL, now(), 'novo');
+    INSERT INTO sports.email_aceites (email, lead_id, origem, pagina, texto)
+      SELECT email, id, origem, pagina, 'Autorizo a SportsChuteiras a me enviar ofertas por e-mail ou WhatsApp. Veja a Política de Privacidade.'
+      FROM sports.leads WHERE email LIKE '%@local.test' AND origem <> 'tiktok';
+    INSERT INTO sports.email_descadastros (email, origem) VALUES ('saiu@local.test', 'link');`);
   // Ruptura de exemplo: duas numerações de um produto com estoque controlado (uma esgotada, uma com 1 par).
   await db.exec(`
     WITH v AS (SELECT v.id, row_number() OVER (ORDER BY v.size_label) n FROM sports.variants v
@@ -405,6 +422,15 @@ const chaveCpfLocal = cpfKey({ CPF_ENCRYPTION_KEY: randomUUID() + randomUUID() }
 const mpRelatoriosLocal = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim() ? createMpRelatorios({ accessToken: process.env.MERCADOPAGO_ACCESS_TOKEN.trim() }) : mpRelatoriosExemplo(db);
 app.use(createPainelRoutes({ db, express, cpfKey: chaveCpfLocal, pagamentos: () => loja, mpRelatorios: () => mpRelatoriosLocal,
   auth: { getUser: async (tk) => (sessaoLocal(tk) ? { data: { user: { id: adminId } } } : { error: new Error('sessão local inválida') }) } }));
+
+// Recuperação por e-mail (migração 059): Google e Gmail FALSOS. "Conectar" volta direto para a loja local e os e-mails
+// ficam só em memória, em /local-gmail. Nenhuma mensagem sai do computador.
+const gmailFalso = createGmailFalso();
+const gmailLocal = createGmail({ clientId: 'local.apps.googleusercontent.com', clientSecret: randomUUID(), redirectUri: ORIGIN + '/api/gmail/callback', fetchImpl: gmailFalso.fetchImpl });
+gmailLocal.urlAutorizacao = (estado) => `${ORIGIN}/api/gmail/callback?code=codigo-local&state=${estado}`;
+app.use(createRecuperacaoEmail({ db, gmail: gmailLocal, origem: ORIGIN, allowedOrigins: [ORIGIN, `http://localhost:${PORT}`], painelUrl: ORIGIN + '/admin#/recuperacao-email', liberado: true, pausaMs: 200,
+  auth: { getUser: async (tk) => (sessaoLocal(tk) ? { data: { user: { id: adminId, email: ADMIN_EMAIL } } } : { error: new Error('sessão local inválida') }) } }));
+app.get('/local-gmail', (_req, res) => res.json(gmailFalso.estado.mensagens.map(({ para, assunto, de, listUnsubscribe, texto }) => ({ para, assunto, de, listUnsubscribe, texto }))));
 
 // Aba Rastreio (RastroCode): sem RASTROCODE_API_KEY no ambiente, a tela mostra "Sem chave" e nada é enviado.
 app.use(createRastrocodePainel({
