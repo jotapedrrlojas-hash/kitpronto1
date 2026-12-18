@@ -156,7 +156,8 @@
     if (window.fbq) { if (eventId) window.fbq('track', fbName, payload, { eventID: eventId }); else window.fbq('track', fbName, payload); }
     var tiktokName = { view_item: 'ViewContent', add_to_cart: 'AddToCart', begin_checkout: 'InitiateCheckout', purchase: 'CompletePayment', search: 'Search', generate_lead: 'SubmitForm' }[name] || name;
     if (window.ttq && config.tiktok && window.ttq.instance) {
-      window.ttq.instance(config.tiktok).track(tiktokName, payload);
+      // Mesmo event_id da Events API (servidor), para o TikTok contar uma vez só.
+      if (eventId) window.ttq.instance(config.tiktok).track(tiktokName, payload, { event_id: eventId }); else window.ttq.instance(config.tiktok).track(tiktokName, payload);
       // Cadastro: além de SubmitForm, o evento padrão "Lead".
       if (name === 'generate_lead') window.ttq.instance(config.tiktok).track('Lead', payload);
     }

@@ -108,6 +108,24 @@ if (withSamples) {
     INSERT INTO sports.ads_sincronizacao (plataforma, ok, mensagem, campanhas) VALUES ('tiktok', true, 'Exemplo do ambiente local (não são dados do TikTok).', 2);
     INSERT INTO sports.campanhas (nome, origem, meio, plataforma, utm_campaign, destino)
       VALUES ('Exemplo local society', 'tiktok', 'cpc', 'tiktok', 'exemplo-local-society', '/');`);
+  // Migração 050 (exemplo local): a campanha society por anúncio, custos e três vendas atribuídas, para ver Tráfego pago.
+  // Em produção o gasto vem só da API do TikTok e as vendas, dos pedidos reais com UTM.
+  await db.exec(`
+    INSERT INTO sports.ads_anuncios_dia (plataforma, conta_id, anuncio_id, dia, anuncio_nome, conjunto_id, conjunto_nome, campanha_id, campanha_nome, status, gasto_centavos, impressoes, cliques)
+    SELECT 'tiktok', '7000000000001', a.id, d::date, a.nome, a.conj, a.conj_nome, '100000000000001', 'Exemplo local society', 'ENABLE', a.gasto, a.imp, a.cli
+      FROM generate_series(current_date - 13, current_date, interval '1 day') d,
+      (VALUES ('200000000000011', 'Vídeo depoimento', '300000000000001', 'Público amplo', 3000, 8000, 160),
+              ('200000000000012', 'Vídeo unboxing', '300000000000001', 'Público amplo', 1500, 4000, 80)) a(id, nome, conj, conj_nome, gasto, imp, cli);
+    UPDATE sports.ads_config SET taxa_pix_bp = 99, taxa_cartao_bp = 499, imposto_bp = 600, alerta_gasto_sem_venda_cents = 5000, alerta_roas_min = 1.5;
+    UPDATE sports.variants SET cost_cents = price_cents * 45 / 100 WHERE product_id IN (SELECT id FROM sports.products WHERE published_at IS NOT NULL ORDER BY slug LIMIT 3);`);
+  for (const [status, dias, anuncio] of [['confirmed', 1, '200000000000011'], ['delivered', 4, '200000000000011'], ['awaiting_payment', 0, '200000000000012']]) {
+    const { rows: [o] } = await db.query(`INSERT INTO sports.orders (status, subtotal_cents, shipping_cents, created_at) VALUES ($1, 29990, 1990, now() - make_interval(days => $2)) RETURNING id`, [status, dias]);
+    await db.query(`INSERT INTO sports.order_items (order_id, variant_id, sku_snapshot, product_snapshot, size_snapshot, color_snapshot, quantity, unit_price_cents)
+      SELECT $1, v.id, v.sku, p.name, v.size_label, v.color_label, 1, 29990 FROM sports.variants v JOIN sports.products p ON p.id = v.product_id
+      WHERE p.published_at IS NOT NULL ORDER BY p.slug LIMIT 1`, [o.id]);
+    await db.query(`INSERT INTO sports.order_attribution (order_id, utm_source, utm_medium, utm_campaign, utm_content, ad_id, clicked_at)
+      VALUES ($1, 'tiktok', 'cpc', 'exemplo-local-society', 'Exemplo', $2, now() - make_interval(days => $3))`, [o.id, anuncio, dias]);
+  }
 }
 
 const app = express();

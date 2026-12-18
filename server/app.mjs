@@ -19,6 +19,7 @@ import { tiktokAdsConfig, createTikTokAdsClient, createTikTokAdsRoutes } from '.
 import { cpfKey as lerChaveCpf } from './cpf-cripto.mjs';
 import { whatsappCloudConfig, createWhatsAppCloudClient, createPaymentWhatsApp } from './whatsapp-cloud.mjs';
 import { metaConversionsConfig, createMetaConversions } from './meta-conversoes.mjs';
+import { tiktokEventsConfig, createTikTokEvents, combinarConversoes } from './tiktok-eventos.mjs';
 import { analytics } from './store-config.mjs';
 import { createPainelRoutes } from './painel-api.mjs';
 import { vapidConfig, createWebPush } from './web-push.mjs';
@@ -89,7 +90,13 @@ export async function createServerApp(env = process.env) {
   // API de Conversões da Meta: token só na Vercel; usa o mesmo pixel do navegador (variável ou painel).
   const metaCapi = metaConversionsConfig(env);
   if (metaCapi?.error) console.error('Meta (API de Conversões) desligada:', metaCapi.error);
-  const conversions = metaCapi && !metaCapi.error ? createMetaConversions({ db, ...metaCapi, origin: APP_ORIGIN, pixelId: () => analytics.metaPixel }) : null;
+  // Events API do TikTok (Fase 3): mesmo molde, mesmo pixel do navegador; as duas recebem os mesmos eventos.
+  const tiktokEv = tiktokEventsConfig(env);
+  if (tiktokEv?.error) console.error('TikTok (Events API) desligada:', tiktokEv.error);
+  const conversions = combinarConversoes([
+    metaCapi && !metaCapi.error ? createMetaConversions({ db, ...metaCapi, origin: APP_ORIGIN, pixelId: () => analytics.metaPixel }) : null,
+    tiktokEv && !tiktokEv.error ? createTikTokEvents({ db, ...tiktokEv, origin: APP_ORIGIN, pixelId: () => analytics.tiktokPixel }) : null,
+  ]);
   const avisoPago = createPaymentWhatsApp({ db, client: whats && !whats.error ? createWhatsAppCloudClient(whats) : null });
   const panelOrigins = (env.ADMIN_PANEL_ORIGIN || 'https://www.sportschuteiras.org,https://sportschuteiras.org').split(',').map((v) => v.trim()).filter(Boolean);
   // Notificações push do painel (migração 039): chaves VAPID só na Vercel; sem elas, nada é enviado.
@@ -197,8 +204,8 @@ export async function createServerApp(env = process.env) {
   // TikTok Ads (migração 031): métricas reais por campanha, buscadas com o token guardado só na Vercel.
   const tiktokAds = tiktokAdsConfig(env);
   if (tiktokAds && !tiktokAds.error) {
-    app.use(createTikTokAdsRoutes({ db, express, auth: api, panelOrigins, cronSecret: env.CRON_SECRET || '',
-      client: createTikTokAdsClient({ token: tiktokAds.token, advertiserId: tiktokAds.advertiserId }) }));
+    app.use(createTikTokAdsRoutes({ db, express, auth: api, panelOrigins, cronSecret: env.CRON_SECRET || '', notificar: (m) => notificacoes.notificar(m),
+      clients: tiktokAds.advertiserIds.map((advertiserId) => createTikTokAdsClient({ token: tiktokAds.token, advertiserId })) }));
   } else if (tiktokAds?.error) console.error(tiktokAds.error);
   app.use(createStorefront({ db, productMediaBaseUrl: env.PRODUCT_MEDIA_BASE_URL, checkout, notify, conversions }));
   app.use(createAdminApp({ origin: APP_ORIGIN, auth: api, db, trustProxy: ingressCidrs }));

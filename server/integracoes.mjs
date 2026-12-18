@@ -5,6 +5,7 @@
  */
 import { site, rastrocode, analytics, consentMode, shippingOptions } from './store-config.mjs';
 import { tiktokAdsConfig } from './tiktok-ads.mjs';
+import { tiktokEventsConfig } from './tiktok-eventos.mjs';
 
 const item = (id, nome, grupo, estado, detalhe, extra = {}) => ({ id, nome, grupo, estado, detalhe, ...extra });
 
@@ -51,6 +52,7 @@ export function integrationStatus({ env = process.env, checkout = {}, stripe = {
         : item('meta_capi', 'Meta: API de Conversões (servidor)', 'Anúncios e medição', 'ligado', 'Token configurado. Visualização de produto, carrinho, início de checkout e compra paga também saem do servidor para o mesmo pixel (só de quem aceitou os cookies), sem contar duas vezes.' + (metaCapi.testCode ? ' Modo de teste ligado (META_TEST_EVENT_CODE): remova depois de conferir.' : '')),
       item('cookies', 'Aviso de cookies (LGPD)', 'Anúncios e medição', 'ligado',
         consentMode === 'off' ? 'Desligado por configuração (COOKIE_CONSENT=off).' : 'Os pixels só carregam depois que o visitante aceita a medição.'),
+      tiktokEventsItem(env),
       tiktokAdsItem(env),
       item('leads', 'Cadastro de leads (sem login)', 'Anúncios e medição', 'ligado', 'Formulário "Receba ofertas" no rodapé da loja. Os contatos aparecem em Marketing → Leads.'),
       item('utm', 'Campanhas (UTM)', 'Anúncios e medição', 'ligado', 'A loja guarda a campanha do link do anúncio por 30 dias e grava no pedido.'),
@@ -69,6 +71,14 @@ export function integrationStatus({ env = process.env, checkout = {}, stripe = {
       item('catalogo', 'Catálogo (Google Drive)', 'Loja', 'atencao', 'Sem sincronização automática: os produtos são cadastrados no painel ou importados por CSV.'),
     ],
   };
+}
+
+function tiktokEventsItem(env) {
+  const c = tiktokEventsConfig(env), nome = 'TikTok: Events API (servidor)';
+  if (!c) return item('tiktok_eventos', nome, 'Anúncios e medição', 'desligado', 'Opcional. No TikTok Events Manager, abra o pixel → Configurações → gere o token da Events API, cadastre TIKTOK_EVENTS_ACCESS_TOKEN na Vercel e publique a loja de novo.');
+  if (c.error) return item('tiktok_eventos', nome, 'Anúncios e medição', 'atencao', c.error);
+  return item('tiktok_eventos', nome, 'Anúncios e medição', 'ligado', 'Token configurado. Visualização de produto, carrinho, início de checkout e compra paga também saem do servidor para o mesmo pixel (só de quem aceitou os cookies).' +
+    (c.testCode ? ' Modo de teste ligado (TIKTOK_EVENTS_TEST_CODE): os eventos aparecem em Test Events. Apague a variável depois de conferir.' : ''));
 }
 
 function tiktokAdsItem(env) {

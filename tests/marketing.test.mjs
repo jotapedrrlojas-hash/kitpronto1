@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { PGlite } from '@electric-sql/pglite';
 import { createFunnel, parseFunnelEvent } from '../server/funil.mjs';
-import { parseUtm, encodeUtm, decodeUtm, captureUtm, attributionRecorder, UTM_COOKIE } from '../server/atribuicao.mjs';
+import { parseUtm, encodeUtm, decodeUtm, captureUtm, attributionRecorder, UTM_COOKIE, CLICK_COOKIE, parseClick, decodeClick, encodeClick } from '../server/atribuicao.mjs';
 import { integrationStatus, reportIntegrations } from '../server/integracoes.mjs';
 import { applyPanelPixels, analytics } from '../server/store-config.mjs';
 
@@ -57,6 +57,29 @@ test('utm cookie is set on landing and the order gets the campaign', async (t) =
   assert.equal(await record(o.id, { headers: {} }), false, 'no campaign, nothing recorded');
   const { rows: [a] } = await db.query('SELECT utm_source, utm_medium, utm_campaign, utm_content, utm_term FROM sports.order_attribution WHERE order_id = $1', [o.id]);
   assert.deepEqual(a, { utm_source: 'meta', utm_medium: 'cpc', utm_campaign: 'black-friday', utm_content: 'video-1', utm_term: null });
+});
+
+test('ad click: ad id and click ids are kept with the click time and recorded with the order (migration 050)', async (t) => {
+  const { db } = await setup(t);
+  assert.equal(parseClick({}), null);
+  assert.deepEqual(parseClick({ ttclid: 'E.C.P.abc', utm_id: '1790001', fbclid: 'bad id!' }, 5), { t: 5, ad: '1790001', tt: 'E.C.P.abc' });
+  assert.deepEqual(parseClick({ utm_source: 'tiktok', utm_campaign: 'x', utm_id: '__CID__' }, 7), { t: 7 }, 'unfilled macro is ignored');
+  assert.deepEqual(decodeClick(encodeClick({ t: 9, ad: '12', g: 'Cj0K' })), { t: 9, ad: '12', g: 'Cj0K' });
+  assert.equal(decodeClick('ad=1'), null);
+
+  const app = express().use(captureUtm).get('/', (_q, r) => r.send('ok'));
+  const server = app.listen(0);
+  t.after(() => server.close());
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/?utm_source=tiktok&utm_campaign=lancamento&utm_content=Video%201&utm_id=1790001&ttclid=E.C.P.abc`);
+  const cookies = res.headers.getSetCookie();
+  assert.equal(cookies.length, 2);
+  assert.ok(cookies[1].startsWith(CLICK_COOKIE + '=') && /HttpOnly/.test(cookies[1]));
+  const { rows: [o] } = await db.query("INSERT INTO sports.orders (status, subtotal_cents, shipping_cents) VALUES ('awaiting_payment', 19990, 0) RETURNING id");
+  const record = attributionRecorder(db, { log: () => {} });
+  assert.equal(await record(o.id, { headers: { cookie: cookies.map((c) => c.split(';')[0]).join('; ') } }), true);
+  const { rows: [a] } = await db.query('SELECT utm_content, ad_id, ttclid, fbclid, clicked_at FROM sports.order_attribution WHERE order_id = $1', [o.id]);
+  assert.deepEqual([a.utm_content, a.ad_id, a.ttclid, a.fbclid], ['Video 1', '1790001', 'E.C.P.abc', null]);
+  assert.ok(Math.abs(new Date(a.clicked_at).getTime() - Date.now()) < 60_000);
 });
 
 test('campaigns: create with validation, visits and paid revenue per campaign, unregistered campaigns, roles', async (t) => {
