@@ -1,7 +1,7 @@
 // Editar vários produtos de uma vez: preço (vale para todas as numerações do produto) e descrição, em uma tabela só.
 // Ferramentas para os marcados: mesmo preço, ajuste em %, mesma descrição (substituir ou acrescentar) e trocar um trecho.
 // Também publica ou volta para rascunho os marcados (migração 029). Lê e salva pela função sc_editar_lote. Ou salva tudo, ou nada.
-import { esc, icon, num, brl, badge, cabecalho, carregando, confirmar, empty } from './ui.js';
+import { esc, icon, num, brl, badge, cabecalho, carregando, confirmar, empty, skeleton } from './ui.js';
 import { resumoAvisos } from './conferencia.mjs';
 import { CATEGORIAS } from './produtos.js';
 
@@ -28,7 +28,7 @@ export async function editarLote(box, ctx) {
     `<a class="btn btn--secondary" href="#/produtos">${icon('box', 16)} Voltar para Produtos</a>`) +
     `<section class="card"><form class="toolbar" data-filtro><label class="search">${icon('search', 18)}<input name="busca" type="search" maxlength="100" placeholder="Nome, identificador, marca ou SKU" value="${esc(filtro.busca)}" aria-label="Buscar produtos"></label>` +
     sel('categoria', 'Categoria', [['', 'Todas as categorias'], ...CATEGORIAS]) + sel('situacao', 'Situação', [['', 'Todas as situações'], ['publicado', 'Publicados'], ['rascunho', 'Rascunhos']]) +
-    `<button class="btn btn--primary">${icon('filter', 16)} Filtrar</button></form></section><div data-lista class="mt-2"><div class="card"><div class="card-body muted">Carregando produtos…</div></div></div>`;
+    `<button class="btn btn--primary">${icon('filter', 16)} Filtrar</button></form></section><div data-lista class="mt-2"><div class="card"><div class="card-body">${skeleton('linhas', { linhas: 6 })}</div></div></div>`;
   const listaBox = box.querySelector('[data-lista]');
   const alterados = () => lista.filter((p) => p.precoMudou || p.descMudou || p.pubMudou);
   const podePublicar = PUBLICAM.includes(ctx.role);

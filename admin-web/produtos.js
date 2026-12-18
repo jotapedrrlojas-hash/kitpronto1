@@ -1,6 +1,6 @@
 // Produtos: listagem com foto, preço e estoque (migração 018), filtros, cadastro em rascunho, edição por seções
 // (dados, numerações/SKUs com preço e saldo, imagens, publicação). Sem a 018, cai na listagem antiga.
-import { esc, icon, brl, num, badge, cabecalho, tabelaViva, paginacao, painelLateral, carregando, confirmar, empty, campo } from './ui.js';
+import { esc, icon, brl, num, badge, cabecalho, tabelaViva, paginacao, painelLateral, carregando, confirmar, empty, campo, skeleton } from './ui.js';
 import { escolherProdutos } from './seletor-produtos.js';
 import { podeImportarPastas } from './importar-pastas.js';
 import { podeEditarLote } from './editar-lote.js';
@@ -123,7 +123,7 @@ async function editor(p, ctx, abaInicial = 'dados') {
   let mudou = false, aba = abaInicial;
   const abas = [['dados', 'Dados'], ['skus', 'Numerações e preços'], ['imagens', 'Imagens'], ['cores', 'Cores'], ['publicacao', 'Publicação']];
   const desenhar = async () => {
-    d.corpo.innerHTML = `<div class="tabs" role="tablist">${abas.map(([k, t]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${aba === k}">${t}</button>`).join('')}</div><div data-painel><div class="sk"></div></div>`;
+    d.corpo.innerHTML = `<div class="tabs" role="tablist">${abas.map(([k, t]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${aba === k}">${t}</button>`).join('')}</div><div data-painel>${skeleton('detalhe')}</div>`;
     for (const b of d.corpo.querySelectorAll('[data-aba]')) b.onclick = async () => {
       if (d.sujo?.() && !(await confirmar({ titulo: 'Descartar alterações?', texto: 'Há alterações não salvas nesta aba.', ok: 'Descartar', perigo: true }))) return;
       aba = b.dataset.aba; desenhar();

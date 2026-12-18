@@ -1,7 +1,7 @@
 // Clientes (migração 035, sc_dados_clientes): contato, endereço de entrega e histórico de pedidos de cada cliente.
 // Os dados vêm dos pedidos feitos na loja (migração 034 liga cada pedido ao cliente pelo e-mail).
 // Cada abertura de cliente fica registrada na auditoria. Sem a migração 035, cai na lista simples antiga.
-import { esc, icon, brl, num, badgePedido, dataHora, relativo, cabecalho, tabelaViva, paginacao, painelLateral, empty, carregando } from './ui.js';
+import { esc, icon, brl, num, badgePedido, dataHora, relativo, cabecalho, tabelaViva, paginacao, painelLateral, empty, carregando, skeleton } from './ui.js';
 import { listaGestao } from './gestao.js';
 
 const call = (ctx, acao, dados = {}) => ctx.request('/rest/v1/rpc/sc_dados_clientes', { acao, dados });
@@ -61,7 +61,7 @@ export async function clientes(box, ctx) {
 
 async function detalhe(c, ctx) {
   const d = painelLateral({ titulo: c.nome || 'Cliente', subtitulo: esc(c.email), largura: 'md' });
-  d.corpo.innerHTML = '<div class="sk"></div><div class="sk"></div>';
+  d.corpo.innerHTML = skeleton('detalhe');
   let info;
   try { info = await call(ctx, 'detalhe', { id: c.id }); }
   catch (e) { d.corpo.innerHTML = empty({ icone: 'alert', titulo: 'Não foi possível carregar o cliente', texto: esc(e.message) }); return; }

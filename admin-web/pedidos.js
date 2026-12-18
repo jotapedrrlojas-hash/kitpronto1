@@ -1,6 +1,6 @@
 // Pedidos: lista com busca, filtro por situação e paginação; detalhes em painel lateral com itens, totais,
 // preparação e envio (sc_envio grava o histórico que o cliente vê no rastreio). Nada é inventado.
-import { esc, icon, brl, badge, badgePedido, pagamentoDoPedido, situacoesPedido, dataHora, cabecalho, tabelaViva, paginacao, painelLateral, carregando, confirmar, empty } from './ui.js';
+import { esc, icon, brl, badge, badgePedido, pagamentoDoPedido, situacoesPedido, dataHora, cabecalho, tabelaViva, paginacao, painelLateral, carregando, confirmar, empty, skeleton } from './ui.js';
 import { compradorDoPedido, contatoHtml } from './clientes.js';
 import { novoPedidoManual } from './pedido-manual.js';
 import { contagensFilas, chipsFilas, explicacaoFila, listarFila, ultimaConsultaHtml, detalheFila, cobrancasHtml, remessaHtml, ligarPostagem } from './pedidos-filas.js';
@@ -70,7 +70,7 @@ export async function pedidos(box, ctx) {
 
 async function detalhe(p, ctx) {
   const d = painelLateral({ titulo: 'Pedido #' + p.numero, subtitulo: esc(dataHora(p.criado)) + ' · ' + badgePedido(p.status), largura: 'md' });
-  d.corpo.innerHTML = '<div class="sk"></div><div class="sk"></div>';
+  d.corpo.innerHTML = skeleton('detalhe');
   let info;
   let comprador = null, fila = null;
   try { [info, comprador, fila] = await Promise.all([ctx.rpc('detalhe_pedido', { numero: p.numero }), compradorDoPedido(ctx, p.numero), detalheFila(ctx, p.numero)]); }

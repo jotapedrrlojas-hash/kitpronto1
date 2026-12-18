@@ -39,6 +39,14 @@ const vitrinistas = ['superadmin', 'store_admin', 'gerente', 'marketing'];
 const tem = (v) => (c) => c.access.includes(v);
 const perfil = (...r) => (c) => r.includes(c.role);
 
+// Formato do esqueleto de carregamento de cada tela (padrão: tabela).
+export const ESQUELETOS = {
+  resumo: 'dashboard', relatorios: 'dashboard', trafego: 'dashboard', funil: 'dashboard', financeiro: 'dashboard',
+  banners: 'cartoes', 'clientes-receberam': 'cartoes', avaliacoes: 'cartoes', colecoes: 'cartoes', arquivos: 'cartoes',
+  notificacoes: 'formulario', seguranca: 'formulario', integracoes: 'formulario', conversao: 'formulario', vitrine: 'formulario', home: 'formulario',
+  ferramentas: 'formulario', 'gerar-pix': 'formulario', 'importar-pastas': 'formulario', importacao: 'formulario', brindes: 'formulario', promocoes: 'formulario', saude: 'formulario',
+};
+
 export const VIEWS = [
   { id: 'resumo', titulo: 'Dashboard', grupo: 'Visão geral', icone: 'dashboard', termos: 'inicio indicadores vendas', pode: tem('resumo'), render: dashboard },
   { id: 'notificacoes', titulo: 'Notificações no celular', grupo: 'Visão geral', icone: 'bell', termos: 'push celular alerta aviso venda lead resumo app instalar pwa', pode: () => true, render: notificacoes },

@@ -1,4 +1,5 @@
 // Componentes visuais compartilhados do painel (sem dependências; compatível com a CSP: nada de estilo inline).
+import { escalaY, rotulosX } from './graficos-calc.mjs';
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 export const brl = (c) => (Number(c || 0) / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export const num = (n) => Number(n || 0).toLocaleString('pt-BR');
@@ -99,7 +100,29 @@ export const badgePedido = (s) => { const [t, tom] = situacoesPedido[s] || [s, '
 export function empty({ icone = 'info', titulo, texto = '', acao = '' }) {
   return `<div class="empty">${icon(icone, 28)}<h3>${esc(titulo)}</h3>${texto ? `<p>${texto}</p>` : ''}${acao}</div>`;
 }
-export const skeleton = (linhas = 6) => `<div class="skeleton-page" aria-busy="true" aria-label="Carregando">${'<div class="sk sk--head"></div>'}${'<div class="sk"></div>'.repeat(linhas)}</div>`;
+/**
+ * Esqueleto de carregamento no formato do conteúdo que vai chegar.
+ * tipo: 'dashboard' (cartões + gráfico), 'tabela' (busca + linhas), 'cartoes' (grade), 'formulario' (campos),
+ * 'detalhe' (painel lateral) ou 'linhas' (só linhas de tabela, para um pedaço da tela). Número = formato antigo.
+ */
+export function skeleton(tipo = 'tabela', { linhas = 6 } = {}) {
+  const sk = (c) => `<i class="sk ${c}"></i>`;
+  const caixa = (t, c) => `<div class="skeleton-page skeleton-page--${t}" aria-busy="true" aria-label="Carregando">${c}</div>`;
+  const cabeca = sk('sk--head') + sk('sk--sub');
+  const linha = (i) => `<div class="sk-row">${sk('sk--avatar')}${sk('sk--c' + (1 + (i % 3)))}${sk('sk--c4')}${sk('sk--pill')}</div>`;
+  const tabelaSk = (n) => `<div class="sk-card">${sk('sk--toolbar')}${Array.from({ length: n }, (_, i) => linha(i)).join('')}</div>`;
+  if (typeof tipo === 'number') return caixa('tabela', cabeca + tabelaSk(tipo));
+  if (tipo === 'linhas') return caixa('linhas', Array.from({ length: linhas }, (_, i) => linha(i)).join(''));
+  if (tipo === 'dashboard') {
+    const kpi = `<div class="sk-card sk-kpi">${sk('sk--c2')}${sk('sk--big')}${sk('sk--spark')}</div>`;
+    return caixa('dashboard', cabeca + `<div class="sk-card">${sk('sk--c1')}${[0, 1, 2].map(linha).join('')}</div>` +
+      `<div class="sk-kpis">${kpi.repeat(4)}</div><div class="sk-grid"><div class="sk-card">${sk('sk--c2')}${sk('sk--chart')}</div><div class="sk-card">${sk('sk--c3')}${[0, 1, 2, 3].map(linha).join('')}</div></div>`);
+  }
+  if (tipo === 'cartoes') return caixa('cartoes', cabeca + `<div class="sk-cards">${`<div class="sk-card">${sk('sk--thumb')}${sk('sk--c1')}${sk('sk--c3')}</div>`.repeat(6)}</div>`);
+  if (tipo === 'formulario') return caixa('formulario', cabeca + `<div class="sk-card">${`<div class="sk-field">${sk('sk--label')}${sk('sk--input')}</div>`.repeat(4)}${sk('sk--btn')}</div>`);
+  if (tipo === 'detalhe') return caixa('detalhe', `<div class="sk-field">${sk('sk--c1')}${sk('sk--c3')}</div>` + [0, 1, 2].map(linha).join('') + `<div class="sk-field">${sk('sk--label')}${sk('sk--input')}</div>`);
+  return caixa('tabela', cabeca + tabelaSk(linhas));
+}
 
 /* ------------------------------------------------------------ Avisos (toasts) */
 export function toast(texto, tipo = 'info') {
@@ -245,4 +268,152 @@ export function graficoBarras(pontos, { formato = (v) => v } = {}) {
   }).join('');
   const linhas = [0.25, 0.5, 0.75, 1].map((f) => { const y = (H - pad.b - (H - pad.t - pad.b) * f).toFixed(1); return `<line x1="0" x2="${W}" y1="${y}" y2="${y}"/>`; }).join('');
   return `<figure class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gráfico de barras: máximo ${esc(formato(max))}"><g class="grid">${linhas}</g>${barras}</svg><figcaption>Máximo do período: <b>${esc(formato(max))}</b></figcaption></figure>`;
+}
+
+
+/* ------------------------------------------------------------ Gráfico de linha (Dashboard)
+   O HTML sai com um marcador; ligarGraficos(raiz) desenha o SVG na largura real (texto nítido no celular),
+   redesenha ao mudar o tamanho e liga a dica (mouse, toque e setas do teclado). Posição da dica por CSSOM,
+   permitido pela CSP (style-src 'self' só bloqueia atributos style no HTML). */
+const graficosPendentes = new Map();
+let seqGrafico = 0;
+/**
+ * pontos: [{ rotulo (eixo X), data (texto da dica), valor, anterior?, dataAnterior? }]
+ * opções: formato (valor da dica), formatoEixo (rótulo do eixo Y), titulo (para leitores de tela).
+ */
+export function graficoLinha(pontos, { formato = (v) => v, formatoEixo = formato, titulo = 'Gráfico' } = {}) {
+  if (!pontos.length || pontos.every((p) => !p.valor)) return empty({ icone: 'chart', titulo: 'Sem receita no período', texto: 'Quando houver pagamentos confirmados, o gráfico aparece aqui.' });
+  const id = 'gl' + (++seqGrafico);
+  const temAnterior = pontos.some((p) => p.anterior != null);
+  graficosPendentes.set(id, { pontos, formato, formatoEixo, temAnterior });
+  const total = pontos.reduce((s, p) => s + p.valor, 0), totalAnt = pontos.reduce((s, p) => s + (p.anterior || 0), 0);
+  const resumo = `${titulo}: ${formato(total)} no período` + (temAnterior ? `, contra ${formato(totalAnt)} no período anterior` : '') + '. Use as setas para ver cada ponto.';
+  return `<figure class="chart-linha" data-grafico="${id}" tabindex="0" aria-label="${esc(resumo)}">` +
+    `<div class="chart-legenda" aria-hidden="true"><span class="leg leg--atual">Este período</span>${temAnterior ? '<span class="leg leg--anterior">Período anterior</span>' : ''}</div>` +
+    `<div class="chart-area" data-area></div><div class="chart-dica" data-dica hidden></div></figure>`;
+}
+
+export function ligarGraficos(raiz) {
+  for (const fig of raiz.querySelectorAll('[data-grafico]')) {
+    const d = graficosPendentes.get(fig.dataset.grafico);
+    if (!d) continue;
+    graficosPendentes.delete(fig.dataset.grafico);
+    montarGraficoLinha(fig, d);
+  }
+}
+
+function montarGraficoLinha(fig, { pontos, formato, formatoEixo, temAnterior }) {
+  const area = fig.querySelector('[data-area]'), dica = fig.querySelector('[data-dica]');
+  const n = pontos.length, gid = fig.dataset.grafico + '-g';
+  let geo = null, atual = null, largura = 0;
+  const caminho = (pts) => pts.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1)).join('');
+  const desenhar = () => {
+    const W = Math.max(Math.round(area.clientWidth), 240);
+    if (W === largura) return;
+    largura = W;
+    const H = W < 520 ? 210 : 260;
+    const maximo = Math.max(...pontos.map((p) => Math.max(p.valor, p.anterior || 0)));
+    const { topo, marcas } = escalaY(maximo);
+    const rotY = marcas.map((m) => formatoEixo(m));
+    const pad = { t: 10, r: 14, b: 28, l: Math.ceil(Math.max(...rotY.map((r) => String(r).length)) * 6.4) + 12 };
+    const pw = W - pad.l - pad.r, ph = H - pad.t - pad.b;
+    const x = (i) => pad.l + (n === 1 ? pw / 2 : (i * pw) / (n - 1));
+    const y = (v) => pad.t + ph * (1 - v / topo);
+    geo = { x, y, W, H, pad };
+    const grade = marcas.map((m, i) => `<line class="gl-grade" x1="${pad.l}" x2="${W - pad.r}" y1="${y(m).toFixed(1)}" y2="${y(m).toFixed(1)}"/>` +
+      `<text class="gl-eixo" x="${pad.l - 8}" y="${(y(m) + 4).toFixed(1)}" text-anchor="end">${esc(rotY[i])}</text>`).join('');
+    const ix = rotulosX(n, pw, Math.max(...pontos.map((p) => String(p.rotulo).length)) * 6.6 + 18);
+    const eixoX = ix.map((i) => `<text class="gl-eixo" x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="${n > 1 && i === 0 ? 'start' : n > 1 && i === n - 1 ? 'end' : 'middle'}">${esc(pontos[i].rotulo)}</text>`).join('');
+    const pts = pontos.map((p, i) => [x(i), y(p.valor)]);
+    const ant = temAnterior ? pontos.map((p, i) => [x(i), y(p.anterior || 0)]) : [];
+    const base = y(0).toFixed(1);
+    const areaD = n > 1 ? caminho(pts) + `L${pts[n - 1][0].toFixed(1)} ${base}L${pts[0][0].toFixed(1)} ${base}Z` : '';
+    const ultimo = pts[n - 1];
+    area.innerHTML = `<svg class="gl" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true" focusable="false">` +
+      `<defs><linearGradient id="${gid}" x1="0" x2="0" y1="0" y2="1"><stop class="gl-stop1" offset="0"/><stop class="gl-stop2" offset="1"/></linearGradient></defs>` +
+      grade + eixoX +
+      (ant.length > 1 ? `<path class="gl-anterior" d="${caminho(ant)}"/>` : '') +
+      (areaD ? `<path class="gl-area" fill="url(#${gid})" d="${areaD}"/>` : '') +
+      (n > 1 ? `<path class="gl-linha" d="${caminho(pts)}"/>` : '') +
+      `<circle class="gl-fim" cx="${ultimo[0].toFixed(1)}" cy="${ultimo[1].toFixed(1)}" r="4"/>` +
+      `<g class="gl-foco" data-foco hidden><line class="gl-guia" y1="${pad.t}" y2="${H - pad.b}"/>${temAnterior ? '<circle class="gl-ponto-ant" r="4"/>' : ''}<circle class="gl-ponto" r="5"/></g></svg>`;
+    if (atual != null) mostrar(atual);
+  };
+  const pct = (a, b) => (b ? Math.round(((a - b) / Math.abs(b)) * 100) : null);
+  const mostrar = (i) => {
+    if (!geo) return;
+    atual = Math.max(0, Math.min(n - 1, i));
+    const p = pontos[atual], cx = geo.x(atual);
+    const foco = area.querySelector('[data-foco]');
+    foco.removeAttribute('hidden');
+    const guia = foco.querySelector('.gl-guia'); guia.setAttribute('x1', cx); guia.setAttribute('x2', cx);
+    const ponto = foco.querySelector('.gl-ponto'); ponto.setAttribute('cx', cx); ponto.setAttribute('cy', geo.y(p.valor));
+    const pa = foco.querySelector('.gl-ponto-ant'); if (pa) { pa.setAttribute('cx', cx); pa.setAttribute('cy', geo.y(p.anterior || 0)); }
+    const d = temAnterior ? pct(p.valor, p.anterior || 0) : null;
+    dica.innerHTML = `<b>${esc(p.data || p.rotulo)}</b><span class="dica-linha"><i class="leg leg--atual"></i>${esc(formato(p.valor))}</span>` +
+      (temAnterior ? `<span class="dica-linha dica-linha--ant"><i class="leg leg--anterior"></i>${esc(formato(p.anterior || 0))}${p.dataAnterior ? ` <small>(${esc(p.dataAnterior)})</small>` : ''}</span>` +
+        (d == null ? '<small class="dica-sem">Sem venda no período anterior para comparar</small>' : `<span class="variacao variacao--${d >= 0 ? 'bom' : 'ruim'}">${d >= 0 ? '▲' : '▼'} ${Math.abs(d)}%</span>`) : '');
+    dica.hidden = false;
+    const larg = dica.offsetWidth, alt = dica.offsetHeight;
+    let esq = cx + 14;
+    if (esq + larg > geo.W - 4) esq = cx - larg - 14;
+    dica.style.setProperty('left', Math.max(4, esq) + 'px');
+    dica.style.setProperty('top', Math.max(0, Math.min(geo.H - alt, geo.y(p.valor) - alt / 2)) + 'px');
+  };
+  const esconder = () => { atual = null; dica.hidden = true; area.querySelector('[data-foco]')?.setAttribute('hidden', ''); };
+  const indice = (e) => {
+    const r = area.getBoundingClientRect(), px = e.clientX - r.left;
+    const { pad, W } = geo;
+    return n === 1 ? 0 : Math.round(((px - pad.l) / (W - pad.l - pad.r)) * (n - 1));
+  };
+  area.addEventListener('pointermove', (e) => { if (geo) mostrar(indice(e)); });
+  area.addEventListener('pointerdown', (e) => { if (geo) mostrar(indice(e)); });
+  area.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') esconder(); });
+  fig.addEventListener('keydown', (e) => {
+    const mapa = { ArrowLeft: -1, ArrowRight: 1 };
+    if (e.key in mapa) { e.preventDefault(); mostrar((atual ?? n - 1) + (atual == null ? 0 : mapa[e.key])); }
+    else if (e.key === 'Home') { e.preventDefault(); mostrar(0); }
+    else if (e.key === 'End') { e.preventDefault(); mostrar(n - 1); }
+    else if (e.key === 'Escape') esconder();
+  });
+  fig.addEventListener('focusout', (e) => { if (!fig.contains(e.relatedTarget)) esconder(); });
+  // Toque fora do gráfico fecha a dica no celular.
+  const fora = (e) => { if (!fig.isConnected) { document.removeEventListener('pointerdown', fora); return; } if (!fig.contains(e.target)) esconder(); };
+  document.addEventListener('pointerdown', fora, { passive: true });
+  desenhar();
+  if ('ResizeObserver' in window) { const ro = new ResizeObserver(() => { if (!fig.isConnected) { ro.disconnect(); return; } desenhar(); }); ro.observe(area); }
+}
+
+/** Mini-gráfico de tendência (sem eixos). A cor vem do cartão (currentColor). */
+export function sparkline(valores, { rotulo = '' } = {}) {
+  const v = (valores ?? []).map(Number).filter(Number.isFinite);
+  if (v.length < 2) return '';
+  const W = 100, H = 30, min = Math.min(...v), max = Math.max(...v), faixa = max - min;
+  // Sem variação: linha reta embaixo (zero) ou no meio (valor constante).
+  const pts = v.map((y, i) => [(i * W) / (v.length - 1), faixa ? 3 + (H - 6) * (1 - (y - min) / faixa) : max === 0 ? H - 2 : H / 2]);
+  const linha = pts.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(2) + ' ' + y.toFixed(2)).join('');
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(rotulo)}"><path class="spark-area" d="${linha}L${W} ${H}L0 ${H}Z"/><path class="spark-linha" d="${linha}" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+/** Barra de valor com a linha da meta (ex.: ROAS). */
+export function medidorMeta(valor, meta) {
+  const topo = Math.max(meta * 1.5, Number(valor) || 0, 0.01);
+  const v = Math.min(100, ((Number(valor) || 0) / topo) * 100), m = (meta / topo) * 100;
+  return `<svg class="meta-medidor" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true"><rect class="meta-trilho" x="0" y="3" width="100" height="4"/>` +
+    `<rect class="meta-valor" x="0" y="3" width="${v.toFixed(2)}" height="4"/><line class="meta-linha" x1="${m.toFixed(2)}" x2="${m.toFixed(2)}" y1="0" y2="10" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
+/** Barra horizontal de proporção. itens: [{ fracao (0–1), tom: success|warning|danger|info|neutral }]. */
+export function barraProporcao(itens) {
+  let x = 0;
+  const partes = itens.map((p) => { const w = p.fracao * 100, r = `<rect class="prop prop--${esc(p.tom || 'neutral')}" x="${x.toFixed(3)}" y="0" width="${w.toFixed(3)}" height="10"/>`; x += w; return r; }).join('');
+  return `<svg class="prop-barra" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">${partes}</svg>`;
+}
+
+/** Selo de variação contra o período anterior. inverso: subir é ruim (custos). */
+export function seloVariacao(pct, { inverso = false } = {}) {
+  if (pct == null) return '';
+  if (pct === 0) return '<span class="variacao variacao--neutra" title="Igual ao período anterior">= 0%</span>';
+  const bom = inverso ? pct < 0 : pct > 0;
+  return `<span class="variacao variacao--${bom ? 'bom' : 'ruim'}" title="Em relação ao período anterior">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct)}%</span>`;
 }
