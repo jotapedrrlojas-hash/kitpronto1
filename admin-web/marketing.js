@@ -266,10 +266,12 @@ function secaoTikTok(ads, ctx) {
 const semMigracaoAds = `<div class="notice notice--warning">${icon('alert', 18)}<div>Rode a migração <span class="mono">031_leads_tiktok_ads.sql</span> no SQL Editor do Supabase para ver as métricas do TikTok Ads e os leads por campanha.</div></div>`;
 
 export async function campanhasUtm(box, ctx) {
-  let d, ads, ld;
+  let d, ads, ld, cs;
   try {
-    [d, ads, ld] = await Promise.all([call(ctx, 'campanhas', { dias: periodo }),
-      ctx.request('/rest/v1/rpc/sc_ads', { acao: 'tiktok', dados: { dias: periodo } }).catch(() => null), resumoLeads(ctx, periodo)]);
+    [d, ads, ld, cs] = await Promise.all([call(ctx, 'campanhas', { dias: periodo }),
+      ctx.request('/rest/v1/rpc/sc_ads', { acao: 'tiktok', dados: { dias: periodo } }).catch(() => null), resumoLeads(ctx, periodo),
+      // Gasto por campanha (TikTok sincronizado + gasto manual), migração 055. Sem ela, as colunas de custo ficam fora.
+      ctx.request('/rest/v1/rpc/sc_custos_campanha', { dados: { dias: periodo } }).catch(() => null)]);
   } catch (err) {
     if (!ctx.ativo()) return;
     box.innerHTML = cabecalho('Campanhas (UTM)', 'Links de anúncio e resultado por campanha.') + semMigracao;
@@ -279,13 +281,17 @@ export async function campanhasUtm(box, ctx) {
   const leadsPor = new Map((ld?.por_campanha || []).map((c) => [c.utm_campaign, c.leads]));
   const conhecidas = ['tiktok', 'meta', 'google'];
   const daPlat = (c) => !filtroPlat || (filtroPlat === 'outras' ? !conhecidas.includes(c.plataforma) : c.plataforma === filtroPlat);
-  const lista = d.campanhas.filter(daPlat).map((c) => ({ ...c, leads: leadsPor.get(c.utm_campaign) || 0 })), ativas = lista.filter((c) => c.ativa);
-  const outras = d.outras.filter(() => !filtroPlat || filtroPlat === 'outras').map((o) => ({ ...o, leads: leadsPor.get(o.utm_campaign) || 0 }));
-  const tot = ativas.reduce((a, c) => ({ visitas: a.visitas + c.visitas, pagos: a.pagos + c.pagos, leads: a.leads + c.leads, receita: a.receita + Number(c.receita_centavos) }), { visitas: 0, pagos: 0, leads: 0, receita: 0 });
+  const custos = cs?.custos ?? null, gastoDe = (u) => Number(custos?.[u]?.total || 0);
+  const lista = d.campanhas.filter(daPlat).map((c) => ({ ...c, leads: leadsPor.get(c.utm_campaign) || 0, gasto: gastoDe(c.utm_campaign) })), ativas = lista.filter((c) => c.ativa);
+  const outras = d.outras.filter(() => !filtroPlat || filtroPlat === 'outras').map((o) => ({ ...o, leads: leadsPor.get(o.utm_campaign) || 0, gasto: gastoDe(o.utm_campaign) }));
+  const tot = ativas.reduce((a, c) => ({ visitas: a.visitas + c.visitas, pagos: a.pagos + c.pagos, leads: a.leads + c.leads, receita: a.receita + Number(c.receita_centavos), gasto: a.gasto + c.gasto }), { visitas: 0, pagos: 0, leads: 0, receita: 0, gasto: 0 });
+  // Custo por pedido pago = investimento ÷ pedidos pagos da campanha no período. Sem venda, mostra o gasto "sem venda".
+  const cpp = (c) => (!custos ? '' : `<td class="num">${c.gasto ? esc(brl(c.gasto)) : '—'}</td><td class="num strong">${c.gasto && c.pagos ? esc(brl(Math.round(c.gasto / c.pagos))) : c.gasto ? '<span class="text-warning">sem venda</span>' : '—'}</td>`);
+  const cabCusto = custos ? '<th class="num">Investimento</th><th class="num">Custo por pedido pago</th>' : '';
   const plat = (c) => PLATAFORMAS[c.plataforma]?.nome || c.origem || '—';
   const linhaCampanha = (c) => `<tr${c.ativa ? '' : ' class="is-off"'}><td class="cell-first"><b>${esc(c.nome)}</b><br><small class="muted">${esc(plat(c))}${c.utm_campaign ? ' · <span class="mono">' + esc(c.utm_campaign) + '</span>' : ''}</small>${c.ativa ? '' : ' ' + badge('Arquivada', 'neutral')}</td>` +
     `<td class="num">${num(c.visitas)}</td><td class="num">${num(c.leads)}</td><td class="num">${num(c.pedidos)}</td><td class="num">${num(c.pagos)}</td><td class="num strong">${esc(brl(c.receita_centavos))}</td>` +
-    `<td class="num">${pct(c.pagos, c.visitas)}</td><td class="num">${c.pagos ? esc(brl(Math.round(c.receita_centavos / c.pagos))) : '—'}</td>` +
+    `<td class="num">${pct(c.pagos, c.visitas)}</td><td class="num">${c.pagos ? esc(brl(Math.round(c.receita_centavos / c.pagos))) : '—'}</td>` + cpp(c) +
     `<td class="acoes">${c.utm_campaign ? `<button type="button" class="btn btn--secondary btn--sm" data-link="${c.id}">${icon('external', 14)} Link</button>` : '<small class="muted">Sem identificador</small>'}` +
     `<button type="button" class="btn btn--ghost btn--sm" data-arquivar="${c.id}" data-ativa="${c.ativa}">${c.ativa ? 'Arquivar' : 'Reativar'}</button></td></tr>`;
 
@@ -295,15 +301,16 @@ export async function campanhasUtm(box, ctx) {
     `<div class="chips" role="group" aria-label="Plataforma">${FILTROS.map(([k, t]) => `<button type="button" class="chip" data-plat-filtro="${k}" aria-pressed="${k === filtroPlat}">${esc(t)}</button>`).join('')}</div></div>` +
     `<section class="kpis mt-2">` +
       [['Visitas de campanhas', num(tot.visitas), 'visitantes únicos por dia'], ['Leads de campanhas', num(tot.leads), pct(tot.leads, tot.visitas) + ' das visitas'], ['Pedidos pagos', num(tot.pagos), 'de quem chegou por campanha'],
-        ['Receita de campanhas', brl(tot.receita), 'pedidos pagos no período'], ['Conversão', pct(tot.pagos, tot.visitas), 'pedidos pagos ÷ visitas']]
+        ['Receita de campanhas', brl(tot.receita), 'pedidos pagos no período'], ['Conversão', pct(tot.pagos, tot.visitas), 'pedidos pagos ÷ visitas'],
+        ...(custos ? [['Custo por pedido pago', tot.gasto && tot.pagos ? brl(Math.round(tot.gasto / tot.pagos)) : '—', tot.gasto ? brl(tot.gasto) + ' investidos ÷ ' + num(tot.pagos) + ' pago(s)' : 'sem gasto lançado no período']] : [])]
         .map(([t, v, s]) => `<article class="kpi"><span class="kpi-top">${esc(t)}</span><strong>${esc(v)}</strong><small class="muted">${esc(s)}</small></article>`).join('') + '</section>' +
     (!filtroPlat || filtroPlat === 'tiktok' ? secaoTikTok(ads, ctx) : '') +
-    `<section class="card mt-2"><div class="card-head"><div><h2>Suas campanhas</h2><p>Visitas vêm do contador anônimo da loja; pedidos e receita vêm dos pagamentos confirmados (último clique em até 30 dias).</p></div></div>` +
-    (lista.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Campanha</th><th class="num">Visitas</th><th class="num">Leads</th><th class="num">Pedidos</th><th class="num">Pagos</th><th class="num">Receita</th><th class="num">Conversão</th><th class="num">Ticket médio</th><th></th></tr></thead><tbody>${lista.map(linhaCampanha).join('')}</tbody></table></div>`
+    `<section class="card mt-2"><div class="card-head"><div><h2>Suas campanhas</h2><p>Visitas vêm do contador anônimo da loja; pedidos e receita vêm dos pagamentos confirmados (último clique em até 30 dias).${custos ? ' Investimento = gasto do TikTok sincronizado (campanha ligada ou com o mesmo nome) + gasto manual lançado em Tráfego pago com o mesmo identificador.' : ''}</p></div></div>` +
+    (lista.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Campanha</th><th class="num">Visitas</th><th class="num">Leads</th><th class="num">Pedidos</th><th class="num">Pagos</th><th class="num">Receita</th><th class="num">Conversão</th><th class="num">Ticket médio</th>${cabCusto}<th></th></tr></thead><tbody>${lista.map(linhaCampanha).join('')}</tbody></table></div>`
       : `<div class="card-body">${empty({ icone: 'megaphone', titulo: filtroPlat ? 'Nenhuma campanha desta plataforma' : 'Nenhuma campanha ainda', texto: 'Crie uma campanha, copie o link e cole no anúncio do TikTok ou da Meta.' })}</div>`) + '</section>' +
     (outras.length ? `<section class="card mt-2"><div class="card-head"><div><h2>Outras campanhas detectadas</h2><p>Links com UTM que chegaram à loja sem estar cadastrados aqui (ex.: criados direto no gerenciador de anúncios).</p></div></div>` +
-      `<div class="table-wrap"><table class="table"><thead><tr><th>utm_campaign</th><th class="num">Visitas</th><th class="num">Leads</th><th class="num">Pedidos</th><th class="num">Pagos</th><th class="num">Receita</th></tr></thead><tbody>` +
-      outras.map((o) => `<tr><td class="mono">${esc(o.utm_campaign)}</td><td class="num">${num(o.visitas)}</td><td class="num">${num(o.leads)}</td><td class="num">${num(o.pedidos)}</td><td class="num">${num(o.pagos)}</td><td class="num">${esc(brl(o.receita_centavos))}</td></tr>`).join('') + '</tbody></table></div></section>' : '') +
+      `<div class="table-wrap"><table class="table"><thead><tr><th>utm_campaign</th><th class="num">Visitas</th><th class="num">Leads</th><th class="num">Pedidos</th><th class="num">Pagos</th><th class="num">Receita</th>${cabCusto}</tr></thead><tbody>` +
+      outras.map((o) => `<tr><td class="mono">${esc(o.utm_campaign)}</td><td class="num">${num(o.visitas)}</td><td class="num">${num(o.leads)}</td><td class="num">${num(o.pedidos)}</td><td class="num">${num(o.pagos)}</td><td class="num">${esc(brl(o.receita_centavos))}</td>${cpp(o)}</tr>`).join('') + '</tbody></table></div></section>' : '') +
     `<div class="notice mt-2">${icon('info', 18)}<div>Para os anúncios otimizarem para vendas, configure também o pixel da Meta e do TikTok em <a href="#/integracoes">Integrações</a>. ${d.medindo_desde ? 'Visitas por campanha medidas desde ' + esc(new Date(d.medindo_desde + 'T12:00:00').toLocaleDateString('pt-BR')) + '.' : 'Ainda não chegou nenhuma visita por link de campanha.'}</div></div>`;
 
   box.querySelector('[data-nova]').onclick = () => novaCampanha(ctx, (c) => { ctx.recarregar(); mostrarLink(ctx, c); });

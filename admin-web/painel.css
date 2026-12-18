@@ -972,3 +972,15 @@ ol.pick-list { list-style: none; padding: 0; margin-inline: 0; }
 .pub-avisos { margin: 6px 0 0; padding-left: 18px; }
 .pub-avisos li + li { margin-top: 4px; }
 @media (max-width: 760px) { .cmp-grade { grid-template-columns: 1fr; } .cmp-fotos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* Fase 9: o que muda ao publicar a vitrine e números lado a lado nos relatórios */
+.publish-bar-texto { flex: 1 1 260px; min-width: 0; }
+.publish-bar-texto p { margin: 0; }
+.pub-mudancas { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: #D5DDEB; max-height: 140px; overflow-y: auto; }
+.pub-mudancas b { color: #fff; }
+.origem-receita { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.origem-receita article { border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--surface); }
+.origem-receita article.total { border-color: var(--border-strong); background: var(--surface-2); }
+.origem-receita strong { display: block; font-size: 1.35rem; margin: 4px 0; }
+.origem-receita p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+@media (max-width: 760px) { .origem-receita { grid-template-columns: 1fr; } }

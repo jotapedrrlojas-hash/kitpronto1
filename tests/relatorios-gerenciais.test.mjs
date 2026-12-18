@@ -106,7 +106,9 @@ test('stock, customers, coupons and abandoned checkouts', async (t) => {
   const k = await rpc(ids.dono, 'cupons', { inicio: hoje, fim: hoje });
   assert.deepEqual(k.lista.map((x) => [x.codigo, x.usos, x.pagos, x.desconto, x.receita]), [['INFLU10', 1, 1, 2000, 21500]]);
 
-  const a = await rpc(ids.atendimento, 'abandonados', { inicio: hoje, fim: hoje });
+  // Desde ontem: entre 0h e 2h (Brasília) o pedido cancelado "há 2 horas" ainda é de ontem.
+  const ontem = (await db.query("select ((now() at time zone 'America/Sao_Paulo')::date - 1)::text d")).rows[0].d;
+  const a = await rpc(ids.atendimento, 'abandonados', { inicio: ontem, fim: hoje });
   assert.equal(a.quantidade, 2, 'cancelled + Pix unpaid for 1 hour; the brand-new order is not counted');
   assert.equal(a.recuperados, 1);
   assert.ok(a.lista.every((x) => x.telefone && x.itens));
