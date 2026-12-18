@@ -2,6 +2,7 @@
 // e a aba Transações em Vendas → Pagamentos. Sem a 053, nada daqui aparece e as telas seguem como antes.
 import { esc, icon, brl, num, badge, dataHora, relativo, cabecalho, tabelaViva, paginacao, carregando, confirmar, empty } from './ui.js';
 import { listaGestao } from './gestao.js';
+import { relatoriosMp } from './mercadopago-relatorios.js';
 
 const fila = (ctx, acao, dados = {}) => ctx.request('/rest/v1/rpc/sc_pedidos_fila', { acao, dados });
 
@@ -97,10 +98,12 @@ const diasAtras = (n) => { const d = new Date(); d.setDate(d.getDate() - n); ret
 
 export async function pagamentos(box, ctx) {
   box.innerHTML = `<div class="tabs" role="tablist"><button type="button" role="tab" data-aba="transacoes" aria-selected="${aba === 'transacoes'}">Transações</button>` +
-    `<button type="button" role="tab" data-aba="cobrancas" aria-selected="${aba === 'cobrancas'}">Cobranças</button></div><div data-aba-corpo class="mt-2"></div>`;
+    `<button type="button" role="tab" data-aba="cobrancas" aria-selected="${aba === 'cobrancas'}">Cobranças</button>` +
+    `<button type="button" role="tab" data-aba="mercadopago" aria-selected="${aba === 'mercadopago'}">Saldo Mercado Pago</button></div><div data-aba-corpo class="mt-2"></div>`;
   for (const b of box.querySelectorAll('[data-aba]')) b.onclick = () => { aba = b.dataset.aba; ctx.recarregar(); };
   const corpo = box.querySelector('[data-aba-corpo]');
   if (aba === 'cobrancas') return listaGestao('financeiro')(corpo, ctx);
+  if (aba === 'mercadopago') return relatoriosMp(corpo, ctx);
   return transacoes(corpo, ctx);
 }
 
@@ -128,7 +131,7 @@ async function transacoes(box, ctx) {
     kpi('Taxa estimada', brl(t.taxa), 'Pelas taxas cadastradas em Tráfego pago → Custos') +
     kpi('Líquido estimado', brl(t.bruto - t.taxa), 'Bruto menos a taxa estimada') +
     `</div><section class="card mt-2"><div data-tabela></div>${paginacao(pagina, r.itens.length, t.quantidade, 100)}</section>` +
-    '<p class="muted mt-2"><small>A taxa é uma estimativa pelas porcentagens que você cadastrou; a taxa real e o saldo a liberar do Mercado Pago entram quando os relatórios do gateway forem ligados. Pix avulso não tem pedido ligado.</small></p>';
+    '<p class="muted mt-2"><small>A taxa é uma estimativa pelas porcentagens que você cadastrou; a taxa real e o saldo a liberar do Mercado Pago estão na aba Saldo Mercado Pago. Pix avulso não tem pedido ligado.</small></p>';
   tabelaViva(box.querySelector('[data-tabela]'), [
     { chave: 'criada', titulo: 'Data', classe: 'nowrap', valor: (x) => x.criada, html: (x) => esc(dataHora(x.criada)) },
     { chave: 'origem', titulo: 'Origem', html: (x) => esc(x.origem === 'avulso' ? 'Pix avulso' : 'Loja') },

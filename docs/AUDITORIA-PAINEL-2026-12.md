@@ -213,3 +213,16 @@ Pendente: rodar a 052; `ANTHROPIC_API_KEY` (opcional); modelo da Meta para o env
 - **/oferta separada da home**: "Publicar só a /oferta" (sc_home → publicar_parte, migração 055) leva só os textos da pré-página; banners e página inicial continuam no rascunho. Sem a 055, o botão avisa para rodar a migração.
 - Correção de teste: o relatório de não pagos (051) falhava entre 0h e 2h por causa do fuso; o teste agora considera desde ontem.
 - Testes: `tests/vitrine-campanhas.test.mjs` (4, inclui a reversão). Total 315/315.
+
+## Situação da Fase 10 (18/12/2026, branch `fase10-mercadopago`)
+
+- **Vendas → Pagamentos → Saldo Mercado Pago** (nova aba, perfis dono, administrador e gerente):
+  - **Saldo e liberações** (relatório oficial de Liberações, `/v1/account/release_report`): saldo no início, liberado, saídas, tarifas e saldo no fim do período, com cada movimento. Quando o arquivo traz a linha "total", o painel confere a conta e avisa se não bater.
+  - **Extrato da conta** (relatório Dinheiro em conta, `/v1/account/settlement_report`): bruto, tarifas e líquido, resumo por tipo (venda, estorno, saque…) e data de liberação de cada movimento.
+  - Cada movimento é ligado ao pedido (#número) ou ao Pix avulso da loja pela referência enviada na cobrança; o que não é da loja aparece como "Fora da loja".
+  - Fluxo: "Ativar relatório no Mercado Pago" (só na primeira vez, cria a configuração com as colunas usadas) → "Gerar relatório" (até 60 dias) → o Mercado Pago gera em segundo plano → "Abrir".
+- O Mercado Pago **não documenta endpoint de saldo direto**: o saldo vem do relatório de Liberações. Endpoints e colunas seguem a documentação oficial (links no topo de `server/mercadopago-relatorios.mjs`).
+- Somente leitura: nada move dinheiro. O token fica só no servidor (`MERCADOPAGO_ACCESS_TOKEN`, já existente). Sem migração de banco.
+- Local: sem token no `.env`, a aba usa um exemplo montado com os pagamentos do banco local, marcado "Exemplo local: não é a sua conta" (`scripts/mp-relatorios-exemplo.mjs`, nunca carregado em produção).
+- **Não testado contra a conta real**: falta confirmar na produção se o token tem permissão de relatórios e o separador real do CSV (o leitor aceita vírgula e ponto e vírgula).
+- Testes: `tests/mercadopago-relatorios.test.mjs` (4). Total 319/319.

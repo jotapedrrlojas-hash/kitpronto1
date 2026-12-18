@@ -984,3 +984,13 @@ ol.pick-list { list-style: none; padding: 0; margin-inline: 0; }
 .origem-receita strong { display: block; font-size: 1.35rem; margin: 4px 0; }
 .origem-receita p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 @media (max-width: 760px) { .origem-receita { grid-template-columns: 1fr; } }
+
+/* Fase 10: saldo e extrato do Mercado Pago */
+.tabs--sub { border-bottom: 0; gap: 6px; }
+.tabs--sub button { height: 34px; border: 1px solid var(--border); border-radius: 999px; margin: 0; }
+.tabs--sub button[aria-selected=true] { background: color-mix(in srgb, var(--blue) 14%, transparent); }
+svg.gira { transform: rotate(180deg); }
+b.neg { color: var(--red, #ef4444); }
+.mp-tipos { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.mp-tipos > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+.mp-tipos span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
