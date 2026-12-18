@@ -1003,3 +1003,8 @@ b.neg { color: var(--red, #ef4444); }
 .mig-item b { overflow-wrap: anywhere; }
 .mig-acoes { display: flex; gap: 6px; flex-wrap: wrap; }
 .sql-bloco { width: 100%; min-height: 50vh; font-size: 12px; line-height: 1.45; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); resize: vertical; white-space: pre; }
+/* Pedidos não pagos: lista e período lado a lado; cupom da mensagem de recuperação (Fase 13). */
+.filtros-linha { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.cupom-recuperacao { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; padding: 0; }
+.cupom-recuperacao .field { flex: 0 1 220px; }
+.cupom-recuperacao small { flex-basis: 100%; }

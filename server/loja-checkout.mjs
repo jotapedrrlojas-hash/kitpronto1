@@ -14,7 +14,7 @@
  *   Sem a chave, o CPF não é gravado e a compra segue normalmente.
  */
 import express from 'express';
-import { randomUUID, createHmac } from 'node:crypto';
+import { randomUUID, createHmac, createHash } from 'node:crypto';
 import { rateLimit } from 'express-rate-limit';
 import { limitar } from './limite-banco.mjs';
 import { orderAssemblyRepository, OrderAssemblyError } from './order-assembly.mjs';
@@ -258,6 +258,23 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     const { rows: [r] } = await db.query("SELECT to_regprocedure('sports.apply_order_coupon(uuid,text,text[])') IS NOT NULL AS ok").catch(() => ({ rows: [] }));
     perCustomerOn = Boolean(r?.ok);
     return perCustomerOn;
+  }
+  // Carrinho abandonado (migração 057): só com o "pode me lembrar" marcado pelo cliente na finalização.
+  let draftsOn = null; let draftsAt = 0;
+  async function draftsReady() {
+    if (draftsOn || Date.now() - draftsAt < 60_000) return Boolean(draftsOn);
+    draftsAt = Date.now();
+    const { rows: [r] } = await db.query("SELECT to_regclass('sports.checkout_drafts') IS NOT NULL AS ok").catch(() => ({ rows: [] }));
+    draftsOn = Boolean(r?.ok);
+    return draftsOn;
+  }
+  /** O cookie de escopo autoriza ver pedidos: no banco vai só o hash dele. */
+  const scopeHash = (scope) => createHash('sha256').update('carrinho:' + scope).digest('hex');
+  /** Liga o pedido criado ao contato guardado deste navegador (falha aqui nunca impede a compra). */
+  async function linkDraft(scope, orderId) {
+    if (!(await draftsReady())) return;
+    await db.query('UPDATE sports.checkout_drafts SET order_id = $2, updated_at = now() WHERE scope_hash = $1', [scopeHash(scope), orderId])
+      .catch((e) => log('checkout.lembrete.erro', e?.code ?? 'SEM_CODIGO'));
   }
   /** Dados do comprador para as chaves: e-mail e celular como digitados; o CPF só como HMAC (nunca aberto no banco). */
   const buyerKeyArgs = (buyer) => {
@@ -659,7 +676,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     return ms > Date.now() + 15_000 && ms <= Date.now() + 30 * 60_000 ? value : null;
   };
   const field = (name, label, b, extra = '') => `<label>${label}<input name="${name}" value="${esc(b?.[name] ?? '')}" ${extra}></label>`;
-  function checkoutForm(res, { items, subtotal, buyer = {}, errors = [], attempt, validity = freshValidity(), coupon = null, couponsOn = false, benefits = noBenefits(), couponHint = '', social = '', eventId = '' }) {
+  function checkoutForm(res, { items, subtotal, buyer = {}, errors = [], attempt, validity = freshValidity(), coupon = null, couponsOn = false, benefits = noBenefits(), couponHint = '', social = '', eventId = '', remind = false }) {
     const chosen = shipping.find((o) => o.id === buyer.frete) ?? shipping[0];
     const discount = (coupon?.discount ?? 0) + (benefits?.discount_cents ?? 0);
     render(res, {
@@ -695,6 +712,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
             `<label class="check pay-option"><input type="radio" name="pagamento" value="pix"${buyer.pagamento !== 'cartao' ? ' checked' : ''} required>${icon('pix')}<span><strong>Pix</strong><br><small class="muted">O QR Code aparece na próxima tela. O pedido é confirmado assim que o banco aprovar o pagamento.</small></span></label>` +
             `<label class="check pay-option"><input type="radio" name="pagamento" value="cartao"${buyer.pagamento === 'cartao' ? ' checked' : ''}>${icon('lock')}<span><strong>Cartão de crédito</strong><br><small class="muted">Na próxima tela, em ambiente seguro ${cardProvider === 'mercadopago' ? `do Mercado Pago. À vista ou em até ${installments?.max ?? 12}x` : 'da Stripe. O valor é o total do pedido'}.</small></span></label></fieldset>`
           : `<fieldset><legend><span class="step-n">4</span>Pagamento</legend><div class="pay-option">${icon('pix')}<p><strong>Pix</strong><br><small class="muted">O QR Code aparece na próxima tela. O pedido é confirmado assim que o banco aprovar o pagamento.</small></p></div></fieldset>`) +
+        (remind ? `<label class="check check--lembrete"><input type="checkbox" name="lembrete" data-lembrete${buyer.lembrete ? ' checked' : ''}><span>Se eu não terminar agora, pode me lembrar deste carrinho pelo WhatsApp ou e-mail. <small class="muted">Guardamos nome, contato e itens por até 30 dias; desmarque para apagar.</small></span></label>` : '') +
         `<label class="check"><input type="checkbox" name="aceite"${buyer.aceite ? ' checked' : ''} required><span>Li e aceito os <a href="/termos" target="_blank">Termos de Uso</a> e a <a href="/trocas-e-devolucoes" target="_blank">Política de Trocas</a>.</span></label>` +
         '<p class="muted">Seus dados são usados para entrega, emissão da cobrança e atendimento, conforme a <a href="/privacidade" target="_blank">Política de Privacidade</a>.</p>' +
         `<p class="pay-total">Total a pagar <strong data-checkout-total>${esc(brl(subtotal - discount + chosen.cents))}</strong></p>` +
@@ -779,6 +797,60 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     } catch (error) { next(error); }
   });
 
+  /**
+   * "Pode me lembrar deste carrinho" (migração 057). O navegador manda nome, e-mail e celular quando o cliente marca
+   * a opção; desmarcar apaga. Itens e preços vêm do carrinho no servidor, nunca do navegador.
+   */
+  router.post('/finalizar/lembrete', limiter(30, 'lembrete'), sameOrigin, express.json({ limit: '2kb' }), async (req, res, next) => {
+    try {
+      if (!(await draftsReady())) return res.status(204).end();
+      const hash = scopeHash(scopeOf(req, res));
+      if (req.body?.lembrete !== true) {
+        await db.query('DELETE FROM sports.checkout_drafts WHERE scope_hash = $1 AND order_id IS NULL', [hash]);
+        return res.status(204).end();
+      }
+      let tel = String(req.body.telefone ?? '').replace(/\D/g, '').slice(0, 13);
+      if ((tel.length === 12 || tel.length === 13) && tel.startsWith('55')) tel = tel.slice(2);
+      if (tel.length !== 10 && tel.length !== 11) return res.status(422).json({ ok: false, motivo: 'telefone' });
+      const email = String(req.body.email ?? '').trim().toLowerCase().slice(0, 160);
+      const nome = String(req.body.nome ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+      const lines = parseCart(readCookie(req, CART));
+      const { items, subtotal } = await priced(lines);
+      if (!items.length) return res.status(204).end();
+      const resumo = items.map((i) => ({ produto: i.product_name, tamanho: i.size_label, quantidade: i.quantity, preco: i.unit_price_cents }));
+      await db.query("DELETE FROM sports.checkout_drafts WHERE updated_at < now() - interval '30 days'");
+      await db.query(
+        `INSERT INTO sports.checkout_drafts (scope_hash, buyer_name, buyer_email, buyer_phone, cart, items, subtotal_cents)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7)
+         ON CONFLICT (scope_hash) DO UPDATE SET buyer_name = excluded.buyer_name, buyer_email = excluded.buyer_email,
+           buyer_phone = excluded.buyer_phone, cart = excluded.cart, items = excluded.items, subtotal_cents = excluded.subtotal_cents,
+           updated_at = now(), order_id = NULL,
+           -- Carrinho novo depois de um pedido: volta a ser um contato em aberto.
+           contacted_at = CASE WHEN sports.checkout_drafts.order_id IS NULL THEN sports.checkout_drafts.contacted_at END,
+           created_at = CASE WHEN sports.checkout_drafts.order_id IS NULL THEN sports.checkout_drafts.created_at ELSE now() END`,
+        [hash, nome, /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : '', tel, serializeCart(lines), JSON.stringify(resumo), subtotal]);
+      res.status(204).end();
+    } catch (error) { next(error); }
+  });
+
+  /** Link do WhatsApp/e-mail da recuperação: refaz o carrinho (e o cupom, se veio no link) e abre o carrinho. */
+  router.get('/carrinho/recuperar/:id', limiter(30, 'recuperar'), async (req, res, next) => {
+    try {
+      if (!UUID.test(req.params.id) || !(await draftsReady())) return res.redirect(303, '/carrinho');
+      const { rows: [d] } = await db.query('SELECT cart FROM sports.checkout_drafts WHERE id = $1', [req.params.id.toLowerCase()]);
+      const lines = parseCart(d?.cart);
+      if (lines.size) {
+        // Junta com o que já estiver no carrinho deste navegador.
+        const atual = parseCart(readCookie(req, CART));
+        for (const [sku, q] of lines) atual.set(sku, Math.min(MAX_QTY, Math.max(q, atual.get(sku) ?? 0)));
+        cookie(res, CART, serializeCart(atual), 60 * 60 * 24 * 30);
+      }
+      const code = couponCode(req.query.cupom);
+      if (code.length >= 3 && await couponsReady()) saveCoupon(req, res, code);
+      res.redirect(303, '/carrinho');
+    } catch (error) { next(error); }
+  });
+
   router.get('/finalizar', async (req, res, next) => {
     try {
       scopeOf(req, res);
@@ -792,7 +864,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
           content_ids: [...new Set(items.map((i) => i.slug))], contents: items.map((i) => ({ id: i.slug, quantity: i.quantity, item_price: i.unit_price_cents / 100 })),
           num_items: items.reduce((n, i) => n + i.quantity, 0) } });
       }
-      checkoutForm(res, { items, subtotal, benefits, attempt: randomUUID(), couponsOn: await couponsReady(), coupon: saved.coupon ?? null, couponHint: saved.hint ?? '', social: await proof().catch(() => ''), eventId });
+      checkoutForm(res, { items, subtotal, benefits, attempt: randomUUID(), couponsOn: await couponsReady(), coupon: saved.coupon ?? null, couponHint: saved.hint ?? '', social: await proof().catch(() => ''), eventId, remind: await draftsReady() });
     } catch (error) { next(error); }
   });
 
@@ -826,7 +898,9 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       }
       if (action === 'remover_cupom') forgetCoupon(req, res);
       else if (action === 'cupom' && coupon?.discount) saveCoupon(req, res, coupon.code);
-      const again = (extra) => checkoutForm(res, { items, subtotal, benefits, buyer: { ...buyer, cpf: '' }, couponsOn, couponHint, ...extra });
+      const remind = await draftsReady();
+      buyer.lembrete = req.body.lembrete === 'on';
+      const again = (extra) => checkoutForm(res, { items, subtotal, benefits, buyer: { ...buyer, cpf: '' }, couponsOn, couponHint, remind, ...extra });
       if (action === 'cupom' || action === 'remover_cupom') {
         // Só atualiza a tela; nova tentativa para o pedido refletir o cupom escolhido.
         return again({ attempt: randomUUID(), coupon });
@@ -868,7 +942,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
             // cobrança expira sozinho; o cliente confere as novas condições antes de pagar.
             log('checkout.campanha.mudou', order.order_id);
             const fresh = await priced(parseCart(readCookie(req, CART)));
-            return checkoutForm(res, { ...fresh, buyer: { ...buyer, cpf: '' }, couponsOn, attempt: randomUUID(), coupon: coupon?.code ? { code: coupon.code } : null,
+            return checkoutForm(res, { ...fresh, buyer: { ...buyer, cpf: '' }, couponsOn, remind, attempt: randomUUID(), coupon: coupon?.code ? { code: coupon.code } : null,
               errors: ['As condições da promoção mudaram agora há pouco. Confira o resumo atualizado e finalize de novo.'] });
           }
         } catch (error) {
@@ -899,6 +973,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         [order.order_id, buyer.nome, buyer.email, buyer.telefone, buyer.cep, buyer.rua, buyer.numero, buyer.complemento, buyer.bairro, buyer.cidade, buyer.uf,
           cpfKey ? encryptCpf(buyer.cpf, cpfKey) : null]);
       await saveCustomer(order.order_id);
+      await linkDraft(scope, order.order_id);
       try {
         // Cartão: a sessão da Stripe é criada aqui, com o total final do pedido (itens, promoções, cupom e frete).
         const cobranca = byCard ? await ensureCard(order, buyer.email) : await ensurePix(order, buyer);

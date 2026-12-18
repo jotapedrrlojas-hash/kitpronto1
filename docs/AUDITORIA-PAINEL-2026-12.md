@@ -251,3 +251,15 @@ Pendente: rodar a 052; `ANTHROPIC_API_KEY` (opcional); modelo da Meta para o env
 - **Cupons → Quem usou**: pedidos com o cupom, cliente (e-mail mascarado para Marketing), desconto, situação e o selo "Repetiu" para quem usou mais de uma vez — inclusive nos usos antigos, que ganharam as chaves pelo e-mail e celular do pedido. O limite por cliente pode ser mudado ali.
 - Sem a 056: a tela esconde o campo e avisa para rodar a migração (o banco antigo ignoraria o limite); a loja continua como antes.
 - Testes: `tests/cupom-por-cliente.test.mjs` (3, inclui reversão) e um teste de compra em `tests/loja-checkout.test.mjs`. Total 326/326.
+
+## Situação da Fase 13 (18/12/2026, branch `fase13-recuperacao`)
+
+- **Carrinho abandonado antes do pedido** (migração 057): na finalização aparece a opção, desmarcada por padrão, "Se eu não terminar agora, pode me lembrar deste carrinho pelo WhatsApp ou e-mail".
+  - Marcada e com celular válido, a loja guarda nome, e-mail, celular, itens e subtotal (itens e preços vêm do carrinho no servidor). Desmarcar apaga na hora. Registros somem sozinhos depois de 30 dias.
+  - O banco guarda só o hash do cookie do navegador (o cookie autoriza ver pedidos e nunca é gravado). O navegador não tem acesso à tabela.
+  - Pedido criado nesse navegador fica ligado ao contato.
+- **Vendas → Pedidos não pagos → Saíram antes do pedido** (superadmin, store_admin, gerente, atendimento): quem está parado há mais de 20 minutos, com situação "em aberto", "criou pedido" ou "comprou" (pagou este ou outro pedido com o mesmo e-mail ou celular).
+  - "Chamar" abre o WhatsApp com mensagem pronta e o link `/carrinho/recuperar/<id>`, que refaz o carrinho no celular do cliente; um cupom opcional vai junto no link. Abrir o WhatsApp já marca "chamado por" quem chamou, para duas pessoas não chamarem o mesmo cliente.
+  - "Apagar" remove o contato (cliente pediu para não ser chamado). Chamar e apagar ficam na auditoria.
+- Envio automático pelo WhatsApp não foi ligado: exige modelo (template) aprovado pela Meta para esse uso. A integração existente (confirmação de pagamento) pode ser reaproveitada quando houver o modelo.
+- Testes: `tests/carrinho-abandonado.test.mjs` (3, inclui reversão) e um teste de compra em `tests/loja-checkout.test.mjs`.

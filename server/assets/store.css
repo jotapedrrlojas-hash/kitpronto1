@@ -1854,3 +1854,4 @@ body:has(.card-box) .whatsapp { display: none; }
   .oferta-promo { margin-bottom: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .quiz-cat, .quiz-size span { transition: none; } .quiz-cat:hover { transform: none; } }
+.check--lembrete small { display: block; margin-top: 2px; }
