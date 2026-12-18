@@ -377,6 +377,30 @@
       });
     }
 
+    /* "Pode me lembrar deste carrinho": só com a opção marcada; desmarcar apaga o contato guardado. */
+    var lembrete = form.querySelector('[data-lembrete]');
+    if (lembrete && window.fetch) {
+      var enviado = '', espera = 0;
+      var valor = function (n) { var el = form.querySelector('[name="' + n + '"]'); return el ? el.value : ''; };
+      var enviar = function () {
+        var tel = valor('telefone').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+        var dados = lembrete.checked ? { lembrete: true, nome: valor('nome'), email: valor('email'), telefone: tel } : { lembrete: false };
+        if (lembrete.checked && tel.length !== 10 && tel.length !== 11) return;
+        var chave = JSON.stringify(dados);
+        if (chave === enviado) return;
+        enviado = chave;
+        fetch('/finalizar/lembrete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: chave, credentials: 'same-origin', keepalive: true })
+          .catch(function () { enviado = ''; });
+      };
+      var depois = function () { clearTimeout(espera); espera = setTimeout(enviar, 800); };
+      lembrete.addEventListener('change', enviar);
+      ['nome', 'email', 'telefone'].forEach(function (n) {
+        var el = form.querySelector('[name="' + n + '"]');
+        if (el) { el.addEventListener('change', depois); el.addEventListener('blur', depois); }
+      });
+      if (lembrete.checked) enviar();
+    }
+
     /* Cupom: Enter no campo do cupom aplica o cupom (em vez de enviar o pedido). */
     var cupom = form.querySelector('input[name="cupom"]:not([type="hidden"])');
     var aplicar = form.querySelector('button[name="acao"][value="cupom"]');

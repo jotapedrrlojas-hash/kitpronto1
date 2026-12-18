@@ -47,6 +47,7 @@ from (values
   ('053_filas_pedidos', to_regprocedure('public.sc_pedidos_fila(text,jsonb)') is not null),
   ('054_importacao_conferencia', to_regprocedure('public.sc_importar_conferencia(text,jsonb)') is not null),
   ('055_vitrine_campanhas', to_regprocedure('public.sc_custos_campanha(jsonb)') is not null),
-  ('056_cupom_por_cliente', to_regprocedure('sports.apply_order_coupon(uuid,text,text[])') is not null)
+  ('056_cupom_por_cliente', to_regprocedure('sports.apply_order_coupon(uuid,text,text[])') is not null),
+  ('057_carrinho_abandonado', to_regprocedure('public.sc_recuperacao(text,jsonb)') is not null)
 ) as m(migracao, aplicada)
 order by migracao;

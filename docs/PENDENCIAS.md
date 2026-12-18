@@ -32,6 +32,9 @@ Todas são aditivas (só criam funções/tabelas). Mesmo assim, confira que o ba
 - [ ] Fase 10 (18/12/2026): abrir Vendas → Pagamentos → Saldo Mercado Pago na produção, clicar "Ativar relatório" nas duas abas e gerar um período. Se aparecer 401/403, o access token não tem permissão de relatórios (usar o token de produção da conta dona). Sem migração.
 - [ ] Fase 11 (18/12/2026): depois de publicar, abrir Configurações → Banco de dados e conferir a lista "Rode nesta ordem" — ela substitui colar o db/verificar_migracoes.sql. Sem migração.
 - [ ] Fase 12 (18/12/2026): rodar `056_cupom_por_cliente.sql` **depois** da 055 (reversão em `db/reverter/056_cupom_por_cliente_down.sql`). Libera "Usos por cliente" e "Quem usou" em Cupons.
+- [ ] Fase 13 (18/12/2026): rodar `057_carrinho_abandonado.sql` **depois** da 056 (reversão em `db/reverter/057_carrinho_abandonado_down.sql`). Libera "pode me lembrar" na finalização e "Saíram antes do pedido" em Pedidos não pagos.
+- [ ] Fase 13: incluir na Política de Privacidade que, com a opção marcada, nome, contato e itens do carrinho ficam guardados por até 30 dias para lembrete (texto jurídico é decisão da loja).
+- [ ] Fase 13 (opcional): modelo de WhatsApp aprovado pela Meta para lembrete automático de carrinho.
   - O lucro do Dashboard e dos Relatórios usa os custos e taxas de Tráfego pago → Custos e alertas: sem eles, o lucro aparece maior.
   - Carrinho abandonado **antes** de criar o pedido exige guardar o contato na finalização com consentimento (decisão sua sobre o texto do aviso). Hoje a tela "Pedidos não pagos" cobre quem criou o pedido e não pagou.
 
