@@ -65,3 +65,15 @@ test('Pré-página: textos do painel substituem o padrão, escapados e com limit
   assert.match(html, /<a href="\/catalogo">Ver tudo<\/a>/);
   assert.match(ofertaBody({ categories: [], sizes: [], promo: null }), /<h1 class="display">Ache a sua chuteira em <span>2 toques\.<\/span><\/h1>/);
 });
+
+test('Painel: a /oferta tem aba própria em Marketing, que publica só a /oferta', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const ler = (f) => readFile(new URL(`../admin-web/${f}`, import.meta.url), 'utf8');
+  const [rotas, aba, home] = await Promise.all([ler('rotas.js'), ler('oferta-pagina.js'), ler('homepage.js')]);
+  assert.match(rotas, /id: 'oferta', titulo: 'Pré-página da oferta', grupo: 'Marketing',[^\n]*pode: perfil\(\.\.\.vitrinistas\), render: ofertaPagina/);
+  assert.match(aba, /publicarParte\('offer_page'\)/, 'publica só a parte da /oferta');
+  assert.match(aba, /offer_page: limparOferta\(textos\)/, 'salva os textos limpos no rascunho');
+  assert.doesNotMatch(aba, /style=/, 'sem estilo inline (CSP)');
+  assert.match(home, /href="#\/oferta"/, 'a página inicial aponta para a aba nova');
+  assert.doesNotMatch(home, /data-oferta=/, 'os campos saíram da página inicial');
+});

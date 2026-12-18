@@ -1,4 +1,4 @@
-// Textos da pré-página de oferta (/oferta), editáveis em Painel → Página inicial → "Pré-página de oferta".
+// Textos da pré-página de oferta (/oferta), editáveis em Painel → Marketing → "Pré-página da oferta".
 // Usado pela loja (server/oferta.mjs) e pelo painel (admin-web/homepage.js): campo vazio = texto padrão abaixo.
 // [chave, rótulo no painel, limite de caracteres, texto padrão]
 export const OFERTA_CAMPOS = [
