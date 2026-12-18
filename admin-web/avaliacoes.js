@@ -1,9 +1,10 @@
 // Avaliações de produtos: indicadores, filtros (produto, nota, situação), moderação, edição, exclusão e cadastro
 // manual com origem/autorização registradas. Só avaliações APROVADAS aparecem na loja. Nada é gerado sozinho.
 import { esc, icon, num, badge, cabecalho, painelLateral, carregando, confirmar, empty, campo, paginacao } from './ui.js';
+import { botoesCabecalho, completarAvaliacoes } from './avaliacoes-extra.js';
 
 const SITUACOES = { pending: ['Pendente', 'warning'], approved: ['Aprovada', 'success'], rejected: ['Rejeitada', 'danger'], hidden: ['Oculta', 'neutral'] };
-const ORIGENS = { admin: 'Cadastro no painel', site: 'Enviada pelo site', importacao: 'Importação' };
+const ORIGENS = { admin: 'Cadastro no painel', site: 'Enviada pelo cliente', importacao: 'Importação' };
 const estrelas = (n) => `<span class="stars" aria-label="${n} de 5 estrelas">${'★'.repeat(n)}<span class="off">${'★'.repeat(5 - n)}</span></span>`;
 const dia = (v) => (v ? new Date(v + (String(v).length === 10 ? 'T12:00:00' : '')).toLocaleDateString('pt-BR') : '');
 let filtro = { status: '', produto: '', nota: '' }, pagina = 0;
@@ -19,7 +20,8 @@ export async function avaliacoes(box, ctx) {
   const media = resumo.media == null ? '—' : Number(resumo.media).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const chip = (v, t, n) => `<button type="button" class="chip" data-status="${v}" aria-pressed="${filtro.status === v}">${t}${n != null ? `<span class="n">${num(n)}</span>` : ''}</button>`;
   box.innerHTML = cabecalho('Avaliações', 'Somente avaliações <b>aprovadas</b> aparecem na loja. As enviadas pelo site chegam como pendentes para moderação.',
-    `<button type="button" class="btn btn--primary" data-nova>${icon('plus', 16)} Criar avaliação</button>`) +
+    botoesCabecalho() + `<button type="button" class="btn btn--primary" data-nova>${icon('plus', 16)} Criar avaliação</button>`) +
+    `<div class="notice notice--warning" data-aviso-052 hidden>${icon('alert', 18)}<div>Canal, destaque, resposta da loja, importação por CSV e pedidos de avaliação dependem da migração 052 (db/migrations/052_avaliacoes_reais.sql).</div></div>` +
     `<section class="kpis">${[
       ['Pendentes', resumo.pendentes, 'clock', resumo.pendentes ? 'amber' : '', 'pending'],
       ['Aprovadas', resumo.aprovadas, 'check', 'green', 'approved'],
@@ -62,6 +64,7 @@ export async function avaliacoes(box, ctx) {
       carregando(e.target.closest('button'), async () => { try { await call('remover', { id: r.id }); ctx.aviso('Avaliação excluída.'); ctx.recarregar(); } catch (err) { ctx.falha(err); } });
     };
   }
+  await completarAvaliacoes(box, ctx, lista, filtro).catch((e) => ctx.falha(e));
 }
 
 function formulario(ctx, call, r) {

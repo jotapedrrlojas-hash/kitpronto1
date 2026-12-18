@@ -54,7 +54,7 @@ export async function rastreio(box, ctx) {
       `<button class="btn btn--primary">${icon('filter', 16)} Filtrar</button></form>` +
       (erroLista ? empty({ icone: 'alert', titulo: 'Não foi possível carregar os pedidos', texto: esc(erroLista.message) }) : '<div data-tabela></div>') +
       '</section>' : '') +
-    `<p class="muted mt-2"><small>Só aparecem pedidos com pagamento confirmado (últimos 100). Quando a RastroCode aceita o pedido, o código de rastreio é gravado no pedido automaticamente (pedido passa a Enviado e o cliente vê o código no rastreio da loja).</small></p>`;
+    `<p class="muted mt-2"><small>Só aparecem pedidos com pagamento confirmado (últimos 100). Quando a RastroCode aceita o pedido, o código de rastreio é gravado no pedido. Aceito ainda não é postado: depois de entregar o pacote à transportadora, marque “Postado” em Pedidos → fila “Aceito, falta postar”. Só então o pedido passa a Enviado e o cliente vê o código no rastreio da loja.</small></p>`;
 
   const saldo = box.querySelector('[data-saldo]');
   saldo.onclick = () => carregando(saldo, async () => {
@@ -103,7 +103,7 @@ function detalhe(p, ctx, estado) {
     (p.envio === 'rejected' ? `<section class="card"><div class="card-body"><div class="notice notice--danger">${icon('alert', 18)}<div><b>A RastroCode recusou os dados.</b> Veja a resposta abaixo, corrija o que for preciso e libere um novo envio.</div></div>${json(p.resposta)}<div class="row"><button type="button" class="btn btn--secondary" data-liberar>Liberar novo envio</button></div></div></section>` : '') +
     (p.envio === 'needs_review' ? `<section class="card"><div class="card-body"><div class="notice notice--warning">${icon('alert', 18)}<div><b>Resultado incerto</b> (tempo esgotado ou erro na RastroCode). O pedido pode ter sido criado. Procure <span class="mono">SC-${esc(p.numero)}</span> no painel da RastroCode antes de reenviar.</div></div>` +
       `<label class="check mt-1"><input type="checkbox" data-conferido> Conferi: o pedido NÃO está na RastroCode</label><div class="row"><button type="button" class="btn btn--secondary" data-liberar disabled>Liberar novo envio</button></div></div></section>` : '') +
-    (p.envio === 'accepted' ? `<section class="card"><div class="card-head"><h3>${icon('check', 18)} Resposta da RastroCode</h3></div><div class="card-body">${json(p.resposta) || '<p class="muted">Sem conteúdo na resposta.</p>'}${p.rastreio ? `<p class="muted"><small>Código <span class="mono">${esc(p.rastreio)}</span> registrado no pedido.</small></p>`
+    (p.envio === 'accepted' ? `<section class="card"><div class="card-head"><h3>${icon('check', 18)} Resposta da RastroCode</h3></div><div class="card-body">${json(p.resposta) || '<p class="muted">Sem conteúdo na resposta.</p>'}${p.rastreio ? `<p class="muted"><small>Código <span class="mono">${esc(p.rastreio)}</span> registrado no pedido. Falta marcar a postagem em Pedidos.</small></p>`
       : codigoDaResposta(p.resposta) ? `<div class="notice mt-1">${icon('info', 18)}<div>Código <b class="mono">${esc(codigoDaResposta(p.resposta))}</b> ainda não está no pedido.<div class="row"><button type="button" class="btn btn--primary btn--sm" data-registrar>${icon('truck', 15)} Registrar código no pedido</button></div></div></div>`
       : `<p class="muted"><small>${p.resposta?.data?.awaiting_credit === true ? 'A RastroCode aguarda crédito na conta para liberar o código.' : 'A resposta não trouxe código de rastreio.'}</small></p>`}</div></section>` : '');
 

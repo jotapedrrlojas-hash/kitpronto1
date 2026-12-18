@@ -610,6 +610,16 @@ a.topbar-item:hover span:last-child { text-decoration: underline; text-underline
 .review p { color: var(--ink-soft); margin: 0; white-space: pre-line; }
 .review footer { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: .86rem; }
 .review footer small { color: var(--gray); }
+/* Avaliações reais (Fase 5) */
+.review.is-featured { border-left: 3px solid var(--accent, #0a7); padding-left: 14px; }
+.review-note { font-size: .8rem; color: var(--gray); margin: 0; }
+.review-reply { background: var(--soft, #f4f5f7); border-radius: 10px; padding: 10px 14px; font-size: .9rem; }
+.review-reply p { margin: 4px 0 0; }
+.avaliar-pedido { max-width: 680px; }
+.avaliar-item { border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; }
+.avaliar-item > legend { font-weight: 700; padding: 0 6px; }
+.cupom-presente { border: 2px dashed var(--line); border-radius: 14px; padding: 18px; text-align: center; margin: 18px 0; }
+.cupom-codigo { font-size: 1.6rem; font-weight: 800; letter-spacing: .08em; margin: 6px 0; }
 .reviews-empty { display: grid; grid-template-columns: 1fr 1fr; gap: 32px; align-items: start; padding: 32px; border-radius: var(--r-lg); background: var(--white); border: 1px solid var(--line); }
 .review-form > summary { list-style: none; width: 100%; }
 .review-form > summary::-webkit-details-marker { display: none; }
@@ -1844,3 +1854,4 @@ body:has(.card-box) .whatsapp { display: none; }
   .oferta-promo { margin-bottom: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { .quiz-cat, .quiz-size span { transition: none; } .quiz-cat:hover { transform: none; } }
+.check--lembrete small { display: block; margin-top: 2px; }

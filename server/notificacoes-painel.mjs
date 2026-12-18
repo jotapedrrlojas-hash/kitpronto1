@@ -22,7 +22,9 @@
  */
 import express from 'express';
 import { rateLimit } from 'express-rate-limit';
+import { createHash } from 'node:crypto';
 import { parseSubscription } from './web-push.mjs';
+import { aalDoToken } from './mfa-painel.mjs';
 
 const SP = 'America/Sao_Paulo';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,6 +39,7 @@ export const TIPOS = {
   revisao: { titulo: 'Pagamento em revisão', descricao: 'O gateway diz que foi pago, mas a confirmação automática foi barrada.', perfis: VENDAS },
   lead: { titulo: 'Novo lead', descricao: 'WhatsApp do pop-up 15% OFF ou cadastro "Receba ofertas".', perfis: VITRINE },
   avaliacao: { titulo: 'Avaliação para moderar', descricao: 'Cliente enviou uma avaliação de produto pela loja.', perfis: VITRINE },
+  trafego: { titulo: 'Alertas do tráfego pago', descricao: 'Campanha gastando sem vender, ROAS abaixo do mínimo ou custo por venda acima do máximo (limites em Tráfego pago).', perfis: ['superadmin', 'store_admin', 'gerente', 'marketing'] },
   resumo: { titulo: 'Resumos do dia', descricao: 'Às 9h, 15h e 21h: vendas, faturamento, pendentes, leads, destaques, meta e dica.', perfis: ['superadmin', 'store_admin', 'gerente', 'financeiro'] },
 };
 export const TURNOS = ['manha', 'tarde', 'noite'];
@@ -299,7 +302,7 @@ export function createNotificacoesPainel({ db, push = null, pushMotivo = null, v
       if (!subject || !UUID.test(subject)) return erro(res, 401, 'Sessão expirada. Entre novamente no painel.');
       const { rows: [admin] } = await db.query('SELECT role::text AS role FROM sports.admins WHERE subject_id = $1 AND active', [subject]);
       if (!admin) return erro(res, 403, 'Acesso administrativo necessário.');
-      req.admin = { id: subject, role: admin.role, tipos: tiposDoPerfil(admin.role) };
+      req.admin = { id: subject, role: admin.role, tipos: tiposDoPerfil(admin.role), aal: aalDoToken(token) };
       next();
     } catch (e) { next(e); }
   });
@@ -310,6 +313,33 @@ export function createNotificacoesPainel({ db, push = null, pushMotivo = null, v
   const escolher = (tipos, permitidos) => (Array.isArray(tipos) ? [...new Set(tipos.filter((t) => typeof t === 'string' && permitidos.includes(t)))] : null);
   const auditar = (req, acao, id) => db.query('INSERT INTO sports.admin_audit (actor_id, action, entity_id) VALUES ($1, $2, $3)', [req.admin.id, acao, id == null ? null : String(id)]).catch(() => {});
   const aparelho = (r) => ({ id: r.id, endpoint: r.endpoint, aparelho: r.aparelho, tipos: r.tipos, falhas: r.falhas, ultimoEnvio: r.ultimo_envio_em, criado: r.criado_em });
+
+  // Entrada no painel (Fase 2, migração 049): registra o aparelho e avisa no celular quando é um aparelho novo.
+  router.post(base + '/acesso', async (req, res, next) => {
+    try {
+      if (!(await existe('sports.admin_acessos'))) return res.json({ ok: false, motivo: 'migracao' });
+      const aparelhoId = typeof req.body?.aparelho === 'string' && UUID.test(req.body.aparelho) ? req.body.aparelho.toLowerCase() : null;
+      if (!aparelhoId) return erro(res, 400, 'Aparelho inválido.');
+      const desc = descreverAparelho(req.get('user-agent'));
+      const hash = createHash('sha256').update(req.admin.id + '|' + aparelhoId).digest('hex').slice(0, 40);
+      const ip = ipParcial(req.ip);
+      const { rows: [h] } = await db.query(`SELECT count(*)::int AS total, count(*) FILTER (WHERE aparelho_hash = $2)::int AS mesmo
+        FROM sports.admin_acessos WHERE admin_id = $1`, [req.admin.id, hash]);
+      const novo = h.total > 0 && h.mesmo === 0; // o primeiro acesso registrado não gera aviso
+      const { rows: [r] } = await db.query(`INSERT INTO sports.admin_acessos (admin_id, aparelho, aparelho_hash, ip_parcial, novo, com_2fa)
+        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, [req.admin.id, desc, hash, ip, novo, req.admin.aal === 'aal2']);
+      await db.query("DELETE FROM sports.admin_acessos WHERE criado_em < now() - interval '180 days'").catch(() => {});
+      if (novo) {
+        const { rows: [e] } = await db.query('SELECT sports.email_admin($1) AS email', [req.admin.id]).catch(() => ({ rows: [{}] }));
+        const msg = { tipo: 'acesso', url: '#/seguranca', tag: 'acesso',
+          titulo: '🔐 Novo acesso ao painel', corpo: `${e?.email ?? 'Sua conta'} entrou de um aparelho novo: ${desc}${ip ? ' · IP ' + ip : ''}.\nNão foi você? Abra Segurança e saia de todos os aparelhos.` };
+        const { rows: donos } = await db.query("SELECT subject_id FROM sports.admins WHERE active AND role::text = 'superadmin' AND subject_id <> $1", [req.admin.id]);
+        await notificar({ ...msg, chave: 'acesso:' + r.id }, { para: req.admin.id });
+        for (const d of donos) await notificar({ ...msg, chave: `acesso:${r.id}:${d.subject_id}` }, { para: d.subject_id });
+      }
+      res.json({ ok: true, novo });
+    } catch (e) { next(e); }
+  });
 
   router.get(base + '/estado', async (req, res, next) => {
     try {
@@ -416,4 +446,22 @@ export function createNotificacoesPainel({ db, push = null, pushMotivo = null, v
   });
 
   return { router, notificar, evento, montarResumo, enviarResumo };
+}
+
+/** "Chrome no Android", "Safari no iPhone"…: só o necessário para a pessoa reconhecer o aparelho. */
+export function descreverAparelho(ua = '') {
+  const u = String(ua);
+  const nav = /Edg\//.test(u) ? 'Edge' : /SamsungBrowser/.test(u) ? 'Samsung Internet' : /OPR\//.test(u) ? 'Opera' : /Firefox\//.test(u) ? 'Firefox'
+    : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Navegador';
+  const so = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows'
+    : /Mac OS X|Macintosh/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : 'sistema desconhecido';
+  return `${nav} no ${so}`;
+}
+
+/** IP sem os últimos blocos (identifica a região/operadora, não a pessoa). */
+export function ipParcial(ip) {
+  const v = String(ip ?? '').replace(/^::ffff:/, '');
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(v)) return v.split('.').slice(0, 2).join('.') + '.x.x';
+  if (v.includes(':')) return v.split(':').slice(0, 3).join(':') + ':…';
+  return null;
 }

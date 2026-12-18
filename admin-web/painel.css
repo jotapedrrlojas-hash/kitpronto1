@@ -104,7 +104,97 @@ small { font-size: 13px; }
 .login h1 { font-size: 28px; }
 .login-sub { color: var(--muted); margin: 6px 0 26px; }
 .login-foot { margin-top: 22px; font-size: 14px; }
-@media (max-width: 860px) { .login { grid-template-columns: 1fr; } .login-art { display: none; } }
+@media (max-width: 860px) {
+  .login { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .login-art { padding: 22px 24px; min-height: 0; }
+  .login-slogan { font-size: 24px; max-width: none; margin-top: 4px; }
+  .login-box { padding: 28px 20px 32px; margin: 0 auto; justify-content: flex-start; }
+  .login-brand { margin-bottom: 22px; }
+  .login h1 { font-size: 24px; }
+}
+/* Fase 2: etapas do login (senha, código 2FA, cadastro do app, recuperação) */
+.login-etapa[hidden] { display: none; }
+.login-links { margin-top: 16px; font-size: 14px; }
+.link { background: none; border: 0; padding: 6px 0; color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; }
+.link:hover { text-decoration: underline; }
+.senha-campo { position: relative; display: block; }
+.senha-campo .input { padding-right: 84px; }
+.senha-ver { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--blue); font: inherit; font-size: 14px; font-weight: 600; padding: 8px 10px; min-height: 40px; cursor: pointer; border-radius: 8px; }
+.senha-ver:focus-visible { outline: 2px solid var(--blue); }
+.input--codigo { font-size: 26px; letter-spacing: .4em; text-align: center; font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.totp-box { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 4px 0 18px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.totp-box img { background: #fff; border-radius: 10px; padding: 6px; }
+.totp-chave { display: block; margin-top: 6px; font-size: 15px; word-break: break-all; user-select: all; }
+.login-msg { margin-top: 18px; padding: 12px 14px; border-radius: 10px; background: rgb(8 107 255 / 8%); color: var(--text); font-size: 14px; }
+.login-msg.is-erro { background: var(--red-50); color: var(--red-text); }
+/* Segurança e Auditoria (Fase 2) */
+.passos { margin: 0 0 14px; padding-left: 20px; line-height: 1.6; }
+.filtros { align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.filtros .field { flex: 1 1 160px; margin: 0; }
+.audit-lista { list-style: none; margin: 0; padding: 0; }
+.audit-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.audit-item:last-child { border-bottom: 0; }
+.audit-mudancas { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.audit-mudancas s { color: var(--muted); }
+/* Tráfego pago (Fase 3) */
+.p-0 { padding: 0 !important; }
+.p-1 { padding: 12px 16px; margin: 0; }
+.grid-form { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); align-items: start; }
+.grid-form .field { margin: 0; }
+.input--sm { min-height: 36px; padding: 6px 10px; width: 110px; }
+[data-busca] { max-width: 320px; }
+.filtros-trafego { gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.filtros-trafego .select { width: auto; min-width: 170px; }
+.chips-situacao { gap: 8px; flex-wrap: wrap; }
+.table--trafego th[scope=row] { font-weight: 600; text-align: left; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+.table--trafego td, .table--trafego th { padding: 11px 12px; }
+.table--trafego tbody th, .table--trafego tfoot th { position: static; background: transparent; text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--text); }
+.table--trafego tfoot th { background: var(--surface-2); }
+.table--trafego tfoot th, .table--trafego tfoot td { border-top: 2px solid var(--border); font-weight: 700; background: var(--surface-2); }
+.table--trafego .is-bom { color: var(--green-700); }
+.table--trafego .is-medio { color: var(--amber-ink); }
+.table--trafego .is-ruim { color: var(--red-text); }
+.tr-conjunto th, .tr-anuncio th { font-weight: 500 !important; }
+.tr-anuncio { font-size: 13px; }
+.arvore { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 4px 0; font: inherit; color: inherit; cursor: pointer; min-height: 36px; }
+.arvore:disabled { cursor: default; padding-left: 20px; }
+.nivel { display: inline-block; padding-left: 22px; }
+.nivel--2 { padding-left: 44px; color: var(--text-2); }
+:root[data-tema="escuro"] .table--trafego .is-bom { color: #4ADE80; }
+/* Relatórios (Fase 4) */
+.horas { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; align-items: end; height: 150px; }
+.hora { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; gap: 4px; }
+.hora i { display: block; width: 100%; border-radius: 4px 4px 0 0; background: var(--brand, var(--green-700)); min-height: 2px; }
+.hora small { font-size: 10px; color: var(--muted); height: 12px; }
+.hora i.h-0 { height: 2px; }
+.hora i.h-1 { height: 10%; }
+.hora i.h-2 { height: 20%; }
+.hora i.h-3 { height: 30%; }
+.hora i.h-4 { height: 40%; }
+.hora i.h-5 { height: 50%; }
+.hora i.h-6 { height: 60%; }
+.hora i.h-7 { height: 70%; }
+.hora i.h-8 { height: 80%; }
+.hora i.h-9 { height: 90%; }
+.hora i.h-10 { height: 100%; }
+.hora i.h-0 { opacity: .35; }
+.ruptura li { padding: 12px 16px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
+.ruptura .row { gap: 8px; flex-wrap: wrap; align-items: center; }
+.chips-tam { display: flex; flex-wrap: wrap; gap: 6px; }
+.tam { display: inline-flex; flex-direction: column; align-items: center; min-width: 42px; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--border); font-weight: 700; font-size: 13px; }
+.tam small { font-weight: 500; font-size: 11px; color: var(--muted); }
+.tam.is-zero { border-color: var(--red); color: var(--red-text); background: color-mix(in srgb, var(--red) 10%, transparent); }
+@media (max-width: 700px) {
+  .kpis.kpis--compacto { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpis--compacto .kpi { padding: 12px; }
+  .kpis--compacto .kpi strong { font-size: 19px; }
+  .table--trafego tbody th, .table--trafego tfoot th, .table--trafego thead th:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); white-space: normal; min-width: 130px; max-width: 150px; }
+  .table--trafego thead th:first-child { z-index: 2; background: var(--surface-2); }
+  .table--trafego tfoot th { background: var(--surface-2); }
+  .nivel { padding-left: 10px; } .nivel--2 { padding-left: 20px; }
+  .table--trafego th[scope=row] { white-space: normal; min-width: 130px; max-width: 150px; overflow-wrap: anywhere; }
+  .arvore { align-items: flex-start; text-align: left; }
+}
 
 /* ---------------------------------------------------------------- Estrutura */
 .app { display: grid; grid-template-columns: var(--sb) minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns .25s var(--ease); }
@@ -334,7 +424,7 @@ dialog::backdrop { background: rgb(5 7 13 / 55%); backdrop-filter: blur(2px); }
 @media (max-width: 640px) { .drawer { border-radius: 0; } .drawer-body { padding: 18px; } .drawer-foot { margin: 0 -18px -18px; padding: 12px 18px; bottom: -18px; } .drawer-head { padding: 16px 18px; } }
 
 /* Abas internas */
-.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; flex-shrink: 0; min-height: max-content; }
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; overflow-y: hidden; flex-shrink: 0; min-height: max-content; }
 .tabs button { height: 40px; padding: 0 14px; border: 0; background: none; border-bottom: 2px solid transparent; font: 600 14px var(--font); color: var(--muted); cursor: pointer; white-space: nowrap; margin-bottom: -1px; }
 .tabs button[aria-selected=true] { color: var(--blue); border-color: var(--blue); }
 
@@ -485,6 +575,16 @@ dialog::backdrop { background: rgb(5 7 13 / 55%); backdrop-filter: blur(2px); }
 /* Avaliações */
 .review-card { padding: 18px 20px; border-bottom: 1px solid var(--border); display: grid; gap: 8px; }
 .review-card:last-child { border-bottom: 0; }
+/* Avaliações reais (Fase 5) */
+.review-reply { background: var(--surface-2, #f5f6f8); border-radius: 10px; padding: 10px 12px; font-size: 13px; }
+.review-reply p { margin: 4px 0 0; }
+.quote { border-left: 3px solid var(--border); padding: 4px 12px; margin: 0; color: var(--text-2); white-space: pre-line; }
+.diff-box { border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: grid; gap: 8px; margin-top: 8px; }
+.diff-del { background: #fde2e2; color: #a11; text-decoration: line-through; }
+.diff-add { background: #dcf5e3; color: #0a5c2a; text-decoration: none; }
+.lida { border: 1px solid var(--border); border-radius: 10px; padding: 12px; display: grid; gap: 8px; }
+.lista-ok li::marker { color: #0a7a3a; }
+.lista-alerta li::marker { color: #c0392b; }
 .review-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .review-top b { font-size: 14.5px; }
 .stars { color: #F59E0B; letter-spacing: 1px; font-size: 15px; }
@@ -799,3 +899,112 @@ ol.pick-list { list-style: none; padding: 0; margin-inline: 0; }
 .marca-logo { display: grid; gap: 8px; }
 .marca-drop.has-image { aspect-ratio: 16 / 9; background: #05070D; padding: 14px; }
 .marca-drop.has-image img { width: 100%; height: 100%; object-fit: contain; }
+
+/* Fase 6: filas de pedidos, consultas ao gateway e transações */
+.filas-pedidos { padding: 14px 16px 0; }
+.filas-pedidos + .toolbar { border-top: 0; }
+.fila-explica { padding: 8px 16px 0; margin: 0; }
+.field--inline { display: inline-flex; align-items: center; gap: 8px; }
+.field--inline .field-label { margin: 0; }
+.lista-simples { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
+
+/* Fase 7: o que precisa de atenção hoje (Dashboard) */
+.atencao-lista { list-style: none; margin: 0; padding: 4px 8px 8px; display: grid; }
+.atencao-lista li + li { border-top: 1px solid var(--border); }
+.atencao-item { width: 100%; display: flex; align-items: center; gap: 14px; padding: 12px 8px; border: 0; background: none; text-align: left; font: inherit; color: var(--text); cursor: pointer; border-radius: 10px; }
+.atencao-item:hover, .atencao-item:focus-visible { background: var(--surface-2, rgb(16 27 53 / 4%)); }
+.atencao-n { min-width: 44px; font-size: 22px; font-weight: 800; letter-spacing: -.02em; text-align: right; }
+.atencao-texto { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.atencao-texto small { color: var(--muted); font-size: 12.5px; }
+.atencao-item .badge { flex-shrink: 0; }
+.atencao-item > .i:last-child { color: var(--muted); flex-shrink: 0; }
+.atencao-ok { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--text-2); }
+.atencao-ok .i { color: var(--green-700); }
+@media (max-width: 560px) {
+  .atencao-item { flex-wrap: wrap; gap: 4px 12px; }
+  .atencao-texto { flex-basis: calc(100% - 100px); }
+  .atencao-item .badge { margin-left: 56px; }
+  .atencao-item > .i:last-child { display: none; }
+}
+
+/* Fase 7: menu com "Dia a dia" fixo e ferramentas antigas recolhidas */
+.sb-fixo { margin-top: 6px; padding-bottom: 10px; border-bottom: 1px solid rgb(255 255 255 / 8%); }
+.sb-legado > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
+.sb-legado > summary::-webkit-details-marker { display: none; }
+.sb-legado > summary::after { content: '▸'; font-size: 11px; transition: transform .15s; }
+.sb-legado[open] > summary::after { transform: rotate(90deg); }
+.sb-legado .sb-link { opacity: .8; }
+
+/* Fase 7: pedido no celular = cartão com número, valor, situação e ação principal (sem rolagem lateral) */
+@media (max-width: 760px) {
+  .table--pedidos tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; }
+  .table--pedidos td { display: block; padding: 0; text-align: left; }
+  .table--pedidos td::before { display: none; }
+  .table--pedidos td.m-oculto { display: none; }
+  .table--pedidos td.cell-first { grid-column: 1; font-size: 16px; }
+  .table--pedidos td.m-valor { grid-column: 2; grid-row: 1; text-align: right; font-size: 16px; }
+  .table--pedidos td.m-cliente { grid-column: 1 / -1; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .table--pedidos td.m-status { grid-column: 1; margin-top: 6px; }
+  .table--pedidos td.m-acao { grid-column: 2; margin-top: 6px; text-align: right; }
+}
+
+/* Fase 7: cores com significado. Azul da marca só na ação principal (botão primário); verde, amarelo e vermelho só
+   para estados e sempre com texto. Ícones, abas, menu ativo e badges informativos ficam neutros. */
+.kpi-ico { background: var(--chip-n); color: var(--text-2); }
+.badge--info, .badge--blue { background: var(--chip-n); color: var(--text-2); }
+.tabs button[aria-selected=true] { color: var(--text); border-color: var(--text); }
+.sb-link[aria-current=page] { background: rgb(255 255 255 / 12%); box-shadow: inset 3px 0 0 #fff; }
+
+/* Fase 8: comparar pasta x produto cadastrado e avisos antes de publicar */
+.cmp-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+.cmp-grade > section { min-width: 0; }
+.cmp-grade .mono { overflow-wrap: anywhere; }
+.cmp-grade ~ .stack .btn { white-space: normal; text-align: center; }
+.cmp-grade h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; font-size: 1rem; }
+.cmp-fotos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; list-style: none; margin: 8px 0; padding: 0; }
+.cmp-fotos li { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--surface-2); }
+.cmp-fotos img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cmp-fotos .badge { position: absolute; left: 4px; bottom: 4px; }
+.cmp-tabela { table-layout: fixed; width: 100%; }
+.cmp-tabela th, .cmp-tabela td { overflow-wrap: anywhere; white-space: normal; }
+.cmp-tabela th[scope="row"] { font-weight: 600; width: 28%; }
+.cmp-tabela td.cmp-dif { background: var(--amber-50); color: var(--amber-ink); }
+.pub-avisos { margin: 6px 0 0; padding-left: 18px; }
+.pub-avisos li + li { margin-top: 4px; }
+@media (max-width: 760px) { .cmp-grade { grid-template-columns: 1fr; } .cmp-fotos { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+
+/* Fase 9: o que muda ao publicar a vitrine e números lado a lado nos relatórios */
+.publish-bar-texto { flex: 1 1 260px; min-width: 0; }
+.publish-bar-texto p { margin: 0; }
+.pub-mudancas { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: #D5DDEB; max-height: 140px; overflow-y: auto; }
+.pub-mudancas b { color: #fff; }
+.origem-receita { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.origem-receita article { border: 1px solid var(--border); border-radius: 12px; padding: 14px; background: var(--surface); }
+.origem-receita article.total { border-color: var(--border-strong); background: var(--surface-2); }
+.origem-receita strong { display: block; font-size: 1.35rem; margin: 4px 0; }
+.origem-receita p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+@media (max-width: 760px) { .origem-receita { grid-template-columns: 1fr; } }
+
+/* Fase 10: saldo e extrato do Mercado Pago */
+.tabs--sub { border-bottom: 0; gap: 6px; }
+.tabs--sub button { height: 34px; border: 1px solid var(--border); border-radius: 999px; margin: 0; }
+.tabs--sub button[aria-selected=true] { background: color-mix(in srgb, var(--blue) 14%, transparent); }
+svg.gira { transform: rotate(180deg); }
+b.neg { color: var(--red, #ef4444); }
+.mp-tipos { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.mp-tipos > div { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+.mp-tipos span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+
+/* Fase 11: migrações do banco */
+.mig-lista { display: grid; gap: 8px; padding-left: 22px; margin-top: 8px; }
+.mig-item > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mig-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; }
+.mig-item span { color: var(--muted); font-size: 13px; }
+.mig-item b { overflow-wrap: anywhere; }
+.mig-acoes { display: flex; gap: 6px; flex-wrap: wrap; }
+.sql-bloco { width: 100%; min-height: 50vh; font-size: 12px; line-height: 1.45; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); resize: vertical; white-space: pre; }
+/* Pedidos não pagos: lista e período lado a lado; cupom da mensagem de recuperação (Fase 13). */
+.filtros-linha { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.cupom-recuperacao { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; padding: 0; }
+.cupom-recuperacao .field { flex: 0 1 220px; }
+.cupom-recuperacao small { flex-basis: 100%; }

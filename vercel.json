@@ -7,8 +7,8 @@
   "regions": ["pdx1"],
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "server/assets/**",
-      "maxDuration": 15
+      "includeFiles": "{server/assets/**,db/migrations/**,db/reverter/**}",
+      "maxDuration": 30
     }
   },
   "rewrites": [{ "source": "/(.*)", "destination": "/api" }],
@@ -16,6 +16,7 @@
     { "path": "/api/cron/tiktok-ads", "schedule": "0 9 * * *" },
     { "path": "/api/cron/resumo-painel/manha", "schedule": "0 12 * * *" },
     { "path": "/api/cron/resumo-painel/tarde", "schedule": "0 18 * * *" },
-    { "path": "/api/cron/resumo-painel/noite", "schedule": "0 0 * * *" }
+    { "path": "/api/cron/resumo-painel/noite", "schedule": "0 0 * * *" },
+    { "path": "/api/cron/pedidos-avaliacao", "schedule": "0 13 * * *" }
   ]
 }

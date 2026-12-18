@@ -65,7 +65,8 @@ test('db/verificar_migracoes.sql reports every migration in this folder as appli
   const db = await setup(t);
   const { rows } = await db.query(await readFile(new URL('../db/verificar_migracoes.sql', import.meta.url), 'utf8'));
   const nomes = (await readdir(new URL('../db/migrations/', import.meta.url))).filter((n) => n.endsWith('.sql') && n >= '013').map((n) => n.replace('.sql', ''));
-  for (const n of nomes) assert.equal(rows.find((r) => r.migracao === n)?.situacao, 'ok', n);
+  // 030 só ajusta dados (não deixa rastro no esquema): o script diz isso em vez de "ok".
+  for (const n of nomes) assert.equal(rows.find((r) => r.migracao === n)?.situacao, n === '030_separar_chuteiras' ? 'só ajusta dados (ok se a 031 rodou)' : 'ok', n);
 });
 
 // Migração 048 (LGPD): máscara na lista, exportar e anonimizar.

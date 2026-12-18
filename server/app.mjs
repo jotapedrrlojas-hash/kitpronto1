@@ -19,11 +19,16 @@ import { tiktokAdsConfig, createTikTokAdsClient, createTikTokAdsRoutes } from '.
 import { cpfKey as lerChaveCpf } from './cpf-cripto.mjs';
 import { whatsappCloudConfig, createWhatsAppCloudClient, createPaymentWhatsApp } from './whatsapp-cloud.mjs';
 import { metaConversionsConfig, createMetaConversions } from './meta-conversoes.mjs';
-import { analytics } from './store-config.mjs';
+import { tiktokEventsConfig, createTikTokEvents, combinarConversoes } from './tiktok-eventos.mjs';
+import { analytics, publicOrigin } from './store-config.mjs';
+import { avaliacoesIaConfig, createAvaliacoesIA, createAnthropicClient } from './avaliacoes-ia.mjs';
+import { createAvaliacoesPainel } from './avaliacoes-painel.mjs';
 import { createPainelRoutes } from './painel-api.mjs';
+import { createMpRelatorios } from './mercadopago-relatorios.mjs';
 import { vapidConfig, createWebPush } from './web-push.mjs';
 import { createNotificacoesPainel } from './notificacoes-painel.mjs';
 import { configurarLimiteBanco, limitar } from './limite-banco.mjs';
+import { criarChecagemMfa, getUserComMfa } from './mfa-painel.mjs';
 
 /**
  * Proxy confiável para req.ip (limites de tentativas).
@@ -65,6 +70,8 @@ export async function createServerApp(env = process.env) {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { fetch: boundedFetch },
   }).auth;
+  // 2FA (migração 049): toda verificação de sessão do painel passa por aqui.
+  const getUserSeguro = getUserComMfa((token) => auth.getUser(token), criarChecagemMfa(db));
   // Isolate the Supabase client across HTTP requests: sign-in mutates that client's auth state.
   const newAuth = () => createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -72,7 +79,7 @@ export async function createServerApp(env = process.env) {
   }).auth;
   const api = {
     signInWithPassword: (credentials) => newAuth().signInWithPassword(credentials),
-    getUser: (token) => auth.getUser(token),
+    getUser: getUserSeguro,
     admin: { signOut: (token, scope) => auth.admin.signOut(token, scope) },
   };
   const app = express();
@@ -86,14 +93,20 @@ export async function createServerApp(env = process.env) {
   // API de Conversões da Meta: token só na Vercel; usa o mesmo pixel do navegador (variável ou painel).
   const metaCapi = metaConversionsConfig(env);
   if (metaCapi?.error) console.error('Meta (API de Conversões) desligada:', metaCapi.error);
-  const conversions = metaCapi && !metaCapi.error ? createMetaConversions({ db, ...metaCapi, origin: APP_ORIGIN, pixelId: () => analytics.metaPixel }) : null;
+  // Events API do TikTok (Fase 3): mesmo molde, mesmo pixel do navegador; as duas recebem os mesmos eventos.
+  const tiktokEv = tiktokEventsConfig(env);
+  if (tiktokEv?.error) console.error('TikTok (Events API) desligada:', tiktokEv.error);
+  const conversions = combinarConversoes([
+    metaCapi && !metaCapi.error ? createMetaConversions({ db, ...metaCapi, origin: APP_ORIGIN, pixelId: () => analytics.metaPixel }) : null,
+    tiktokEv && !tiktokEv.error ? createTikTokEvents({ db, ...tiktokEv, origin: APP_ORIGIN, pixelId: () => analytics.tiktokPixel }) : null,
+  ]);
   const avisoPago = createPaymentWhatsApp({ db, client: whats && !whats.error ? createWhatsAppCloudClient(whats) : null });
   const panelOrigins = (env.ADMIN_PANEL_ORIGIN || 'https://www.sportschuteiras.org,https://sportschuteiras.org').split(',').map((v) => v.trim()).filter(Boolean);
   // Notificações push do painel (migração 039): chaves VAPID só na Vercel; sem elas, nada é enviado.
   const vapid = vapidConfig(env);
   if (vapid?.error) console.error(vapid.error);
   const verifyToken = async (token) => {
-    const { data, error } = await auth.getUser(token);
+    const { data, error } = await getUserSeguro(token);
     if (error) { if ([400, 401, 403].includes(error.status)) return null; throw new Error('Serviço de autenticação indisponível.'); }
     return data?.user?.id ?? null;
   };
@@ -105,7 +118,10 @@ export async function createServerApp(env = process.env) {
   const notify = (ev) => notificacoes.evento(ev);
   // Checkout da loja (criado mais abaixo): o painel usa para conferir pagamentos no gateway.
   let lojaPagamentos = null;
-  app.use(createPainelRoutes({ db, auth: api, express, panelOrigins, cpfKey, pagamentos: () => lojaPagamentos }));
+  // Saldo e extrato do Mercado Pago (relatórios oficiais, só leitura): usa o mesmo MERCADOPAGO_ACCESS_TOKEN do checkout.
+  const tokenMp = env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+  const mpRelatorios = /^(APP_USR|TEST)-[\w-]{20,200}$/.test(tokenMp ?? '') ? createMpRelatorios({ accessToken: tokenMp }) : null;
+  app.use(createPainelRoutes({ db, auth: api, express, panelOrigins, cpfKey, pagamentos: () => lojaPagamentos, mpRelatorios: () => mpRelatorios }));
   const ingressCidrs = proxyTrust(env);
   app.set('trust proxy', ingressCidrs);
   const checkoutQuote = await configureCheckoutQuote({ db, enabled: env.CHECKOUT_QUOTE_ENABLED });
@@ -174,7 +190,7 @@ export async function createServerApp(env = process.env) {
     db, client: rastrocodeClient, allowedOrigins: [APP_ORIGIN, ...panelOrigins], cpfKey,
     carrier: env.RASTROCODE_CARRIER?.trim() || 'RastroCode',
     verifyToken: async (token) => {
-      const { data, error } = await auth.getUser(token);
+      const { data, error } = await getUserSeguro(token);
       if (error) { if ([400, 401, 403].includes(error.status)) return null; throw new Error('Serviço de autenticação indisponível.'); }
       return data?.user?.id ?? null;
     },
@@ -185,7 +201,7 @@ export async function createServerApp(env = process.env) {
   app.use(createPixAvulsoPainel({
     db, client: mpPainel.error ? null : createMercadoPagoCardClient(mpPainel), allowedOrigins: [APP_ORIGIN, ...panelOrigins],
     verifyToken: async (token) => {
-      const { data, error } = await auth.getUser(token);
+      const { data, error } = await getUserSeguro(token);
       if (error) { if ([400, 401, 403].includes(error.status)) return null; throw new Error('Serviço de autenticação indisponível.'); }
       return data?.user?.id ?? null;
     },
@@ -194,9 +210,15 @@ export async function createServerApp(env = process.env) {
   // TikTok Ads (migração 031): métricas reais por campanha, buscadas com o token guardado só na Vercel.
   const tiktokAds = tiktokAdsConfig(env);
   if (tiktokAds && !tiktokAds.error) {
-    app.use(createTikTokAdsRoutes({ db, express, auth: api, panelOrigins, cronSecret: env.CRON_SECRET || '',
-      client: createTikTokAdsClient({ token: tiktokAds.token, advertiserId: tiktokAds.advertiserId }) }));
+    app.use(createTikTokAdsRoutes({ db, express, auth: api, panelOrigins, cronSecret: env.CRON_SECRET || '', notificar: (m) => notificacoes.notificar(m),
+      clients: tiktokAds.advertiserIds.map((advertiserId) => createTikTokAdsClient({ token: tiktokAds.token, advertiserId })) }));
   } else if (tiktokAds?.error) console.error(tiktokAds.error);
+  // Avaliações reais (Fase 5, migração 052): IA do painel (ANTHROPIC_API_KEY) e pedidos de avaliação pelo WhatsApp (cron diário).
+  const iaCfg = avaliacoesIaConfig(env);
+  if (iaCfg?.error) console.error('IA das avaliações desligada:', iaCfg.error);
+  app.use(createAvaliacoesPainel({ db, express, verifyToken, allowedOrigins: [APP_ORIGIN, ...panelOrigins], cronSecret: env.CRON_SECRET || '',
+    ia: iaCfg && !iaCfg.error ? createAvaliacoesIA({ client: createAnthropicClient(iaCfg), model: iaCfg.model }) : null, iaMotivo: iaCfg?.error ?? null,
+    whatsapp: whats && !whats.error ? createWhatsAppCloudClient(whats) : null, origem: publicOrigin || APP_ORIGIN }));
   app.use(createStorefront({ db, productMediaBaseUrl: env.PRODUCT_MEDIA_BASE_URL, checkout, notify, conversions }));
   app.use(createAdminApp({ origin: APP_ORIGIN, auth: api, db, trustProxy: ingressCidrs }));
   return app;

@@ -4,19 +4,30 @@
  *  - POST /api/painel/cpf { acao: 'salvar', numero, cpf } → grava/corrige o CPF (ex.: pedido manual do WhatsApp)
  *  - POST /api/painel/pagamento { acao: 'conferir', numero, aceitarRevisao? } → relê a cobrança no gateway e aplica o resultado
  *  - POST /api/painel/pagamento { acao: 'pendentes' }   → confere os pedidos recentes que ainda aguardam pagamento
+ *  - POST /api/painel/mercadopago { acao: 'listar'|'configurar'|'gerar'|'ler', tipo: 'liberacoes'|'extrato', ... }
+ *      → relatórios oficiais do Mercado Pago (saldo a liberar e extrato); somente leitura, nada move dinheiro
+ *  - POST /api/painel/migracoes { acao: 'estado' | 'sql', arquivo?, reverter? } → o que já rodou no banco e o SQL para copiar
  * Autenticação: token de sessão do Supabase (o mesmo do painel) + perfil ativo em sports.admins.
  */
 import { validCpf } from './loja-checkout.mjs';
 import { encryptCpf, decryptCpf, formatarCpf, chaveValida } from './cpf-cripto.mjs';
+import { conferirMigracoes, resumoMigracoes, lerArquivo, reversoes } from './migracoes.mjs';
+import { TIPOS, ErroMp, lerCsv, resumoLiberacoes, resumoExtrato, ligarReferencias } from './mercadopago-relatorios.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PERFIS_CPF = ['superadmin', 'store_admin', 'gerente', 'atendimento'];
 const PERFIS_PAGAMENTO = ['superadmin', 'store_admin', 'gerente', 'atendimento'];
 // Confirmar um pagamento em revisão (ex.: pago depois do prazo) é decisão de quem administra a loja.
 const PERFIS_ACEITAR_REVISAO = ['superadmin', 'store_admin', 'gerente'];
+// Saldo e extrato da conta do Mercado Pago: informação financeira da empresa.
+export const PERFIS_MP_RELATORIOS = ['superadmin', 'store_admin', 'gerente'];
+// Banco de dados (mesmo perfil da tela Configurações → Banco de dados).
+const PERFIS_MIGRACOES = ['superadmin'];
+const PASTA_MIGRACOES = new URL('../db/migrations/', import.meta.url);
+const PASTA_REVERTER = new URL('../db/reverter/', import.meta.url);
 
 /** pagamentos: () => ({ recheckPayment, recheckPending }) do checkout, ou null quando o checkout está desligado. */
-export function createPainelRoutes({ db, auth, express, panelOrigins = [], cpfKey = null, pagamentos = () => null }) {
+export function createPainelRoutes({ db, auth, express, panelOrigins = [], cpfKey = null, pagamentos = () => null, mpRelatorios = () => null }) {
   const router = express.Router();
   const cors = (req, res) => {
     const origin = req.get('origin');
@@ -101,13 +112,76 @@ export function createPainelRoutes({ db, auth, express, panelOrigins = [], cpfKe
       }
       const { rows: [o] } = await db.query('SELECT id FROM sports.orders WHERE order_number = $1', [String(numero)]);
       if (!o) return res.status(404).json({ ok: false, mensagem: 'Pedido não encontrado.' });
-      const r = await api.recheckPayment(o.id, { aceitarRevisao });
+      const r = await api.recheckPayment(o.id, { aceitarRevisao, origem: 'painel', actorId: quem });
       await db.query('INSERT INTO sports.admin_audit (actor_id, action, entity_id) VALUES ($1, $2, $3)',
         [quem, aceitarRevisao ? 'pagamento.confirmar_revisao' : 'pagamento.conferir', String(numero)]).catch(() => {});
       return res.json({ ok: true, ...r, mensagem: TEXTO[r.situacao] ?? 'Conferência concluída.' });
     } catch (error) {
       console.error('painel.pagamento', error?.code ?? 'SEM_CODIGO');
       return res.status(502).json({ ok: false, mensagem: 'Não foi possível consultar o gateway agora. Tente de novo em instantes.' });
+    }
+  });
+  router.options('/api/painel/mercadopago', (req, res) => { cors(req, res); res.status(204).end(); });
+  router.post('/api/painel/mercadopago', express.json({ limit: '2kb' }), async (req, res) => {
+    cors(req, res);
+    const quem = await admin(req, res, PERFIS_MP_RELATORIOS, 'Seu perfil não pode ver o saldo e o extrato do Mercado Pago.');
+    if (!quem) return;
+    const mp = mpRelatorios();
+    if (!mp) return res.status(503).json({ ok: false, mensagem: 'Mercado Pago desligado: cadastre MERCADOPAGO_ACCESS_TOKEN nas variáveis da Vercel e publique a loja de novo.' });
+    const { acao, tipo: chave, inicio, fim, arquivo } = req.body ?? {};
+    const tipo = TIPOS[chave];
+    if (!tipo) return res.status(400).json({ ok: false, mensagem: 'Relatório inválido.' });
+    try {
+      if (acao === 'listar') {
+        const config = await mp.config(tipo);
+        if (!config) return res.json({ ok: true, configurado: false, relatorios: [], exemplo: Boolean(mp.exemplo) });
+        return res.json({ ok: true, configurado: true, relatorios: await mp.listar(tipo), exemplo: Boolean(mp.exemplo) });
+      }
+      if (acao === 'configurar') {
+        await mp.configurar(tipo);
+        await db.query('INSERT INTO sports.admin_audit (actor_id, action, entity_id) VALUES ($1, $2, $3)', [quem, 'mercadopago.relatorio_configurar', tipo]).catch(() => {});
+        return res.json({ ok: true, mensagem: 'Relatório ativado na sua conta do Mercado Pago. Agora gere o primeiro período.' });
+      }
+      if (acao === 'gerar') {
+        await mp.gerar(tipo, inicio, fim);
+        await db.query('INSERT INTO sports.admin_audit (actor_id, action, entity_id) VALUES ($1, $2, $3)', [quem, 'mercadopago.relatorio_gerar', `${tipo}:${inicio}..${fim}`]).catch(() => {});
+        return res.json({ ok: true, mensagem: 'Pedido enviado. O Mercado Pago gera o arquivo em segundo plano: atualize a lista em alguns minutos.' });
+      }
+      if (acao === 'ler') {
+        const linhas = lerCsv(await mp.baixar(tipo, arquivo));
+        const r = tipo === TIPOS.liberacoes ? resumoLiberacoes(linhas) : resumoExtrato(linhas);
+        await ligarReferencias(db, r.itens);
+        return res.json({ ok: true, arquivo, exemplo: Boolean(mp.exemplo), ...r });
+      }
+      return res.status(400).json({ ok: false, mensagem: 'Ação inválida.' });
+    } catch (error) {
+      if (error instanceof ErroMp) return res.status(error.status === 401 || error.status === 403 ? 502 : error.status).json({ ok: false, mensagem: error.message });
+      console.error('painel.mercadopago', error?.code ?? 'SEM_CODIGO');
+      return res.status(502).json({ ok: false, mensagem: 'Não foi possível consultar o Mercado Pago agora. Tente de novo em instantes.' });
+    }
+  });
+  router.options('/api/painel/migracoes', (req, res) => { cors(req, res); res.status(204).end(); });
+  router.post('/api/painel/migracoes', express.json({ limit: '1kb' }), async (req, res) => {
+    cors(req, res);
+    const quem = await admin(req, res, PERFIS_MIGRACOES, 'Só o dono da conta vê as migrações do banco.');
+    if (!quem) return;
+    const { acao, arquivo, reverter } = req.body ?? {};
+    try {
+      if (acao === 'estado') {
+        const lista = await conferirMigracoes(db);
+        const rev = await reversoes(PASTA_REVERTER);
+        for (const m of lista) m.reversao = rev.has(m.arquivo);
+        return res.json({ ok: true, migracoes: lista, ...resumoMigracoes(lista), conferido: new Date().toISOString() });
+      }
+      if (acao === 'sql') {
+        const sql = reverter === true ? await lerArquivo(PASTA_REVERTER, arquivo, '_down.sql') : await lerArquivo(PASTA_MIGRACOES, arquivo);
+        if (sql == null) return res.status(404).json({ ok: false, mensagem: 'Arquivo não encontrado no servidor. Abra-o em db/migrations no repositório.' });
+        return res.json({ ok: true, arquivo, sql });
+      }
+      return res.status(400).json({ ok: false, mensagem: 'Ação inválida.' });
+    } catch (error) {
+      console.error('painel.migracoes', error?.code ?? 'SEM_CODIGO');
+      return res.status(502).json({ ok: false, mensagem: 'Não foi possível conferir o banco agora.' });
     }
   });
   return router;

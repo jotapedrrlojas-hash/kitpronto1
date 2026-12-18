@@ -4,11 +4,10 @@ import { esc, icon, brl, cabecalho, carregando, empty, campo } from './ui.js';
 import { escolherProdutos, baseProdutos } from './seletor-produtos.js';
 import { slugify } from './pastas-plano.js';
 import { OFERTA_CAMPOS, limparOferta } from './oferta-textos.mjs';
+import { TABELA_PADRAO } from './vitrine-diff.mjs';
 import { carregarHome, barraPublicacao, ligarBarra, SECOES, CATS, TEXTOS, LIMITE, ICONES_VANTAGEM, vantagensPadrao, topoPadrao } from './home-estado.js';
 
 /** Tabela inicial (Adidas), a mesma da loja enquanto nada for salvo: [BR, EUR, US, CM]. */
-const TABELA_PADRAO = () => [{ key: 'adidas', name: 'Adidas', rows: [['36', '38 2/3', '6', '24'], ['37', '39 1/3', '6.5', '24.5'], ['38', '40', '7', '25'], ['39', '41 1/3', '8', '26'],
-  ['40', '42', '8.5', '26.5'], ['41', '43 1/3', '9.5', '27.5'], ['42', '44', '10', '28'], ['43', '45 1/3', '11', '29'], ['44', '46', '11.5', '29.5']] }];
 /** Texto do painel (uma linha por numeração: "40; 42; 8.5; 26.5") ↔ linhas da tabela. */
 const tabelaTexto = (rows) => rows.map((r) => r.join('; ')).join('\n');
 const lerTabela = (txt) => String(txt).split('\n').map((l) => l.split(/[;\t]/).map((x) => x.trim().slice(0, 10))).filter((r) => r[0]).map((r) => [0, 1, 2, 3].map((i) => r[i] || ''));
@@ -60,7 +59,7 @@ export async function homepage(box, ctx) {
         ? `<textarea data-oferta="${k}" maxlength="${max}" rows="2" placeholder="${esc(padrao)}">${esc(cfg.offer_page[k] || '')}</textarea>`
         : `<input data-oferta="${k}" maxlength="${max}" value="${esc(cfg.offer_page[k] || '')}" placeholder="${esc(padrao)}">`)).join('') +
       (Object.keys(cfg.offer_page).length ? `<button type="button" class="btn btn--ghost btn--sm" data-oferta-limpar>${icon('close', 14)} Voltar aos textos padrão</button>` : '') +
-      '<small class="field-help">Os textos mudam na loja depois de salvar o rascunho e publicar.</small></div></section>' +
+      '<small class="field-help">Os textos mudam na loja depois de salvar o rascunho e publicar. Se houver outras mudanças no rascunho, dá para publicar só a /oferta pela barra de publicação.</small></div></section>' +
       '</div><div class="stack">' +
       // Vantagens da página do produto
       `<section class="card"><div class="card-head"><div><h2>Vantagens na página do produto</h2><p>Lista com ícones logo abaixo do botão de compra. Escreva só o que a loja cumpre de verdade (frete, brinde, garantia, prazos).</p></div></div><div class="card-body form">` +

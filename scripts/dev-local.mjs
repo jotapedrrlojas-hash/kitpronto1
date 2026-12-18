@@ -15,7 +15,7 @@
 import express from 'express';
 import { readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes, createHmac } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import sharp from 'sharp';
 import { createStorefront } from '../server/storefront.mjs';
@@ -27,10 +27,14 @@ import { createRastrocodePainel } from '../server/rastrocode-painel.mjs';
 import { createPixAvulsoPainel } from '../server/pix-avulso-painel.mjs';
 import { cpfKey } from '../server/cpf-cripto.mjs';
 import { createPainelRoutes } from '../server/painel-api.mjs';
+import { createMpRelatorios } from '../server/mercadopago-relatorios.mjs';
+import { mpRelatoriosExemplo } from './mp-relatorios-exemplo.mjs';
 import { mercadoPagoSettings, createMercadoPagoCardClient } from '../server/mercadopago-card.mjs';
 import { createInstallments, maxInstallments } from '../server/parcelas.mjs';
 import { vapidConfig, generateVapidKeys, createWebPush } from '../server/web-push.mjs';
 import { createNotificacoesPainel } from '../server/notificacoes-painel.mjs';
+import { createAvaliacoesPainel } from '../server/avaliacoes-painel.mjs';
+import { avaliacoesIaConfig, createAvaliacoesIA, createAnthropicClient } from '../server/avaliacoes-ia.mjs';
 
 const root = new URL('../', import.meta.url);
 const PORT = Number(process.env.PORT) || 3030;
@@ -73,6 +77,16 @@ if (withSamples) {
       VALUES ($1, 'Cliente Exemplo Local', 'cliente@example.test', '11912345678', '11010000', 'Rua de Exemplo', '100', 'Apto 1', 'Centro', $2, 'SP')`, [o.id, cidade]);
     await db.query('SELECT sports.salvar_cliente_do_pedido($1)', [o.id]);
   }
+  // Migração 052 (exemplo local): pedido entregue com link de avaliação (/avaliar/<token>), destaque e resposta da loja.
+  await db.exec(`
+    INSERT INTO sports.order_items (order_id, variant_id, sku_snapshot, product_snapshot, size_snapshot, color_snapshot, quantity, unit_price_cents)
+      SELECT o.id, v.id, v.sku, p.name, v.size_label, v.color_label, 1, 29990 FROM sports.orders o
+      JOIN LATERAL (SELECT v.* FROM sports.variants v JOIN sports.products p ON p.id = v.product_id WHERE p.published_at IS NOT NULL ORDER BY p.slug LIMIT 1) v ON true
+      JOIN sports.products p ON p.id = v.product_id WHERE o.status = 'delivered' AND NOT EXISTS (SELECT 1 FROM sports.order_items i WHERE i.order_id = o.id);
+    UPDATE sports.orders SET status = 'shipped' WHERE status = 'delivered' AND created_at < now() - interval '10 days';
+    UPDATE sports.orders SET status = 'delivered' WHERE status = 'shipped' AND created_at < now() - interval '10 days';
+    UPDATE sports.product_reviews SET canal = 'whatsapp', destaque = true, posicao = 1,
+      resposta_loja = 'Exemplo de resposta da loja (ambiente local).', resposta_em = now() WHERE public_name = 'Exemplo local B.';`);
   // Migração 020 (exemplo local): 4 chuteiras na coleção Premium e uma regra "chuteira + brinde" com um brinde
   // fictício em rascunho (fora da vitrine), só para ver menu, faixa Premium, carrinho e pedido com brinde.
   await db.exec(`
@@ -108,6 +122,48 @@ if (withSamples) {
     INSERT INTO sports.ads_sincronizacao (plataforma, ok, mensagem, campanhas) VALUES ('tiktok', true, 'Exemplo do ambiente local (não são dados do TikTok).', 2);
     INSERT INTO sports.campanhas (nome, origem, meio, plataforma, utm_campaign, destino)
       VALUES ('Exemplo local society', 'tiktok', 'cpc', 'tiktok', 'exemplo-local-society', '/');`);
+  // Migração 050 (exemplo local): a campanha society por anúncio, custos e três vendas atribuídas, para ver Tráfego pago.
+  // Em produção o gasto vem só da API do TikTok e as vendas, dos pedidos reais com UTM.
+  await db.exec(`
+    INSERT INTO sports.ads_anuncios_dia (plataforma, conta_id, anuncio_id, dia, anuncio_nome, conjunto_id, conjunto_nome, campanha_id, campanha_nome, status, gasto_centavos, impressoes, cliques)
+    SELECT 'tiktok', '7000000000001', a.id, d::date, a.nome, a.conj, a.conj_nome, '100000000000001', 'Exemplo local society', 'ENABLE', a.gasto, a.imp, a.cli
+      FROM generate_series(current_date - 13, current_date, interval '1 day') d,
+      (VALUES ('200000000000011', 'Vídeo depoimento', '300000000000001', 'Público amplo', 3000, 8000, 160),
+              ('200000000000012', 'Vídeo unboxing', '300000000000001', 'Público amplo', 1500, 4000, 80)) a(id, nome, conj, conj_nome, gasto, imp, cli);
+    UPDATE sports.ads_config SET taxa_pix_bp = 99, taxa_cartao_bp = 499, imposto_bp = 600, alerta_gasto_sem_venda_cents = 5000, alerta_roas_min = 1.5;
+    UPDATE sports.variants SET cost_cents = price_cents * 45 / 100 WHERE product_id IN (SELECT id FROM sports.products WHERE published_at IS NOT NULL ORDER BY slug LIMIT 3);`);
+  for (const [status, dias, anuncio] of [['confirmed', 1, '200000000000011'], ['delivered', 4, '200000000000011'], ['awaiting_payment', 0, '200000000000012']]) {
+    const { rows: [o] } = await db.query(`INSERT INTO sports.orders (status, subtotal_cents, shipping_cents, created_at) VALUES ($1, 29990, 1990, now() - make_interval(days => $2)) RETURNING id`, [status, dias]);
+    await db.query(`INSERT INTO sports.order_items (order_id, variant_id, sku_snapshot, product_snapshot, size_snapshot, color_snapshot, quantity, unit_price_cents)
+      SELECT $1, v.id, v.sku, p.name, v.size_label, v.color_label, 1, 29990 FROM sports.variants v JOIN sports.products p ON p.id = v.product_id
+      WHERE p.published_at IS NOT NULL ORDER BY p.slug LIMIT 1`, [o.id]);
+    await db.query(`INSERT INTO sports.order_attribution (order_id, utm_source, utm_medium, utm_campaign, utm_content, ad_id, clicked_at)
+      VALUES ($1, 'tiktok', 'cpc', 'exemplo-local-society', 'Exemplo', $2, now() - make_interval(days => $3))`, [o.id, anuncio, dias]);    // Migração 051 (exemplo local): pagamento dos pedidos aprovados, para ver Relatórios (hora, tamanho, origem, lucro).
+    if (status !== 'awaiting_payment') await db.query(`INSERT INTO sports.payments (order_id, provider, provider_charge_id, idempotency_key, amount_cents, status, expires_at, paid_at, method)
+      SELECT id, 'manual', 'local-pix-' || id, gen_random_uuid(), total_cents, 'paid', now(), created_at + interval '10 minutes', 'pix' FROM sports.orders WHERE id = $1`, [o.id]);
+  }
+  // Migração 053 (exemplo local): Pix em aberto, Pix expirado, falha de envio e um pedido aceito pela RastroCode sem postagem.
+  await db.exec(`
+    INSERT INTO sports.payments (order_id, provider, provider_charge_id, idempotency_key, amount_cents, status, expires_at, method)
+      SELECT id, 'mercadopago', 'local-aberto-' || id, gen_random_uuid(), total_cents, 'pending', now() + interval '20 minutes', 'pix'
+      FROM sports.orders WHERE status = 'awaiting_payment' AND created_at > now() - interval '1 day' AND NOT EXISTS (SELECT 1 FROM sports.payments p WHERE p.order_id = sports.orders.id) LIMIT 1;
+    WITH o AS (INSERT INTO sports.orders (status, subtotal_cents, shipping_cents, created_at) VALUES ('awaiting_payment', 34990, 0, now() - interval '2 hours') RETURNING id, total_cents)
+      INSERT INTO sports.payments (order_id, provider, provider_charge_id, idempotency_key, amount_cents, status, expires_at, method)
+      SELECT id, 'mercadopago', 'local-expirado-' || id, gen_random_uuid(), total_cents, 'pending', now() - interval '90 minutes', 'pix' FROM o;
+    WITH o AS (INSERT INTO sports.orders (status, subtotal_cents, shipping_cents, created_at) VALUES ('confirmed', 27990, 0, now() - interval '5 hours') RETURNING id)
+      INSERT INTO sports.shipping_dispatches (order_id, state, last_error_code) SELECT id, 'rejected', 'HTTP_422' FROM o;
+    WITH o AS (INSERT INTO sports.orders (status, subtotal_cents, shipping_cents, created_at) VALUES ('preparing', 31990, 0, now() - interval '1 day') RETURNING id)
+      INSERT INTO sports.shipments (order_id, service_label, carrier, estimated_business_days, tracking_code, aceito_em)
+      SELECT id, 'Frete grátis', 'RastroCode', 10, 'RC000123456BR', now() - interval '3 hours' FROM o;`);
+  // Ruptura de exemplo: duas numerações de um produto com estoque controlado (uma esgotada, uma com 1 par).
+  await db.exec(`
+    WITH v AS (SELECT v.id, row_number() OVER (ORDER BY v.size_label) n FROM sports.variants v
+               WHERE v.product_id = (SELECT id FROM sports.products WHERE published_at IS NOT NULL ORDER BY slug LIMIT 1 OFFSET 5) LIMIT 2)
+    UPDATE sports.variants x SET unlimited_stock = false FROM v WHERE x.id = v.id;
+    INSERT INTO sports.inventory (variant_id, on_hand)
+      SELECT v.id, CASE WHEN row_number() OVER (ORDER BY v.size_label) = 1 THEN 0 ELSE 1 END FROM sports.variants v
+      WHERE v.product_id = (SELECT id FROM sports.products WHERE published_at IS NOT NULL ORDER BY slug LIMIT 1 OFFSET 5) AND NOT v.unlimited_stock
+    ON CONFLICT (variant_id) DO UPDATE SET on_hand = excluded.on_hand, reserved = 0;`);
 }
 
 const app = express();
@@ -177,33 +233,90 @@ const api = express.Router();
 api.use(express.json({ limit: '1mb' }));
 // Simula a sessão do Supabase: login, renovação (o refresh token muda a cada uso) e saída local/global.
 // LOCAL_TOKEN_SEGUNDOS curto (ex.: 150) permite ver a renovação automática do painel.
-const refreshValidos = new Set();
-const novaSessao = (res) => {
+// Token local: "local-<id>" (só senha, aal1) ou "local-<id>.aal2" (senha + código do app autenticador).
+const refreshValidos = new Map(); // refresh token -> aal
+const sessaoLocal = (token) => { const m = /^local-([0-9a-f-]{36})(\.aal2)?$/.exec(token ?? ''); return m && m[1] === adminId ? { sub: adminId, aal: m[2] ? 'aal2' : 'aal1' } : null; };
+const sessaoDe = (req) => sessaoLocal((req.get('authorization') ?? '').replace(/^Bearer /, ''));
+const novaSessao = (res, aal = 'aal1') => {
   const refresh = 'r-' + randomUUID();
-  refreshValidos.add(refresh);
-  res.json({ access_token: 'local-' + adminId, refresh_token: refresh, expires_in: Number(process.env.LOCAL_TOKEN_SEGUNDOS) || 3600 });
+  refreshValidos.set(refresh, aal);
+  res.json({ access_token: 'local-' + adminId + (aal === 'aal2' ? '.aal2' : ''), refresh_token: refresh, expires_in: Number(process.env.LOCAL_TOKEN_SEGUNDOS) || 3600,
+    user: { id: adminId, email: ADMIN_EMAIL } });
 };
 api.post('/auth/v1/token', (req, res) => {
   if (req.query.grant_type === 'refresh_token') {
-    if (!refreshValidos.delete(req.body?.refresh_token)) return res.status(400).json({ message: 'Invalid Refresh Token' });
-    return novaSessao(res);
+    const aal = refreshValidos.get(req.body?.refresh_token);
+    if (!aal) return res.status(400).json({ message: 'Invalid Refresh Token' });
+    refreshValidos.delete(req.body.refresh_token);
+    return novaSessao(res, aal);
   }
   if (req.body?.email !== ADMIN_EMAIL) return res.status(400).json({ message: 'Use ' + ADMIN_EMAIL });
   novaSessao(res);
 });
 api.post('/auth/v1/logout', (req, res) => { if (req.query.scope === 'global') refreshValidos.clear(); res.status(204).end(); });
+// MFA (TOTP) como no Supabase Auth: cadastrar, desafio, conferir o código (TOTP de verdade, RFC 6238) e remover.
+const fatores = new Map(); // id -> { secret, status }
+const desafios = new Map(); // id -> factorId
+const base32 = (buf) => { const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = '', out = ''; for (const b of buf) bits += b.toString(2).padStart(8, '0'); for (let i = 0; i + 5 <= bits.length; i += 5) out += a[parseInt(bits.slice(i, i + 5), 2)]; return out; };
+const deBase32 = (s) => { const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let bits = ''; for (const c of s) bits += a.indexOf(c).toString(2).padStart(5, '0'); const out = []; for (let i = 0; i + 8 <= bits.length; i += 8) out.push(parseInt(bits.slice(i, i + 8), 2)); return Buffer.from(out); };
+const totp = (secret, passo) => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(passo)); const h = createHmac('sha1', deBase32(secret)).update(b).digest(); const o = h[19] & 15; return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0'); };
+const codigoOk = (secret, code) => { const p = Math.floor(Date.now() / 30000); return [p - 1, p, p + 1].some((x) => totp(secret, x) === String(code)); };
+api.get('/auth/v1/user', (req, res) => {
+  if (!sessaoDe(req)) return res.status(401).json({ message: 'invalid JWT' });
+  res.json({ id: adminId, email: ADMIN_EMAIL, factors: [...fatores].map(([id, f]) => ({ id, factor_type: 'totp', status: f.status, friendly_name: f.nome })) });
+});
+api.put('/auth/v1/user', (req, res) => {
+  if (!sessaoDe(req)) return res.status(401).json({ message: 'invalid JWT' });
+  if (String(req.body?.password ?? '').length < 8) return res.status(422).json({ message: 'Password should be at least 8 characters.' });
+  console.log('[local] senha alterada (simulação).');
+  res.json({ id: adminId, email: ADMIN_EMAIL });
+});
+api.post('/auth/v1/recover', (req, res) => {
+  if (req.body?.email === ADMIN_EMAIL) console.log(`[local] e-mail de recuperação: ${ORIGIN}/admin/#access_token=local-${adminId}&type=recovery&expires_in=3600`);
+  res.json({});
+});
+api.post('/auth/v1/factors', (req, res) => {
+  if (!sessaoDe(req)) return res.status(401).json({ message: 'invalid JWT' });
+  const id = randomUUID(), secret = base32(randomBytes(20));
+  fatores.set(id, { secret, status: 'unverified', nome: String(req.body?.friendly_name ?? 'App') });
+  const uri = `otpauth://totp/SportsChuteiras:${encodeURIComponent(ADMIN_EMAIL)}?secret=${secret}&issuer=SportsChuteiras`;
+  console.log('[local] segredo 2FA:', secret);
+  res.json({ id, type: 'totp', totp: { secret, uri, qr_code: 'data:image/svg+xml;utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><rect width="180" height="180" fill="#fff"/><text x="90" y="95" text-anchor="middle" font-size="12">QR local</text></svg>') } });
+});
+api.post('/auth/v1/factors/:id/challenge', (req, res) => {
+  if (!sessaoDe(req) || !fatores.has(req.params.id)) return res.status(404).json({ message: 'Factor not found' });
+  const id = randomUUID(); desafios.set(id, req.params.id);
+  res.json({ id, expires_at: Math.floor(Date.now() / 1000) + 300 });
+});
+api.post('/auth/v1/factors/:id/verify', (req, res) => {
+  const f = fatores.get(req.params.id);
+  if (!sessaoDe(req) || !f || desafios.get(req.body?.challenge_id) !== req.params.id) return res.status(404).json({ message: 'Challenge not found' });
+  desafios.delete(req.body.challenge_id);
+  if (!codigoOk(f.secret, req.body?.code)) return res.status(422).json({ message: 'Invalid TOTP code entered' });
+  f.status = 'verified';
+  novaSessao(res, 'aal2');
+});
+api.delete('/auth/v1/factors/:id', (req, res) => {
+  const s = sessaoDe(req);
+  if (!s) return res.status(401).json({ message: 'invalid JWT' });
+  if (fatores.get(req.params.id)?.status === 'verified' && s.aal !== 'aal2') return res.status(403).json({ message: 'AAL2 required' });
+  fatores.delete(req.params.id);
+  res.json({ id: req.params.id });
+});
 api.post('/rest/v1/rpc/:fn', async (req, res) => {
   const fn = req.params.fn;
-  const token = (req.get('authorization') ?? '').replace(/^Bearer local-/, '');
-  if (!/^sc_[a-z0-9_]+$/.test(fn) || token !== adminId) return res.status(401).json({ message: 'Sessão local inválida.' });
+  const sessao = sessaoDe(req);
+  if (!/^sc_[a-z0-9_]+$/.test(fn) || !sessao) return res.status(401).json({ message: 'Sessão local inválida.' });
   const entries = Object.entries(req.body ?? {});
   if (!entries.every(([k]) => /^[a-z_]+$/.test(k))) return res.status(400).end();
   const args = entries.map(([k], i) => `${k} => $${i + 1}`).join(', ');
   const values = entries.map(([, v]) => v === null || v === undefined ? null : typeof v === 'object' ? JSON.stringify(v) : String(v));
   try {
     const result = await db.transaction(async (tx) => {
-      await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [adminId]);
+      await tx.query("select set_config('request.jwt.claim.sub', $1, true), set_config('request.jwt.claims', $2, true), set_config('request.path', $3, true)",
+        [adminId, JSON.stringify(sessao), '/rpc/' + fn]);
       await tx.query('set local role authenticated');
+      await tx.query('select public.sc_pre_request()'); // como o db_pre_request do PostgREST (migração 049)
       return (await tx.query(`select to_jsonb(public.${fn}(${args})) as r`, values)).rows[0].r;
     });
     res.json(result);
@@ -246,14 +359,16 @@ app.get('/local-media/*key', (req, res) => {
 app.use('/local-supabase', api);
 // CPF (rota do painel) com chave aleatória deste processo: os CPFs locais somem ao reiniciar.
 const chaveCpfLocal = cpfKey({ CPF_ENCRYPTION_KEY: randomUUID() + randomUUID() });
-app.use(createPainelRoutes({ db, express, cpfKey: chaveCpfLocal, pagamentos: () => loja,
-  auth: { getUser: async (tk) => (tk === 'local-' + adminId ? { data: { user: { id: adminId } } } : { error: new Error('sessão local inválida') }) } }));
+// Pagamentos → Mercado Pago: com MERCADOPAGO_ACCESS_TOKEN no .env usa a conta real; sem ele, um exemplo local marcado na tela.
+const mpRelatoriosLocal = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim() ? createMpRelatorios({ accessToken: process.env.MERCADOPAGO_ACCESS_TOKEN.trim() }) : mpRelatoriosExemplo(db);
+app.use(createPainelRoutes({ db, express, cpfKey: chaveCpfLocal, pagamentos: () => loja, mpRelatorios: () => mpRelatoriosLocal,
+  auth: { getUser: async (tk) => (sessaoLocal(tk) ? { data: { user: { id: adminId } } } : { error: new Error('sessão local inválida') }) } }));
 
 // Aba Rastreio (RastroCode): sem RASTROCODE_API_KEY no ambiente, a tela mostra "Sem chave" e nada é enviado.
 app.use(createRastrocodePainel({
   db, allowedOrigins: [ORIGIN, `http://localhost:${PORT}`], cpfKey: chaveCpfLocal,
   client: createRastrocodeClient({ apiKey: process.env.RASTROCODE_API_KEY?.trim(), baseUrl: process.env.RASTROCODE_API_BASE_URL || 'https://app.rastrocode.site' }),
-  verifyToken: async (token) => (token === 'local-' + adminId ? adminId : null),
+  verifyToken: async (token) => sessaoLocal(token)?.sub ?? null,
 }));
 
 // Notificações push (migração 039): chaves VAPID do .env ou, sem elas, um par novo só deste processo
@@ -262,9 +377,15 @@ const chavesLocais = process.env.VAPID_PUBLIC_KEY ? null : generateVapidKeys();
 const vapidLocal = vapidConfig(chavesLocais ? { VAPID_PUBLIC_KEY: chavesLocais.publicKey, VAPID_PRIVATE_KEY: chavesLocais.privateKey, VAPID_SUBJECT: 'mailto:dev@local.test' } : process.env);
 const notificacoes = createNotificacoesPainel({ db, push: vapidLocal && !vapidLocal.error ? createWebPush({ vapid: vapidLocal }) : null,
   allowedOrigins: [ORIGIN, `http://localhost:${PORT}`], cronSecret: process.env.CRON_SECRET || '',
-  verifyToken: async (token) => (token === 'local-' + adminId ? adminId : null) });
+  verifyToken: async (token) => sessaoLocal(token)?.sub ?? null });
 app.use(notificacoes.router);
 const notify = (ev) => notificacoes.evento(ev);
+
+// Avaliações (Fase 5): IA só com ANTHROPIC_API_KEY no .env (chamadas reais, cobradas). Sem WhatsApp local: o cron só registra "desligado".
+const iaLocal = avaliacoesIaConfig(process.env);
+app.use(createAvaliacoesPainel({ db, express, allowedOrigins: [ORIGIN, `http://localhost:${PORT}`], cronSecret: process.env.CRON_SECRET || '', origem: ORIGIN,
+  ia: iaLocal && !iaLocal.error ? createAvaliacoesIA({ client: createAnthropicClient(iaLocal), model: iaLocal.model }) : null, iaMotivo: iaLocal?.error ?? null,
+  verifyToken: async (token) => sessaoLocal(token)?.sub ?? null }));
 
 let loja;
 // Cartão Mercado Pago com credenciais de TESTE (node --env-file-if-exists=.env scripts/dev-local.mjs). Sem as chaves, sem cartão.
@@ -273,7 +394,7 @@ const cardLocal = mpLocal.error ? null : createMercadoPagoCardClient(mpLocal);
 if (cardLocal) console.log('Cartão e Pix de teste: Mercado Pago (credenciais do .env).');
 // Gerar Pix no painel: mesmo cliente de teste do Mercado Pago (sem as chaves, a tela mostra "Sem chave").
 app.use(createPixAvulsoPainel({ db, client: cardLocal, allowedOrigins: [ORIGIN, `http://localhost:${PORT}`],
-  verifyToken: async (token) => (token === 'local-' + adminId ? adminId : null), log: (...a) => console.error(...a) }));
+  verifyToken: async (token) => sessaoLocal(token)?.sub ?? null, log: (...a) => console.error(...a) }));
 app.use(createStorefront({
   db, productMediaBaseUrl: 'https://fotos.local.invalid/produtos/', videoBaseUrl: ORIGIN + '/local-media/', notify,
   checkout: ({ render, thumb, proof }) => (loja = createLojaCheckout({ db, gateways: {}, origin: ORIGIN, render, thumb, proof, cpfKey: chaveCpfLocal, card: cardLocal, notify,

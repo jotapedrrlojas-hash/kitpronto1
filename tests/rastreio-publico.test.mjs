@@ -63,8 +63,11 @@ test('tracking shows only steps the store registered, never invented ones', asyn
   await s.envio('entregue', { numero: s.o.numero });
   const delivered = await s.post({ pedido: s.o.numero, email: 'cliente@example.test' });
   assert.match(delivered.html, /<h2 class="tracking-status">Entregue<\/h2>/);
-  const { rows } = await s.db.query("SELECT action FROM sports.admin_audit ORDER BY id");
+  const { rows } = await s.db.query("SELECT action FROM sports.admin_audit WHERE action LIKE 'envio.%' ORDER BY id");
   assert.deepEqual(rows.map((r) => r.action), ['envio.enviar', 'envio.entregue']);
+  // Migração 049: a troca de status também fica na auditoria, com antes → depois.
+  const { rows: st } = await s.db.query("SELECT antes->>'status' AS de, depois->>'status' AS para FROM sports.admin_audit WHERE action = 'orders.update' ORDER BY id");
+  assert.deepEqual(st.map((r) => r.para), ['shipped', 'delivered']);
 });
 
 test('carrier events appear only when marked as carrier data', () => {

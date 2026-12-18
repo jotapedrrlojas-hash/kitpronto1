@@ -650,6 +650,85 @@ test('coupons: server computes the discount, checks rules again and counts uses'
   await assert.rejects(s.db.query("SELECT sports.apply_order_coupon($1, 'FIXO20')", [paidOrder]), /outro cupom/);
 });
 
+test('coupon per customer (056): same e-mail (Gmail dots/+tag), phone or CPF counts as the same buyer', async (t) => {
+  const s = await setup({ cpfKey: chaveCpf({ CPF_ENCRYPTION_KEY: 'k'.repeat(48) }) });
+  t.after(s.close);
+  // A 056 depende da tabela de campanhas da 020; aqui só a estrutura usada pelo cupom.
+  await s.db.exec(`CREATE TABLE IF NOT EXISTS sports.order_campaign_runs (order_id uuid PRIMARY KEY REFERENCES sports.orders ON DELETE CASCADE,
+    campaign_discount_cents integer NOT NULL DEFAULT 0, applied_at timestamptz NOT NULL DEFAULT now());`);
+  await s.db.exec(await readFile(new URL('../db/migrations/056_cupom_por_cliente.sql', import.meta.url), 'utf8'));
+  await s.db.exec("INSERT INTO sports.coupons (code, kind, value, max_uses_per_customer) VALUES ('UMPORCLIENTE', 'percent', 10, 1)");
+  const comprar = async (dados) => {
+    await s.request('/carrinho/adicionar', { method: 'POST', form: { slug: 'campo-teste', variante: '40|Preta, branca' } });
+    return s.request('/finalizar', { method: 'POST', form: { ...buyerFor((await s.request('/finalizar')).html), cupom: 'UMPORCLIENTE', ...dados } });
+  };
+  const ana = await comprar({ email: 'Ana.Silva+promo@gmail.com', telefone: '(11) 98888-7777', cpf: '529.982.247-25' });
+  assert.equal(ana.res.status, 303);
+  const { rows: [r] } = await s.db.query('SELECT buyer_keys FROM sports.coupon_redemptions');
+  assert.deepEqual(r.buyer_keys.slice(0, 2), ['e:anasilva@gmail.com', 't:11988887777']);
+  assert.match(r.buyer_keys[2], /^c:[0-9a-f]{40}$/, 'CPF só como HMAC');
+  assert.ok(!r.buyer_keys.join().includes('52998224725'));
+
+  const mesmoEmail = await comprar({ email: 'anasilva@googlemail.com', telefone: '21977776666', cpf: '111.444.777-35' });
+  assert.equal(mesmoEmail.res.status, 422);
+  assert.match(mesmoEmail.html, /Você já usou este cupom/);
+  const mesmoCelular = await comprar({ email: 'outra@example.test', telefone: '+55 11 98888-7777', cpf: '111.444.777-35' });
+  assert.match(mesmoCelular.html, /Você já usou este cupom/);
+  const mesmoCpf = await comprar({ email: 'mais@example.test', telefone: '31966665555', cpf: '52998224725' });
+  assert.match(mesmoCpf.html, /Você já usou este cupom/);
+  // O aviso aparece já ao aplicar o cupom, antes de criar pedido.
+  const aplicar = await comprar({ email: 'ana.silva@gmail.com', acao: 'cupom' });
+  assert.match(aplicar.html, /Você já usou este cupom/);
+
+  const bia = await comprar({ email: 'bia@example.test', telefone: '11955554444', cpf: '111.444.777-35' });
+  assert.equal(bia.res.status, 303, 'outra cliente usa normalmente');
+  // Pedido cancelado (Pix expirado) devolve o uso daquela cliente.
+  await s.db.query("UPDATE sports.orders SET status = 'cancelled' WHERE id = $1", [ana.res.headers.get('location').split('/').pop()]);
+  assert.equal((await comprar({ email: 'ana.silva@gmail.com', telefone: '11988887777', cpf: cpf })).res.status, 303);
+  // Corrida: o banco recusa direto, mesmo que o servidor não tenha pré-conferido.
+  const { rows: [fresh] } = await s.db.query("INSERT INTO sports.orders (status, subtotal_cents, shipping_cents) VALUES ('awaiting_payment', 14900, 0) RETURNING id");
+  await assert.rejects(s.db.query("SELECT sports.apply_order_coupon($1, 'UMPORCLIENTE', sports.chaves_cliente('bia@example.test', null, null))", [fresh.id]), /ja_usado/);
+});
+
+test('abandoned cart (057): reminder only with consent, hashed scope, recovery link and link to the order', async (t) => {
+  const s = await setup();
+  t.after(s.close);
+  await s.db.exec(await readFile(new URL('../db/migrations/057_carrinho_abandonado.sql', import.meta.url), 'utf8'));
+  await s.request('/carrinho/adicionar', { method: 'POST', form: { slug: 'campo-teste', variante: '40|Preta, branca' } });
+  const lembrete = (json, headers = { origin }) => s.request('/finalizar/lembrete', { method: 'POST', json, headers });
+  const pagina = (await s.request('/finalizar')).html;
+  assert.match(pagina, /name="lembrete" data-lembrete>/, 'desmarcado por padrão');
+  assert.equal((await lembrete({ lembrete: true, telefone: '11988887777' }, {})).res.status, 403, 'só pela loja');
+  assert.equal((await lembrete({ lembrete: true, telefone: '123' })).res.status, 422);
+  assert.equal((await lembrete({ lembrete: true, nome: ' Ana  Silva ', email: 'ANA@Example.test', telefone: '+55 (11) 98888-7777' })).res.status, 204);
+  let { rows } = await s.db.query('SELECT * FROM sports.checkout_drafts');
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].buyer_name, rows[0].buyer_email, rows[0].buyer_phone, rows[0].subtotal_cents], ['Ana Silva', 'ana@example.test', '11988887777', 14900]);
+  assert.equal(rows[0].items[0].tamanho, '40');
+  assert.match(rows[0].scope_hash, /^[0-9a-f]{64}$/);
+  assert.ok(![...s.jar.values()].some((v) => rows[0].scope_hash.includes(v)), 'o cookie de escopo não vai para o banco');
+  // Desmarcar apaga.
+  assert.equal((await lembrete({ lembrete: false })).res.status, 204);
+  assert.equal((await s.db.query('SELECT count(*)::int n FROM sports.checkout_drafts')).rows[0].n, 0);
+  await lembrete({ lembrete: true, nome: 'Ana Silva', email: 'ana@example.test', telefone: '11988887777' });
+  ({ rows } = await s.db.query('SELECT id, cart FROM sports.checkout_drafts'));
+
+  // Link de recuperação em outro aparelho (carrinho vazio): refaz o carrinho e guarda o cupom do link.
+  const salvo = new Map(s.jar); s.jar.clear();
+  const volta = await s.request('/carrinho/recuperar/' + rows[0].id + '?cupom=volta10');
+  assert.equal(volta.res.status, 303);
+  assert.equal(volta.res.headers.get('location'), '/carrinho');
+  assert.match((await s.request('/carrinho')).html, /Chuteira Teste/);
+  assert.equal((await s.request('/carrinho/recuperar/00000000-0000-4000-8000-000000000000')).res.status, 303, 'link inválido só abre o carrinho');
+  s.jar.clear(); for (const [k, v] of salvo) s.jar.set(k, v);
+
+  // Pedido criado neste navegador fica ligado ao contato.
+  const done = await s.request('/finalizar', { method: 'POST', form: { ...buyerFor((await s.request('/finalizar')).html), lembrete: 'on' } });
+  assert.equal(done.res.status, 303);
+  const orderId = done.res.headers.get('location').split('/').pop();
+  assert.equal((await s.db.query('SELECT order_id FROM sports.checkout_drafts')).rows[0].order_id, orderId);
+});
+
 test('screens: cart counter and photo, live total on checkout, CEP lookup', async (t) => {
   const s = await setup();
   t.after(s.close);

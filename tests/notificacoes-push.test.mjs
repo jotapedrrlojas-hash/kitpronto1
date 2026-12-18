@@ -118,7 +118,7 @@ test('permissions: session required, inactive admins refused, each profile sees 
   assert.equal(e.migracao, true);
   assert.equal(e.chavePublica, chaves.publicKey);
   assert.deepEqual(e.tipos.map((t) => t.id), Object.keys(TIPOS));
-  assert.deepEqual((await call('/estado', { token: 'tok-mkt' })).json.tipos.map((t) => t.id), ['lead', 'avaliacao']);
+  assert.deepEqual((await call('/estado', { token: 'tok-mkt' })).json.tipos.map((t) => t.id), ['lead', 'avaliacao', 'trafego']);
   assert.deepEqual(tiposDoPerfil('estoque'), []);
   assert.deepEqual(tiposDoPerfil('atendimento'), ['venda', 'pagamento', 'revisao', 'lead', 'avaliacao']);
 });
