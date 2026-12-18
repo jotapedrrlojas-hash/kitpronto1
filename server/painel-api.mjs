@@ -6,10 +6,12 @@
  *  - POST /api/painel/pagamento { acao: 'pendentes' }   → confere os pedidos recentes que ainda aguardam pagamento
  *  - POST /api/painel/mercadopago { acao: 'listar'|'configurar'|'gerar'|'ler', tipo: 'liberacoes'|'extrato', ... }
  *      → relatórios oficiais do Mercado Pago (saldo a liberar e extrato); somente leitura, nada move dinheiro
+ *  - POST /api/painel/migracoes { acao: 'estado' | 'sql', arquivo?, reverter? } → o que já rodou no banco e o SQL para copiar
  * Autenticação: token de sessão do Supabase (o mesmo do painel) + perfil ativo em sports.admins.
  */
 import { validCpf } from './loja-checkout.mjs';
 import { encryptCpf, decryptCpf, formatarCpf, chaveValida } from './cpf-cripto.mjs';
+import { conferirMigracoes, resumoMigracoes, lerArquivo, reversoes } from './migracoes.mjs';
 import { TIPOS, ErroMp, lerCsv, resumoLiberacoes, resumoExtrato, ligarReferencias } from './mercadopago-relatorios.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -19,6 +21,10 @@ const PERFIS_PAGAMENTO = ['superadmin', 'store_admin', 'gerente', 'atendimento']
 const PERFIS_ACEITAR_REVISAO = ['superadmin', 'store_admin', 'gerente'];
 // Saldo e extrato da conta do Mercado Pago: informação financeira da empresa.
 export const PERFIS_MP_RELATORIOS = ['superadmin', 'store_admin', 'gerente'];
+// Banco de dados (mesmo perfil da tela Configurações → Banco de dados).
+const PERFIS_MIGRACOES = ['superadmin'];
+const PASTA_MIGRACOES = new URL('../db/migrations/', import.meta.url);
+const PASTA_REVERTER = new URL('../db/reverter/', import.meta.url);
 
 /** pagamentos: () => ({ recheckPayment, recheckPending }) do checkout, ou null quando o checkout está desligado. */
 export function createPainelRoutes({ db, auth, express, panelOrigins = [], cpfKey = null, pagamentos = () => null, mpRelatorios = () => null }) {
@@ -152,6 +158,30 @@ export function createPainelRoutes({ db, auth, express, panelOrigins = [], cpfKe
       if (error instanceof ErroMp) return res.status(error.status === 401 || error.status === 403 ? 502 : error.status).json({ ok: false, mensagem: error.message });
       console.error('painel.mercadopago', error?.code ?? 'SEM_CODIGO');
       return res.status(502).json({ ok: false, mensagem: 'Não foi possível consultar o Mercado Pago agora. Tente de novo em instantes.' });
+    }
+  });
+  router.options('/api/painel/migracoes', (req, res) => { cors(req, res); res.status(204).end(); });
+  router.post('/api/painel/migracoes', express.json({ limit: '1kb' }), async (req, res) => {
+    cors(req, res);
+    const quem = await admin(req, res, PERFIS_MIGRACOES, 'Só o dono da conta vê as migrações do banco.');
+    if (!quem) return;
+    const { acao, arquivo, reverter } = req.body ?? {};
+    try {
+      if (acao === 'estado') {
+        const lista = await conferirMigracoes(db);
+        const rev = await reversoes(PASTA_REVERTER);
+        for (const m of lista) m.reversao = rev.has(m.arquivo);
+        return res.json({ ok: true, migracoes: lista, ...resumoMigracoes(lista), conferido: new Date().toISOString() });
+      }
+      if (acao === 'sql') {
+        const sql = reverter === true ? await lerArquivo(PASTA_REVERTER, arquivo, '_down.sql') : await lerArquivo(PASTA_MIGRACOES, arquivo);
+        if (sql == null) return res.status(404).json({ ok: false, mensagem: 'Arquivo não encontrado no servidor. Abra-o em db/migrations no repositório.' });
+        return res.json({ ok: true, arquivo, sql });
+      }
+      return res.status(400).json({ ok: false, mensagem: 'Ação inválida.' });
+    } catch (error) {
+      console.error('painel.migracoes', error?.code ?? 'SEM_CODIGO');
+      return res.status(502).json({ ok: false, mensagem: 'Não foi possível conferir o banco agora.' });
     }
   });
   return router;

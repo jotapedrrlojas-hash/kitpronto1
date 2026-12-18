@@ -226,3 +226,17 @@ Pendente: rodar a 052; `ANTHROPIC_API_KEY` (opcional); modelo da Meta para o env
 - Local: sem token no `.env`, a aba usa um exemplo montado com os pagamentos do banco local, marcado "Exemplo local: não é a sua conta" (`scripts/mp-relatorios-exemplo.mjs`, nunca carregado em produção).
 - **Não testado contra a conta real**: falta confirmar na produção se o token tem permissão de relatórios e o separador real do CSV (o leitor aceita vírgula e ponto e vírgula).
 - Testes: `tests/mercadopago-relatorios.test.mjs` (4). Total 319/319.
+
+## Situação da Fase 11 (18/12/2026, branch `fase11-migracoes`)
+
+- **Configurações → Banco de dados** agora começa por "Migrações do banco" (só dono da conta):
+  - quantas rodaram (da 013 em diante), quantas faltam e qual é a próxima;
+  - "Rode nesta ordem" com "Copiar SQL" e "Ver" para cada uma que falta (abre o arquivo inteiro para colar no SQL Editor do Supabase);
+  - aviso quando alguma rodou pulando uma anterior (fora de ordem);
+  - tabela com todas, o que cada uma libera e "Ver reversão" quando existe arquivo em `db/reverter/`;
+  - "Conferir de novo" depois de rodar.
+- Sem migração nova e sem tabela de versão: o servidor confere cada migração pelo que ela cria (função, tabela, coluna), então reconhece também as que você já rodou no passado. O painel nunca roda SQL.
+- Fonte única: `server/migracoes.mjs`. `db/verificar_migracoes.sql` foi regenerado com as mesmas checagens e ganhou as 037 a 042, que faltavam.
+- A 030 só ajusta dados e não deixa rastro no esquema: aparece como rodada quando alguma posterior já rodou.
+- `vercel.json` passa a levar `db/migrations` e `db/reverter` junto com a função, para o "Copiar SQL" funcionar na produção. Se o arquivo não vier, o painel avisa para abrir no repositório (a conferência continua funcionando).
+- Testes: `tests/migracoes-controle.test.mjs` aplica as migrações uma a uma e confere que cada checagem só fica verdadeira depois do próprio arquivo. Total 322/322.

@@ -1,7 +1,8 @@
 -- Confere quais migrações (013 em diante) já foram aplicadas no banco. SOMENTE LEITURA: não altera nada.
 -- Cole no SQL Editor do Supabase e clique em Run. Cada linha mostra "ok" ou "FALTA RODAR".
 -- Rode as que faltam na ordem do número. As anteriores à 013 já são pré-requisito da loja no ar.
-select migracao, case when aplicada then 'ok' else 'FALTA RODAR' end as situacao
+-- O painel mostra o mesmo em Configurações → Banco de dados. Fonte única: server/migracoes.mjs (o teste confere).
+select migracao, case when aplicada then 'ok' when aplicada is null then 'só ajusta dados (ok se a 031 rodou)' else 'FALTA RODAR' end as situacao
 from (values
   ('013_pix_checkout', exists (select 1 from information_schema.columns where table_schema = 'sports' and table_name = 'payments' and column_name = 'pix_code')),
   ('014_envio', to_regprocedure('public.sc_envio(text, jsonb)') is not null),
@@ -19,9 +20,8 @@ from (values
   ('026_importar_produtos', to_regprocedure('public.sc_importar_produtos(text, jsonb)') is not null),
   ('027_preco_estoque_produto', to_regprocedure('public.sc_estoque_produto(text, jsonb)') is not null),
   ('028_editar_lote', to_regprocedure('public.sc_editar_lote(text, jsonb)') is not null),
-  ('029_publicar_lote', exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-     where n.nspname = 'public' and p.proname = 'sc_editar_lote' and p.prosrc like '%publicar%')),
-  ('030_separar_chuteiras', exists (select 1 from sports.categories where slug = 'bola-campo' and department = 'bolas')),
+  ('029_publicar_lote', exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'sc_editar_lote' and p.prosrc like '%publicar%')),
+  ('030_separar_chuteiras', null::boolean),
   ('031_leads_tiktok_ads', to_regclass('sports.leads') is not null),
   ('032_popup_whatsapp', to_regprocedure('public.sc_leads_whatsapp(text, jsonb)') is not null),
   ('033_clientes_receberam', to_regclass('sports.clientes_galeria') is not null),
@@ -30,10 +30,10 @@ from (values
   ('036_pedido_manual_whatsapp', to_regprocedure('public.sc_pedido_manual(text, jsonb)') is not null),
   ('037_leads_importar', to_regprocedure('public.sc_leads_importar(jsonb)') is not null),
   ('038_pix_avulso', to_regclass('sports.pix_avulso') is not null),
-  ('039_notificacoes_push', to_regclass('sports.push_inscricoes') is not null and to_regclass('sports.push_envios') is not null),
+  ('039_notificacoes_push', to_regclass('sports.push_inscricoes') is not null),
   ('040_meta_conversoes', to_regclass('sports.order_meta_signals') is not null),
-  ('041_luvas_tamanhos', position('v_luva' in coalesce((select prosrc from pg_proc where oid = to_regprocedure('public.sc_importar_produtos(text, jsonb)')), '')) > 0),
-  ('042_categorias_produtos', to_regprocedure('public.sc_produto_categoria(text, text)') is not null),
+  ('041_luvas_tamanhos', exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'sc_importar_produtos' and p.prosrc ~* 'luva')),
+  ('042_categorias_produtos', to_regprocedure('sports.tamanhos_da_categoria(uuid)') is not null),
   ('043_promocao_principal', to_regclass('sports.public_campaign_promo') is not null),
   ('044_forma_pagamento', to_regprocedure('sports.payment_method(sports.payments)') is not null),
   ('045_upload_seguro', to_regprocedure('public.sc_extensao_arquivo(text)') is not null),

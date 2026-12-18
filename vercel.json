@@ -7,7 +7,7 @@
   "regions": ["pdx1"],
   "functions": {
     "api/index.mjs": {
-      "includeFiles": "server/assets/**",
+      "includeFiles": "{server/assets/**,db/migrations/**,db/reverter/**}",
       "maxDuration": 30
     }
   },
