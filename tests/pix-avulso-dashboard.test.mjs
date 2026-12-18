@@ -11,7 +11,7 @@ async function servidor(t, role = 'financeiro') {
   t.after(() => db.close());
   await db.exec(`CREATE SCHEMA sports;
     CREATE TABLE sports.admins (subject_id uuid PRIMARY KEY, role text, active boolean DEFAULT true);
-    CREATE TABLE sports.pix_avulso (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), amount_cents int, description text, payer_name text, status text, paid_at timestamptz, created_at timestamptz DEFAULT now());`);
+    CREATE TABLE sports.pix_avulso (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), provider text DEFAULT 'mercadopago', amount_cents int, description text, payer_name text, status text, paid_at timestamptz, created_at timestamptz DEFAULT now());`);
   await db.query('INSERT INTO sports.admins VALUES ($1, $2, true)', [ADMIN, role]);
   const pix = (cents, status, paid, desc = 'Troca') => db.query('INSERT INTO sports.pix_avulso (amount_cents, description, payer_name, status, paid_at) VALUES ($1, $2, $3, $4, $5)', [cents, desc, 'Ana', status, paid]);
   await pix(10000, 'paid', '2026-12-10T15:00:00Z');           // 10/12 em Brasília
