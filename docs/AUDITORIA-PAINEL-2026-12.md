@@ -204,3 +204,12 @@ Pendente: rodar a 052; `ANTHROPIC_API_KEY` (opcional); modelo da Meta para o env
 - **Avisos antes de publicar** (aba Publicação e Editar em lote): sem capa, categoria que não combina com o nome (ex.: "Bola…" em Campo), solado do nome ou do "Tipo de trava" diferente da categoria (ex.: IC em Campo) e estoque não conferido. Só avisa; "Publicar mesmo assim" continua possível.
 - Sem a 054, a importação e a publicação funcionam como antes.
 - Testes: `tests/importacao-conferencia.test.mjs` (4, inclui a reversão). Total 311/311.
+
+## Situação da Fase 9 (18/12/2026, branch `fase9-relatorios`)
+
+- **Relatórios → Vendas**: card "De onde veio o dinheiro" com Vendas da loja, Pix avulsos e Total recebido lado a lado (valor, quantidade, % do total) e o que entra em cada número. O total é o mesmo "Faturamento" do resultado.
+- **Campanhas**: colunas Investimento e Custo por pedido pago, e o indicador no topo (migração 055). Investimento = gasto do TikTok sincronizado (campanha ligada pelo ID ou com o mesmo nome do identificador) + gasto manual de Tráfego pago com o mesmo identificador. Gasto sem venda aparece como "sem venda".
+- **Vitrine — o que muda**: a barra de publicação (Página inicial e Banners) lista parte por parte o que vai mudar na loja (banners novos/removidos/alterados, seções que aparecem ou somem, textos, destaques, /oferta…); o confirmar repete a lista. Rascunho igual ao publicado não aparece como pendente.
+- **/oferta separada da home**: "Publicar só a /oferta" (sc_home → publicar_parte, migração 055) leva só os textos da pré-página; banners e página inicial continuam no rascunho. Sem a 055, o botão avisa para rodar a migração.
+- Correção de teste: o relatório de não pagos (051) falhava entre 0h e 2h por causa do fuso; o teste agora considera desde ontem.
+- Testes: `tests/vitrine-campanhas.test.mjs` (4, inclui a reversão). Total 315/315.

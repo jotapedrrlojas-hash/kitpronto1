@@ -2,6 +2,7 @@
 // Fluxo: tudo é salvo no RASCUNHO (com link de prévia de 2 h); a loja só muda ao PUBLICAR.
 // A loja revalida tudo no servidor (server/vitrine-data.mjs → normalizeHome): links só internos, imagens seguras.
 import { esc, icon, carregando, confirmar } from './ui.js';
+import { diferencasVitrine, resumoDiferencas, PUBLICAVEL_SOZINHA } from './vitrine-diff.mjs';
 
 // Mesma ordem de server/vitrine-data.mjs → HOME_SECTIONS. Seções vazias não aparecem na loja.
 export const SECOES = [['beneficios', 'Barra de benefícios'], ['categorias', 'Compre por modalidade (categorias)'], ['destaques', 'Chuteiras em destaque (seleção da loja)'], ['premium', 'Chuteiras Premium (coleção)'], ['clientes', 'Quem comprou, recebeu (fotos de clientes)'], ['ofertas', 'Ofertas'], ['promocoes-especiais', 'Promoções especiais (brindes e descontos)'], ['mais-vendidos', 'Mais vendidos'], ['novidades', 'Novidades'], ['bolas-acessorios', 'Bolas e acessórios'], ['promo', 'Banners promocionais'], ['editorial', 'Para cada jogo, uma escolha'], ['avaliacoes', 'Avaliações de clientes'], ['confianca', 'Compra segura e políticas'], ['chamada', 'Chamada final para compra']];
@@ -88,11 +89,14 @@ export async function carregarHome(ctx) {
   const call = (acao, dados = {}) => ctx.request('/rest/v1/rpc/sc_home', { acao, dados });
   const e = await call('obter');
   const pub = e.publicado && Object.keys(e.publicado).length ? e.publicado : null;
-  const temRascunho = Boolean(e.rascunho && Object.keys(e.rascunho).length && JSON.stringify(e.rascunho) !== JSON.stringify(e.publicado));
+  const bruto = Boolean(e.rascunho && Object.keys(e.rascunho).length && JSON.stringify(e.rascunho) !== JSON.stringify(e.publicado));
+  const config = completar(bruto ? e.rascunho : pub || e.rascunho), publicado = completar(pub);
+  // O que muda na loja ao publicar, parte por parte. Rascunho igual ao publicado (só formato diferente) não conta.
+  const diferencas = bruto ? diferencasVitrine(publicado, config, { secoes: Object.fromEntries(SECOES), categorias: Object.fromEntries(CATS.map(([s, n]) => [s, n])) }) : [];
+  const temRascunho = diferencas.length > 0;
   const h = {
-    bruto: e, temRascunho, publicadoEm: e.publicado_em, previa: e.previa, revisao: e.revisao,
-    config: completar(temRascunho ? e.rascunho : pub || e.rascunho),
-    publicado: completar(pub),
+    bruto: e, temRascunho, diferencas, publicadoEm: e.publicado_em, previa: e.previa, revisao: e.revisao,
+    config, publicado,
     temPublicado: Boolean(pub),
     async salvar(config) {
       const r = await call('salvar_rascunho', { config, revisao: h.revisao });
@@ -100,6 +104,8 @@ export async function carregarHome(ctx) {
       return r;
     },
     async publicar() { const r = await call('publicar', { revisao: h.revisao }); h.revisao = r.revisao; h.temRascunho = false; h.publicadoEm = new Date().toISOString(); return r; },
+    /** Publica só uma parte (ex.: 'offer_page'); o resto do rascunho continua esperando (migração 055). */
+    async publicarParte(parte) { const r = await call('publicar_parte', { revisao: h.revisao, partes: [parte] }); h.revisao = r.revisao; return r; },
     async descartar() { const r = await call('descartar', { revisao: h.revisao }); h.revisao = r.revisao; return r; },
     linkPrevia: () => (h.previa ? ctx.loja + '/previa-home/' + h.previa : ''),
   };
@@ -109,15 +115,29 @@ export async function carregarHome(ctx) {
 /** Barra fixa de publicação (rascunho → prévia → publicar). */
 export function barraPublicacao(h) {
   if (!h.temRascunho) return `<div class="publish-bar is-clean" data-barra>${icon('check', 20)}<p><b>Tudo publicado.</b> ${h.publicadoEm ? 'Última publicação: ' + esc(new Date(h.publicadoEm).toLocaleString('pt-BR')) + '.' : 'A loja usa a configuração padrão.'} Alterações feitas aqui vão para um rascunho antes de entrar na loja.</p></div>`;
-  return `<div class="publish-bar" data-barra>${icon('alert', 20)}<p><b>Rascunho com alterações não publicadas.</b> Confira na prévia e publique para levar à loja (inclui banners e página inicial).</p>` +
+  const soOferta = h.diferencas.some((x) => x.parte === 'offer_page') && h.diferencas.length > 1;
+  return `<div class="publish-bar publish-bar--lista" data-barra>${icon('alert', 20)}<div class="publish-bar-texto"><p><b>Rascunho com alterações não publicadas.</b> Ao publicar, muda na loja:</p>` +
+    `<ul class="pub-mudancas">${h.diferencas.map((x) => `<li><b>${esc(x.rotulo)}</b>: ${esc(x.detalhe)}</li>`).join('')}</ul></div>` +
     (h.previa ? `<a class="btn btn--secondary btn--sm" href="${esc(h.linkPrevia())}" target="_blank" rel="noopener">${icon('eye', 15)} Pré-visualizar</a>` : '') +
-    `<button type="button" class="btn btn--secondary btn--sm" data-descartar>Descartar</button><button type="button" class="btn btn--success btn--sm" data-publicar>${icon('check', 15)} Publicar na loja</button></div>`;
+    `<button type="button" class="btn btn--secondary btn--sm" data-descartar>Descartar</button>` +
+    (soOferta ? `<button type="button" class="btn btn--secondary btn--sm" data-publicar-parte="offer_page" title="Publica só os textos da /oferta; o resto continua no rascunho">${icon('check', 15)} Publicar só a /oferta</button>` : '') +
+    `<button type="button" class="btn btn--success btn--sm" data-publicar>${icon('check', 15)} ${soOferta ? 'Publicar tudo' : 'Publicar na loja'}</button></div>`;
 }
 export function ligarBarra(box, h, ctx) {
   const pub = box.querySelector('[data-publicar]');
   if (pub) pub.onclick = async () => {
-    if (!(await confirmar({ titulo: 'Publicar na loja?', texto: 'O rascunho salvo (banners e página inicial) passa a valer na loja em até 1 minuto.', ok: 'Publicar' }))) return;
+    if (!(await confirmar({ titulo: 'Publicar na loja?', texto: 'Muda na loja em até 1 minuto: ' + resumoDiferencas(h.diferencas), ok: 'Publicar' }))) return;
     carregando(pub, async () => { try { await h.publicar(); ctx.aviso('Publicado! A loja atualiza em até 1 minuto.'); ctx.recarregar(); } catch (e) { ctx.falha(e); } });
+  };
+  for (const b of box.querySelectorAll('[data-publicar-parte]')) b.onclick = async () => {
+    const parte = b.dataset.publicarParte;
+    if (!PUBLICAVEL_SOZINHA.includes(parte)) return;
+    const d = h.diferencas.find((x) => x.parte === parte), resto = h.diferencas.filter((x) => x.parte !== parte);
+    if (!(await confirmar({ titulo: 'Publicar só a /oferta?', texto: `Muda na loja: ${d.rotulo}: ${d.detalhe}. Continua no rascunho, sem ir para a loja: ${resto.map((x) => x.rotulo).join(', ')}.`, ok: 'Publicar só a /oferta' }))) return;
+    carregando(b, async () => {
+      try { await h.publicarParte(parte); ctx.aviso('Textos da /oferta publicados. O resto do rascunho continua esperando.'); ctx.recarregar(); }
+      catch (e) { ctx.falha(/Ação inválida|Parte inválida/.test(e.message) ? Error('Rode a migração 055_vitrine_campanhas.sql no Supabase para publicar só a /oferta.') : e); }
+    });
   };
   const desc = box.querySelector('[data-descartar]');
   if (desc) desc.onclick = async () => {

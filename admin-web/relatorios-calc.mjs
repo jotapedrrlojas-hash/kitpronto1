@@ -19,3 +19,22 @@ export function etapasFunil(f, pagos) {
     .map(([t, v]) => [t, Number(v || 0)]);
   return etapas.map(([t, v], i) => ({ etapa: t, quantidade: v, taxa: i && etapas[i - 1][1] ? v / etapas[i - 1][1] : null }));
 }
+
+/**
+ * Loja, Pix avulso e total recebido lado a lado (Fase 9), cada um com o que entra no número.
+ * Entrada: sc_relatorios('geral'). Saída: [{ titulo, valor, qtd, parte, explica, total? }].
+ */
+export function origemReceita(g) {
+  const n = (v) => Number(v || 0);
+  const loja = n(g.pedidos_valor), avulso = n(g.pix_avulso), total = loja + avulso;
+  const parte = (v) => (total ? v / total : null);
+  const pedidos = n(g.pedidos_pagos), cobr = n(g.pix_avulso_qtd);
+  return [
+    { titulo: 'Vendas da loja', valor: loja, parte: parte(loja), qtd: `${pedidos} pedido${pedidos === 1 ? '' : 's'} pago${pedidos === 1 ? '' : 's'}`,
+      explica: 'Pedidos feitos no site e pagos (Pix ou cartão), com o frete cobrado. Só estes entram em ticket médio, tamanhos, produtos e campanhas.' },
+    { titulo: 'Pix avulsos', valor: avulso, parte: parte(avulso), qtd: `${cobr} cobrança${cobr === 1 ? '' : 's'} paga${cobr === 1 ? '' : 's'}`,
+      explica: 'Cobranças Pix criadas no painel, fora do carrinho (ex.: venda pelo WhatsApp). Não têm pedido nem produto ligado.' },
+    { titulo: 'Total recebido', valor: total, parte: null, total: true, qtd: `${pedidos + cobr} pagamento${pedidos + cobr === 1 ? '' : 's'}`,
+      explica: 'Vendas da loja + Pix avulsos. É o "Faturamento" do resultado abaixo, antes de custos, taxas e anúncios.' },
+  ];
+}

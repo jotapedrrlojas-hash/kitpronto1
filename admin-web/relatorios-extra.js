@@ -2,7 +2,7 @@
 // funil, ruptura de estoque por numeração, clientes, cupons e pedidos não pagos. Tudo somado no banco; cada tabela exporta CSV.
 import { esc, icon, brl, num, badge, dataHora, relativo, empty, tabela, cabecalho } from './ui.js';
 import { exportar } from './relatorios.js';
-import { resultado, etapasFunil } from './relatorios-calc.mjs';
+import { resultado, etapasFunil, origemReceita } from './relatorios-calc.mjs';
 import { whatsappDe } from './clientes.js';
 
 const PESSOAIS = ['superadmin', 'store_admin', 'gerente', 'atendimento'];
@@ -48,7 +48,12 @@ export async function vendasExtras(alvo, ctx, ini, fim) {
   const maxHora = Math.max(...g.por_hora.map((h) => h.pedidos), 1);
   const funil = etapasFunil(g.funil, g.pedidos_pagos);
   const totalT = g.tamanhos.reduce((s, t) => s + Number(t.unidades), 0) || 1;
-  alvo.innerHTML = '<div class="grid-2 mt-3">' +
+  // Loja, Pix avulso e total lado a lado, cada número com a explicação do que entra nele.
+  const origem = origemReceita(g);
+  alvo.innerHTML = `<section class="card mt-3"><div class="card-head"><div><h2>De onde veio o dinheiro</h2><p>Valores pagos no período, pela data do pagamento (horário de Brasília).</p></div></div>` +
+    `<div class="card-body"><div class="origem-receita">${origem.map((o) => `<article${o.total ? ' class="total"' : ''}><span class="kpi-top">${esc(o.titulo)}</span><strong>${esc(brl(o.valor))}</strong>` +
+      `<small class="muted">${esc(o.qtd)}${o.parte != null ? ' · ' + esc(pct(o.parte)) + ' do total' : ''}</small><p>${esc(o.explica)}</p></article>`).join('')}</div></div></section>` +
+    '<div class="grid-2 mt-3">' +
     cartao(blocos, 'Resultado do período', ['Linha', 'Valor'], linhasResultado, {
       nota: g.custo_incompleto ? `<span class="text-warning">${num(g.custo_incompleto)} venda(s) sem custo de produto: o lucro aparece maior. Cadastre em Tráfego pago → Custos e alertas.</span>` : 'Custos e taxas configurados em Tráfego pago → Custos e alertas.',
       html: `<div class="card-body"><div class="totals">${linhasResultado.map(([t, v], i) => `<div${i === 9 ? ' class="total"' : ''}><span>${esc(t)}</span><span>${esc(v)}</span></div>`).join('')}</div></div>` }) +
