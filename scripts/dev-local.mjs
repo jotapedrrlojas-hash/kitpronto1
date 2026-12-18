@@ -27,6 +27,8 @@ import { createRastrocodePainel } from '../server/rastrocode-painel.mjs';
 import { createPixAvulsoPainel } from '../server/pix-avulso-painel.mjs';
 import { cpfKey } from '../server/cpf-cripto.mjs';
 import { createPainelRoutes } from '../server/painel-api.mjs';
+import { createMpRelatorios } from '../server/mercadopago-relatorios.mjs';
+import { mpRelatoriosExemplo } from './mp-relatorios-exemplo.mjs';
 import { mercadoPagoSettings, createMercadoPagoCardClient } from '../server/mercadopago-card.mjs';
 import { createInstallments, maxInstallments } from '../server/parcelas.mjs';
 import { vapidConfig, generateVapidKeys, createWebPush } from '../server/web-push.mjs';
@@ -357,7 +359,9 @@ app.get('/local-media/*key', (req, res) => {
 app.use('/local-supabase', api);
 // CPF (rota do painel) com chave aleatória deste processo: os CPFs locais somem ao reiniciar.
 const chaveCpfLocal = cpfKey({ CPF_ENCRYPTION_KEY: randomUUID() + randomUUID() });
-app.use(createPainelRoutes({ db, express, cpfKey: chaveCpfLocal, pagamentos: () => loja,
+// Pagamentos → Mercado Pago: com MERCADOPAGO_ACCESS_TOKEN no .env usa a conta real; sem ele, um exemplo local marcado na tela.
+const mpRelatoriosLocal = process.env.MERCADOPAGO_ACCESS_TOKEN?.trim() ? createMpRelatorios({ accessToken: process.env.MERCADOPAGO_ACCESS_TOKEN.trim() }) : mpRelatoriosExemplo(db);
+app.use(createPainelRoutes({ db, express, cpfKey: chaveCpfLocal, pagamentos: () => loja, mpRelatorios: () => mpRelatoriosLocal,
   auth: { getUser: async (tk) => (sessaoLocal(tk) ? { data: { user: { id: adminId } } } : { error: new Error('sessão local inválida') }) } }));
 
 // Aba Rastreio (RastroCode): sem RASTROCODE_API_KEY no ambiente, a tela mostra "Sem chave" e nada é enviado.

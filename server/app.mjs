@@ -24,6 +24,7 @@ import { analytics, publicOrigin } from './store-config.mjs';
 import { avaliacoesIaConfig, createAvaliacoesIA, createAnthropicClient } from './avaliacoes-ia.mjs';
 import { createAvaliacoesPainel } from './avaliacoes-painel.mjs';
 import { createPainelRoutes } from './painel-api.mjs';
+import { createMpRelatorios } from './mercadopago-relatorios.mjs';
 import { vapidConfig, createWebPush } from './web-push.mjs';
 import { createNotificacoesPainel } from './notificacoes-painel.mjs';
 import { configurarLimiteBanco, limitar } from './limite-banco.mjs';
@@ -117,7 +118,10 @@ export async function createServerApp(env = process.env) {
   const notify = (ev) => notificacoes.evento(ev);
   // Checkout da loja (criado mais abaixo): o painel usa para conferir pagamentos no gateway.
   let lojaPagamentos = null;
-  app.use(createPainelRoutes({ db, auth: api, express, panelOrigins, cpfKey, pagamentos: () => lojaPagamentos }));
+  // Saldo e extrato do Mercado Pago (relatórios oficiais, só leitura): usa o mesmo MERCADOPAGO_ACCESS_TOKEN do checkout.
+  const tokenMp = env.MERCADOPAGO_ACCESS_TOKEN?.trim();
+  const mpRelatorios = /^(APP_USR|TEST)-[\w-]{20,200}$/.test(tokenMp ?? '') ? createMpRelatorios({ accessToken: tokenMp }) : null;
+  app.use(createPainelRoutes({ db, auth: api, express, panelOrigins, cpfKey, pagamentos: () => lojaPagamentos, mpRelatorios: () => mpRelatorios }));
   const ingressCidrs = proxyTrust(env);
   app.set('trust proxy', ingressCidrs);
   const checkoutQuote = await configureCheckoutQuote({ db, enabled: env.CHECKOUT_QUOTE_ENABLED });
