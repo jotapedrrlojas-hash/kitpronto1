@@ -99,7 +99,7 @@ export async function seguranca(box, ctx) {
 const TIPOS = [
   ['', 'Todas as ações'], ['variants.', 'Preços e variações'], ['inventory.', 'Estoque'], ['products.', 'Produtos'],
   ['orders.', 'Status de pedidos'], ['coupons.', 'Cupons (alterações)'], ['cupom.', 'Cupons (painel)'], ['login', 'Logins'],
-  ['seguranca.', 'Regras de segurança'], ['exportar_cliente', 'Exportação de dados (LGPD)'], ['anonimizar_cliente', 'Anonimização (LGPD)'],
+  ['seguranca.', 'Regras de segurança'], ['socios.', 'Sócios e repasses'], ['exportar_cliente', 'Exportação de dados (LGPD)'], ['anonimizar_cliente', 'Anonimização (LGPD)'],
 ];
 const ACOES = { insert: 'criou', update: 'alterou', delete: 'apagou' };
 const TABELAS = { variants: 'variação', inventory: 'estoque', products: 'produto', orders: 'pedido', coupons: 'cupom' };

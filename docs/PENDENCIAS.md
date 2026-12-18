@@ -34,6 +34,7 @@ Todas são aditivas (só criam funções/tabelas). Mesmo assim, confira que o ba
 - [ ] Fase 12 (18/12/2026): rodar `056_cupom_por_cliente.sql` **depois** da 055 (reversão em `db/reverter/056_cupom_por_cliente_down.sql`). Libera "Usos por cliente" e "Quem usou" em Cupons.
 - [ ] Fase 13 (18/12/2026): rodar `057_carrinho_abandonado.sql` **depois** da 056 (reversão em `db/reverter/057_carrinho_abandonado_down.sql`). Libera "pode me lembrar" na finalização e "Saíram antes do pedido" em Pedidos não pagos.
 - [ ] Dashboard rápido (18/12/2026): rodar `058_dashboard_rapido.sql` **depois** da 057 (só cria funções e dois índices; reversão em `db/reverter/058_dashboard_rapido_down.sql`). Sem ela o painel funciona com as chamadas antigas em paralelo, mais devagar nos períodos longos.
+- [ ] Sócios e repasses (18/12/2026): rodar `060_socios_repasses.sql` depois da 058 (só cria tabelas e funções próprias; reversão em `db/reverter/060_socios_repasses_down.sql`, que **apaga** os lançamentos). Sem ela, a tela avisa que falta a migração e o resto do painel segue igual.
 - [ ] Fase 13: incluir na Política de Privacidade que, com a opção marcada, nome, contato e itens do carrinho ficam guardados por até 30 dias para lembrete (texto jurídico é decisão da loja).
 - [ ] Fase 13 (opcional): modelo de WhatsApp aprovado pela Meta para lembrete automático de carrinho.
   - O lucro do Dashboard e dos Relatórios usa os custos e taxas de Tráfego pago → Custos e alertas: sem eles, o lucro aparece maior.

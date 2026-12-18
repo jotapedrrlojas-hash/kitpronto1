@@ -25,6 +25,8 @@ da missão para os principais, sem migrar ninguém de perfil:
 | Rastreio (RastroCode)                    | ✔ | ✔ | ✔ | — | — | — | — |
 | Gerar Pix avulso                         | ✔ | ✔ | ✔ | ✔ | — | — | — |
 | Pagamentos                               | ✔ | ✔ | — | — | — | — | ✔ |
+| Sócios e repasses (ver e lançar)         | ✔ | ✔ | — | — | — | — | ✔ |
+| Sócios: percentuais, fechar e reabrir mês | ✔ | ✔ | — | — | — | — | — |
 | Produtos, SKUs, estoque e movimentos     | ✔ | ✔ | ✔ | — | — | ✔ | — |
 | Vitrine, banners, home, coleções         | ✔ | ✔ | ✔ | — | ✔ | — | — |
 | Cupons, promoções e brindes              | ✔ | ✔ | ✔ | — | ✔ | — | — |

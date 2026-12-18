@@ -1447,3 +1447,54 @@ button, a, summary, label, select { touch-action: manipulation; }
   :root[data-tema] .page-head:has(+ .periodo-barra) { margin-bottom: 10px; }
   :root[data-tema] .sk-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 }
+
+/* ------------------------------------------------------------ Financeiro → Sócios e repasses (migração 060) */
+.soc-valor { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.soc-total { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 18px 20px; }
+.soc-total span, .soc-saldo span { display: block; color: var(--muted); font-size: 13px; font-weight: 600; }
+.soc-total strong { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.soc-cartoes { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; }
+.soc-saldo strong { display: block; font-size: 30px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.soc-linhas { margin: 12px 0 0; display: grid; }
+.soc-linhas > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--border); }
+.soc-linhas > div:last-child { border-bottom: 0; }
+.soc-linhas dt { font-size: 14px; min-width: 0; }
+.soc-linhas dd { margin: 0; font-size: 14px; font-weight: 600; text-align: right; }
+.soc-linhas small, .soc-itens small { display: block; color: var(--muted); font-size: 12.5px; font-weight: 400; overflow-wrap: anywhere; }
+.soc-linhas .is-total dt, .soc-linhas .is-total dd { font-weight: 800; }
+.soc-linhas .is-final { border-top: 2px solid var(--border-strong); }
+.soc-linhas .is-final dt, .soc-linhas .is-final dd { font-size: 17px; }
+.soc-linhas .is-final .is-negativo { color: var(--red); }
+.soc-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.soc-mes { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.soc-volta .i { transform: rotate(180deg); }
+.soc-lista { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 14px; }
+.soc-itens { list-style: none; margin: 0; padding: 0; }
+.soc-itens > li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.soc-itens > li:last-child { border-bottom: 0; }
+.soc-itens > li > div:first-child { min-width: 0; }
+.soc-itens .is-anulado b { text-decoration: line-through; color: var(--muted); }
+.soc-itens .soc-sugestao { color: var(--amber-text); font-weight: 600; }
+.soc-item-acoes { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; flex: none; }
+.soc-anexos { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.soc-anexos .link { font-size: 13px; overflow-wrap: anywhere; text-align: left; }
+.soc-regras { padding: 14px 20px; }
+.soc-regras summary { cursor: pointer; font-weight: 700; font-size: 14px; }
+.soc-form { display: grid; gap: 16px; }
+.soc-form > [data-se] { display: grid; gap: 16px; }
+.soc-duas { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.soc-opcoes { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; }
+.soc-opcoes .check { min-height: 44px; }
+.soc-check { align-items: flex-start; }
+.soc-check input { flex: none; margin-top: 1px; }
+.soc-soma { font-weight: 700; color: var(--amber-text); }
+.soc-soma.is-ok { color: var(--green-700); }
+.soc-erro { color: var(--red-text); background: var(--red-50); border: 1px solid var(--red-line); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+@media (max-width: 760px) {
+  .soc-total { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .soc-itens > li { flex-direction: column; align-items: stretch; gap: 6px; }
+  :root .soc-abas button { padding-inline: 8px; }
+  .soc-item-acoes { justify-content: flex-start; }
+  .soc-itens > li > .btn { align-self: flex-start; }
+  .soc .btn--sm, .soc-form .btn { min-height: 44px; }
+}

@@ -43,17 +43,18 @@ const seguranca = tela('seguranca.js', 'seguranca');
 const auditoria = tela('seguranca.js', 'auditoria');
 const trafego = tela('trafego.js', 'trafego');
 const pedidosNaoPagos = tela('relatorios-extra.js', 'pedidosNaoPagos');
+const socios = tela('socios.js', 'socios');
 
 // 'Dia a dia' fica fixo no topo do menu; 'Ferramentas antigas' fica recolhido no fim (continua na busca).
 export const GRUPO_LEGADO = 'Ferramentas antigas';
-export const GRUPOS = ['Dia a dia', 'Visão geral', 'Vendas', 'Produtos e estoque', 'Aparência da loja', 'Marketing', 'Clientes', 'Avaliações', 'Configurações', GRUPO_LEGADO];
+export const GRUPOS = ['Dia a dia', 'Visão geral', 'Vendas', 'Financeiro', 'Produtos e estoque', 'Aparência da loja', 'Marketing', 'Clientes', 'Avaliações', 'Configurações', GRUPO_LEGADO];
 const vitrinistas = ['superadmin', 'store_admin', 'gerente', 'marketing'];
 const tem = (v) => (c) => c.access.includes(v);
 const perfil = (...r) => (c) => r.includes(c.role);
 
 // Formato do esqueleto de carregamento de cada tela (padrão: tabela).
 export const ESQUELETOS = {
-  resumo: 'dashboard', relatorios: 'dashboard', trafego: 'dashboard', funil: 'dashboard', financeiro: 'dashboard',
+  resumo: 'dashboard', relatorios: 'dashboard', trafego: 'dashboard', funil: 'dashboard', financeiro: 'dashboard', socios: 'dashboard',
   banners: 'cartoes', 'clientes-receberam': 'cartoes', avaliacoes: 'cartoes', colecoes: 'cartoes', arquivos: 'cartoes',
   notificacoes: 'formulario', seguranca: 'formulario', integracoes: 'formulario', conversao: 'formulario', vitrine: 'formulario', home: 'formulario',
   ferramentas: 'formulario', 'gerar-pix': 'formulario', 'importar-pastas': 'formulario', importacao: 'formulario', brindes: 'formulario', promocoes: 'formulario', saude: 'formulario',
@@ -70,6 +71,7 @@ export const VIEWS = [
   { id: 'rastreio', titulo: 'Rastreio (RastroCode)', grupo: 'Vendas', icone: 'truck', termos: 'rastrocode rastreio enviar pedido codigo entrega logistica', pode: perfil('superadmin', 'store_admin', 'gerente'), render: rastreio },
   { id: 'gerar-pix', titulo: 'Gerar Pix', grupo: 'Vendas', icone: 'money', termos: 'pix qrcode qr code cobranca avulsa mercado pago link pagamento valor whatsapp', pode: perfil('superadmin', 'store_admin', 'gerente', 'atendimento'), render: pixAvulso },
   { id: 'financeiro', titulo: 'Pagamentos', grupo: 'Vendas', icone: 'card', termos: 'pix financeiro transacoes taxa liquido mercado pago cartao divergencia', pode: tem('financeiro'), render: pagamentos },
+  { id: 'socios', titulo: 'Sócios e repasses', grupo: 'Financeiro', icone: 'users', termos: 'socio aporte investimento reembolso repasse lucro divisao percentual fechamento mensal prejuizo acerto reserva caixa despesa', pode: tem('financeiro'), render: socios },
   { id: 'cupons', titulo: 'Cupons de desconto', grupo: 'Vendas', icone: 'ticket', termos: 'desconto codigo', pode: perfil(...vitrinistas), render: cupons },
 
   { id: 'produtos', titulo: 'Produtos', grupo: 'Dia a dia', icone: 'box', termos: 'cadastrar produto editar publicar', pode: tem('catalogo'), render: produtos },
