@@ -1,7 +1,7 @@
 // Fase 10: Vendas → Pagamentos → aba "Mercado Pago". Saldo a liberar (relatório de Liberações) e extrato
 // (relatório de Dinheiro em conta), lidos pelo servidor da loja nos relatórios oficiais do Mercado Pago.
 // Somente leitura: nada aqui move dinheiro. O Mercado Pago não tem endpoint de saldo; o saldo vem do relatório.
-import { esc, icon, brl, num, badge, dataHora, cabecalho, tabelaViva, carregando, empty } from './ui.js';
+import { esc, icon, brl, num, badge, dataHora, cabecalho, tabelaViva, empty, skeleton } from './ui.js';
 
 const TIPOS = {
   liberacoes: ['Saldo e liberações', 'Saldo disponível no início e no fim do período e cada valor que foi liberado para saque.'],
@@ -21,7 +21,7 @@ const chamar = (ctx, acao, dados = {}) => ctx.chamarLoja('/api/painel/mercadopag
 
 export async function relatoriosMp(box, ctx) {
   box.innerHTML = `<div class="tabs tabs--sub" role="tablist">${Object.entries(TIPOS).map(([k, [t]]) =>
-    `<button type="button" role="tab" data-mp-tipo="${k}" aria-selected="${tipo === k}">${esc(t)}</button>`).join('')}</div><div data-mp-corpo class="mt-2">${carregando()}</div>`;
+    `<button type="button" role="tab" data-mp-tipo="${k}" aria-selected="${tipo === k}">${esc(t)}</button>`).join('')}</div><div data-mp-corpo class="mt-2">${skeleton(3)}</div>`;
   for (const b of box.querySelectorAll('[data-mp-tipo]')) b.onclick = () => { tipo = b.dataset.mpTipo; aberto = null; ctx.recarregar(); };
   const corpo = box.querySelector('[data-mp-corpo]');
   if (aberto) return relatorio(corpo, ctx);
