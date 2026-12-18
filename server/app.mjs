@@ -24,6 +24,7 @@ import { createPainelRoutes } from './painel-api.mjs';
 import { vapidConfig, createWebPush } from './web-push.mjs';
 import { createNotificacoesPainel } from './notificacoes-painel.mjs';
 import { configurarLimiteBanco, limitar } from './limite-banco.mjs';
+import { criarChecagemMfa, getUserComMfa } from './mfa-painel.mjs';
 
 /**
  * Proxy confiável para req.ip (limites de tentativas).
@@ -65,6 +66,8 @@ export async function createServerApp(env = process.env) {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { fetch: boundedFetch },
   }).auth;
+  // 2FA (migração 049): toda verificação de sessão do painel passa por aqui.
+  const getUserSeguro = getUserComMfa((token) => auth.getUser(token), criarChecagemMfa(db));
   // Isolate the Supabase client across HTTP requests: sign-in mutates that client's auth state.
   const newAuth = () => createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -72,7 +75,7 @@ export async function createServerApp(env = process.env) {
   }).auth;
   const api = {
     signInWithPassword: (credentials) => newAuth().signInWithPassword(credentials),
-    getUser: (token) => auth.getUser(token),
+    getUser: getUserSeguro,
     admin: { signOut: (token, scope) => auth.admin.signOut(token, scope) },
   };
   const app = express();
@@ -93,7 +96,7 @@ export async function createServerApp(env = process.env) {
   const vapid = vapidConfig(env);
   if (vapid?.error) console.error(vapid.error);
   const verifyToken = async (token) => {
-    const { data, error } = await auth.getUser(token);
+    const { data, error } = await getUserSeguro(token);
     if (error) { if ([400, 401, 403].includes(error.status)) return null; throw new Error('Serviço de autenticação indisponível.'); }
     return data?.user?.id ?? null;
   };
@@ -174,7 +177,7 @@ export async function createServerApp(env = process.env) {
     db, client: rastrocodeClient, allowedOrigins: [APP_ORIGIN, ...panelOrigins], cpfKey,
     carrier: env.RASTROCODE_CARRIER?.trim() || 'RastroCode',
     verifyToken: async (token) => {
-      const { data, error } = await auth.getUser(token);
+      const { data, error } = await getUserSeguro(token);
       if (error) { if ([400, 401, 403].includes(error.status)) return null; throw new Error('Serviço de autenticação indisponível.'); }
       return data?.user?.id ?? null;
     },
@@ -185,7 +188,7 @@ export async function createServerApp(env = process.env) {
   app.use(createPixAvulsoPainel({
     db, client: mpPainel.error ? null : createMercadoPagoCardClient(mpPainel), allowedOrigins: [APP_ORIGIN, ...panelOrigins],
     verifyToken: async (token) => {
-      const { data, error } = await auth.getUser(token);
+      const { data, error } = await getUserSeguro(token);
       if (error) { if ([400, 401, 403].includes(error.status)) return null; throw new Error('Serviço de autenticação indisponível.'); }
       return data?.user?.id ?? null;
     },

@@ -104,7 +104,38 @@ small { font-size: 13px; }
 .login h1 { font-size: 28px; }
 .login-sub { color: var(--muted); margin: 6px 0 26px; }
 .login-foot { margin-top: 22px; font-size: 14px; }
-@media (max-width: 860px) { .login { grid-template-columns: 1fr; } .login-art { display: none; } }
+@media (max-width: 860px) {
+  .login { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .login-art { padding: 22px 24px; min-height: 0; }
+  .login-slogan { font-size: 24px; max-width: none; margin-top: 4px; }
+  .login-box { padding: 28px 20px 32px; margin: 0 auto; justify-content: flex-start; }
+  .login-brand { margin-bottom: 22px; }
+  .login h1 { font-size: 24px; }
+}
+/* Fase 2: etapas do login (senha, código 2FA, cadastro do app, recuperação) */
+.login-etapa[hidden] { display: none; }
+.login-links { margin-top: 16px; font-size: 14px; }
+.link { background: none; border: 0; padding: 6px 0; color: var(--blue); font: inherit; font-weight: 600; cursor: pointer; min-height: 44px; }
+.link:hover { text-decoration: underline; }
+.senha-campo { position: relative; display: block; }
+.senha-campo .input { padding-right: 84px; }
+.senha-ver { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--blue); font: inherit; font-size: 14px; font-weight: 600; padding: 8px 10px; min-height: 40px; cursor: pointer; border-radius: 8px; }
+.senha-ver:focus-visible { outline: 2px solid var(--blue); }
+.input--codigo { font-size: 26px; letter-spacing: .4em; text-align: center; font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.totp-box { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 4px 0 18px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.totp-box img { background: #fff; border-radius: 10px; padding: 6px; }
+.totp-chave { display: block; margin-top: 6px; font-size: 15px; word-break: break-all; user-select: all; }
+.login-msg { margin-top: 18px; padding: 12px 14px; border-radius: 10px; background: rgb(8 107 255 / 8%); color: var(--text); font-size: 14px; }
+.login-msg.is-erro { background: var(--red-50); color: var(--red-text); }
+/* Segurança e Auditoria (Fase 2) */
+.passos { margin: 0 0 14px; padding-left: 20px; line-height: 1.6; }
+.filtros { align-items: flex-end; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.filtros .field { flex: 1 1 160px; margin: 0; }
+.audit-lista { list-style: none; margin: 0; padding: 0; }
+.audit-item { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.audit-item:last-child { border-bottom: 0; }
+.audit-mudancas { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.audit-mudancas s { color: var(--muted); }
 
 /* ---------------------------------------------------------------- Estrutura */
 .app { display: grid; grid-template-columns: var(--sb) minmax(0, 1fr); min-height: 100vh; transition: grid-template-columns .25s var(--ease); }

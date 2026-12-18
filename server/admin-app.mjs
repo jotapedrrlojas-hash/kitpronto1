@@ -79,6 +79,9 @@ export function createAdminApp({ origin, auth, db, trustProxy = false }) {
     if (error || !session || !uuid.test(data?.user?.id ?? '')) return res.status(401).type('html').send(login(invalid));
     const active = await db.query('SELECT 1 FROM sports.admins WHERE subject_id = $1 AND active', [data.user.id]);
     if (!active.rows.length) return res.status(401).type('html').send(login(invalid));
+    // Perfil que exige 2FA (migração 049): esta tela simples não pede o código; o acesso é pelo painel.
+    const conferido = await auth.getUser(session.access_token);
+    if (conferido?.error?.code === 'MFA_NECESSARIO') return res.status(403).type('html').send(login('Seu perfil exige o código do app autenticador (2FA). Entre pelo painel administrativo.'));
     const life = Math.min(3600, Math.floor(Number(session.expires_at) - Date.now() / 1000));
     if (!Number.isFinite(life) || life <= 0 || !/^[\w.-]{1,3500}$/.test(session.access_token ?? '')) {
       return res.status(503).type('html').send(login(temporarilyUnavailable));

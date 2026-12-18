@@ -39,6 +39,7 @@ from (values
   ('045_upload_seguro', to_regprocedure('public.sc_extensao_arquivo(text)') is not null),
   ('046_selo_compra_verificada', to_regprocedure('sports.selo_compra_verificada()') is not null),
   ('047_limite_tentativas', to_regclass('sports.rate_limits') is not null),
-  ('048_lgpd_clientes', to_regprocedure('sports.mascarar_email(text)') is not null)
+  ('048_lgpd_clientes', to_regprocedure('sports.mascarar_email(text)') is not null),
+  ('049_seguranca_acesso', to_regprocedure('public.sc_minha_seguranca()') is not null)
 ) as m(migracao, aplicada)
 order by migracao;
