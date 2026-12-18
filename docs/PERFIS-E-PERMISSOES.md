@@ -29,6 +29,7 @@ da missão para os principais, sem migrar ninguém de perfil:
 | Vitrine, banners, home, coleções         | ✔ | ✔ | ✔ | — | ✔ | — | — |
 | Cupons, promoções e brindes              | ✔ | ✔ | ✔ | — | ✔ | — | — |
 | Campanhas, funil, leads, TikTok/UTM      | ✔ | ✔ | ✔ | — | ✔ | — | — |
+| Recuperação por e-mail (conectar o Gmail: só Dono) | ✔ | ✔ | ✔ | — | ✔ | — | — |
 | Clientes (dados mascarados)              | ✔ | ✔ | ✔ | ✔ | — | — | — |
 | Exportar dados do cliente (LGPD)         | ✔ | ✔ | ✔ | — | — | — | — |
 | Anonimizar cliente (LGPD)                | ✔ | — | — | — | — | — | — |
