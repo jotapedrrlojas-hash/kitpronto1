@@ -1,6 +1,6 @@
 // Relatórios da Fase 4 (migração 051, sc_relatorios): resultado, vendas por hora, tamanhos, origem, formas de pagamento,
 // funil, ruptura de estoque por numeração, clientes, cupons e pedidos não pagos. Tudo somado no banco; cada tabela exporta CSV.
-import { esc, icon, brl, num, badge, dataHora, relativo, empty, tabela, cabecalho, confirmar } from './ui.js';
+import { esc, icon, brl, num, badge, dataHora, relativo, empty, tabela, cabecalho, confirmar, skeleton } from './ui.js';
 import { loja } from './conexao.js';
 import { exportar } from './relatorios.js';
 import { resultado, etapasFunil, origemReceita } from './relatorios-calc.mjs';
@@ -143,7 +143,7 @@ export async function pedidosNaoPagos(box, ctx) {
   const ini = (() => { const x = new Date(hoje + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() - (diasAbandono - 1)); return x.toISOString().slice(0, 10); })();
   box.innerHTML = cabecalho('Pedidos não pagos', 'Clientes que criaram o pedido e não pagaram, e quem saiu da finalização antes do pedido. Chame no WhatsApp para recuperar a venda.') +
     `<div class="filtros-linha"><div class="segmented" role="group" aria-label="Lista">${[['pedidos', 'Pedidos não pagos'], ['carrinhos', 'Saíram antes do pedido']].map(([v, t]) => `<button type="button" data-vista="${v}" aria-pressed="${vistaAbandono === v}">${t}</button>`).join('')}</div>` +
-    `<div class="segmented" role="group" aria-label="Período">${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([v, t]) => `<button type="button" data-dias="${v}" aria-pressed="${diasAbandono === v}">${t}</button>`).join('')}</div></div><div data-corpo><div class="sk mt-2"></div></div>`;
+    `<div class="segmented" role="group" aria-label="Período">${[[1, 'Hoje'], [7, '7 dias'], [30, '30 dias']].map(([v, t]) => `<button type="button" data-dias="${v}" aria-pressed="${diasAbandono === v}">${t}</button>`).join('')}</div></div><div data-corpo class="mt-2">${skeleton('linhas', { linhas: 5 })}</div>`;
   for (const b of box.querySelectorAll('[data-dias]')) b.onclick = () => { diasAbandono = Number(b.dataset.dias); ctx.recarregar(); };
   for (const b of box.querySelectorAll('[data-vista]')) b.onclick = () => { vistaAbandono = b.dataset.vista; ctx.recarregar(); };
   if (vistaAbandono === 'carrinhos') return carrinhosAbandonados(box.querySelector('[data-corpo]'), ctx, diasAbandono);

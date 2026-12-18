@@ -3,7 +3,7 @@
 import { endpoint, key, loja } from './conexao.js';
 import { esc, icon, toast, skeleton, confirmar, empty } from './ui.js';
 import { perfis } from './gestao.js';
-import { VIEWS, GRUPOS, GRUPO_LEGADO } from './rotas.js';
+import { VIEWS, GRUPOS, GRUPO_LEGADO, ESQUELETOS } from './rotas.js';
 import { registrarServiceWorker, sincronizarAparelho } from './notificacoes.js';
 import { criarSessao, lerSessao, precisaRenovar, inativo, aalDoToken, lerRetornoEmail, mensagemAuth } from './sessao.mjs';
 
@@ -155,6 +155,11 @@ const ctx = {
     if (!a) return;
     a.querySelector('.sb-count')?.remove();
     if (n > 0) a.insertAdjacentHTML('beforeend', `<span class="sb-count${alerta ? ' is-warn' : ''}" aria-label="${n} pendente(s)">${n > 99 ? '99+' : n}</span>`);
+    // Mesmo número na barra inferior do celular, quando a tela tem atalho lá.
+    const t = el('barraInferior').querySelector(`[data-tab="${view}"]`);
+    if (!t) return;
+    t.querySelector('.tabbar-count')?.remove();
+    if (n > 0) t.querySelector('.tabbar-ico').insertAdjacentHTML('beforeend', `<span class="tabbar-count${alerta ? ' is-warn' : ''}" aria-label="${n} pendente(s)">${n > 99 ? '99+' : n}</span>`);
   },
 };
 
@@ -180,6 +185,19 @@ function montarMenu() {
     if (g === GRUPO_LEGADO) return `<details class="sb-group sb-legado"><summary class="sb-group-title">${esc(g)}</summary>${links}</details>`;
     return `<div class="sb-group${g === 'Dia a dia' ? ' sb-fixo' : ''}"><span class="sb-group-title">${esc(g)}</span>` + links + '</div>';
   }).join('') + '<p class="sb-empty" hidden>Nenhuma opção encontrada.</p>';
+  montarBarraInferior(lista);
+}
+
+// Celular: atalhos fixos embaixo (Início, Pedidos, Produtos) e Menu, que abre a mesma gaveta do topo.
+const ATALHOS = [['resumo', 'Início', 'home'], ['pedidos', 'Pedidos', 'bag'], ['produtos', 'Produtos', 'box']];
+function montarBarraInferior(lista) {
+  const barra = el('barraInferior');
+  const itens = ATALHOS.filter(([id]) => lista.some((v) => v.id === id));
+  barra.innerHTML = itens.map(([id, t, ic]) => `<a class="tabbar-item" href="#/${id}" data-tab="${id}"><span class="tabbar-ico">${icon(ic, 22)}</span><span class="tabbar-txt">${t}</span></a>`).join('') +
+    `<button type="button" class="tabbar-item" data-tab-menu aria-controls="sidebar" aria-expanded="false"><span class="tabbar-ico">${icon('menu', 22)}</span><span class="tabbar-txt">Menu</span></button>`;
+  barra.dataset.n = String(itens.length + 1);
+  barra.hidden = false;
+  barra.querySelector('[data-tab-menu]').onclick = abrirMenuMovel;
 }
 
 async function openPanel() {
@@ -221,13 +239,14 @@ async function show(recarga = false) {
   }
   el('crumb').textContent = view.grupo;
   el('tituloTopo').textContent = view.titulo;
+  for (const t of el('barraInferior').querySelectorAll('[data-tab]')) { if (t.dataset.tab === view.id) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); }
   document.title = view.titulo + ' | Painel SportsChuteiras';
   fecharMenuMovel();
   const box = document.createElement('div');
   box.className = 'view';
   const mesma = recarga && el('conteudo').firstElementChild?.dataset.view === view.id;
   box.dataset.view = view.id;
-  if (!mesma) { box.innerHTML = skeleton(); el('conteudo').replaceChildren(box); el('conteudo').scrollTop = 0; window.scrollTo(0, 0); }
+  if (!mesma) { box.innerHTML = skeleton(ESQUELETOS[view.id] || 'tabela'); el('conteudo').replaceChildren(box); el('conteudo').scrollTop = 0; window.scrollTo(0, 0); }
   try {
     await view.render(box, Object.assign(Object.create(ctx), { params, ativo: () => serial === sequence && Boolean(token) }));
     if (mesma && serial === sequence) el('conteudo').replaceChildren(box);
@@ -271,8 +290,8 @@ el('sbFechar').innerHTML = icon('close', 18);
 el('sair').innerHTML = icon('logout');
 el('verLoja').innerHTML = icon('external', 16) + '<span>Ver loja</span>';
 el('verLoja').href = loja + '/';
-function abrirMenuMovel() { app.classList.add('is-open'); el('scrim').hidden = false; el('menuBusca').focus(); }
-function fecharMenuMovel() { app.classList.remove('is-open'); el('scrim').hidden = true; }
+function abrirMenuMovel() { app.classList.add('is-open'); el('scrim').hidden = false; el('barraInferior').querySelector('[data-tab-menu]')?.setAttribute('aria-expanded', 'true'); el('menuBusca').focus(); }
+function fecharMenuMovel() { app.classList.remove('is-open'); el('scrim').hidden = true; el('barraInferior').querySelector('[data-tab-menu]')?.setAttribute('aria-expanded', 'false'); }
 el('sbAbrir').onclick = abrirMenuMovel;
 el('sbFechar').onclick = fecharMenuMovel;
 el('scrim').onclick = fecharMenuMovel;

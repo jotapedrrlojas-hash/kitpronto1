@@ -1,6 +1,6 @@
 // Cupons: criar, ativar e desativar. A loja confere tudo no servidor ao criar o pedido (migração 015).
 // Fase 12 (migração 056): limite de usos por cliente (e-mail, celular ou CPF) e "quem usou" com repetições.
-import { esc, icon, brl, num, badge, situacoesPedido, cabecalho, tabelaViva, painelLateral, carregando, campo, dataHora } from './ui.js';
+import { esc, icon, brl, num, badge, situacoesPedido, cabecalho, tabelaViva, painelLateral, carregando, campo, dataHora, skeleton } from './ui.js';
 
 const centavos = (v) => (v === '' || v == null ? '' : String(Math.round(Number(String(v).replace(',', '.')) * 100)));
 const iso = (v) => (v ? new Date(v).toISOString() : '');
@@ -72,7 +72,7 @@ export async function cupons(box, ctx) {
 /** Pedidos que usaram o cupom, quem repetiu e o limite por cliente (editável). */
 async function quemUsou(ctx, call, c) {
   const d = painelLateral({ titulo: 'Quem usou ' + c.codigo, subtitulo: esc(regra(c)), largura: 'lg' });
-  d.corpo.innerHTML = '<p class="muted">Carregando…</p>';
+  d.corpo.innerHTML = skeleton('detalhe');
   let usos;
   try { usos = await call('usos', { codigo: c.codigo }); } catch (err) { d.corpo.innerHTML = `<p class="muted">${esc(err.message)}</p>`; return; }
   const repetidos = new Set(usos.filter((u) => u.outros_usos > 0 && u.situacao !== 'cancelled').map((u) => u.email)).size;
