@@ -98,7 +98,7 @@ export async function seguranca(box, ctx) {
 /* ------------------------------------------------------------ Auditoria */
 const TIPOS = [
   ['', 'Todas as ações'], ['variants.', 'Preços e variações'], ['inventory.', 'Estoque'], ['products.', 'Produtos'],
-  ['orders.', 'Status de pedidos'], ['coupons.', 'Cupons (alterações)'], ['cupom.', 'Cupons (painel)'], ['login', 'Logins'],
+  ['orders.', 'Status de pedidos'], ['pedido.apagar', 'Pedidos apagados'], ['coupons.', 'Cupons (alterações)'], ['cupom.', 'Cupons (painel)'], ['login', 'Logins'],
   ['seguranca.', 'Regras de segurança'], ['socios.', 'Sócios e repasses'], ['exportar_cliente', 'Exportação de dados (LGPD)'], ['anonimizar_cliente', 'Anonimização (LGPD)'],
 ];
 const ACOES = { insert: 'criou', update: 'alterou', delete: 'apagou' };
@@ -119,7 +119,7 @@ function valor(campo, v) {
 function rotuloAcao(acao) {
   const [tab, op] = String(acao).split('.');
   if (TABELAS[tab] && ACOES[op]) return `${ACOES[op][0].toUpperCase() + ACOES[op].slice(1)} ${TABELAS[tab]}`;
-  return { login: 'Entrou na loja (/admin)', exportar_cliente: 'Exportou dados de cliente', anonimizar_cliente: 'Anonimizou cliente', 'seguranca.exigir_2fa': 'Mudou quem precisa de 2FA' }[acao] || acao;
+  return { 'pedido.apagar': 'Apagou pedido nº', login: 'Entrou na loja (/admin)', exportar_cliente: 'Exportou dados de cliente', anonimizar_cliente: 'Anonimizou cliente', 'seguranca.exigir_2fa': 'Mudou quem precisa de 2FA' }[acao] || acao;
 }
 function mudancas(l) {
   const campos = [...new Set([...Object.keys(l.antes || {}), ...Object.keys(l.depois || {})])];
