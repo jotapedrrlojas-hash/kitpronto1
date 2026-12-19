@@ -6,6 +6,7 @@ import { perfis } from './gestao.js';
 import { VIEWS, GRUPOS, GRUPO_LEGADO, ESQUELETOS } from './rotas.js';
 import { registrarServiceWorker, sincronizarAparelho } from './notificacoes.js';
 import { criarCache } from './cache-painel.mjs';
+import { tocarSom, destravarSom } from './som.js';
 import { criarSessao, lerSessao, precisaRenovar, inativo, aalDoToken, lerRetornoEmail, mensagemAuth } from './sessao.mjs';
 
 const el = (id) => document.getElementById(id);
@@ -590,4 +591,11 @@ el('instalarApp').onclick = async () => {
   await pedidoInstalacao.userChoice.catch(() => null);
   pedidoInstalacao = null; el('instalarApp').hidden = true;
 };
-navigator.serviceWorker?.addEventListener('message', (e) => { if (typeof e.data?.abrir === 'string' && e.data.abrir.startsWith('#/')) location.hash = e.data.abrir; });
+navigator.serviceWorker?.addEventListener('message', (e) => {
+  if (typeof e.data?.abrir === 'string' && e.data.abrir.startsWith('#/')) location.hash = e.data.abrir;
+  // Aviso push com o painel aberto: toca o som do tipo (venda, lead...), se estiver ligado neste aparelho.
+  if (typeof e.data?.som === 'string') tocarSom(e.data.som);
+});
+// O navegador só libera o áudio depois de um toque: o primeiro toque no painel já deixa o som pronto.
+addEventListener('pointerdown', destravarSom, { once: true, capture: true });
+addEventListener('keydown', destravarSom, { once: true, capture: true });

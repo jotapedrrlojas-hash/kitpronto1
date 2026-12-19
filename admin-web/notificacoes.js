@@ -1,6 +1,8 @@
 // Notificações no celular (Web Push): cada admin ativa no próprio aparelho e escolhe o que quer receber.
 // O servidor da loja guarda a inscrição (migração 039) e envia com as chaves VAPID, que ficam só na Vercel.
 import { esc, icon, badge, dataHora, cabecalho, empty, toast, carregando, confirmar } from './ui.js';
+import { nome } from './conexao.js';
+import { somLigado, ligarSom, tocarSom } from './som.js';
 
 const API = '/api/painel/notificacoes';
 const SW = '/admin/sw.js';
@@ -61,6 +63,15 @@ export async function sincronizarAparelho(ctx) {
   } catch { /* sem conexão ou sem permissão: tenta de novo no próximo acesso */ }
 }
 
+/** Som dos avisos com o painel aberto (som.js) e como fica com o painel fechado. */
+const OUVIR = [['venda', 'Venda paga'], ['pagamento', 'Pagamento gerado'], ['lead', 'Lead novo'], ['revisao', 'Em revisão']];
+const caixaSom = () => `<section class="card"><div class="card-head"><h3>${icon('bell', 18)} Som dos avisos</h3></div><div class="card-body stack">` +
+  `<label class="check"><input type="checkbox" data-som${somLigado() ? ' checked' : ''}> <span><b>Tocar som com o painel aberto</b><br>` +
+  '<small class="muted">Um som diferente para cada tipo: venda paga é o mais chamativo. Vale só para este aparelho.</small></span></label>' +
+  `<div class="row">${OUVIR.map(([t, n]) => `<button type="button" class="btn btn--ghost btn--sm" data-ouvir="${t}">${icon('bell', 14)} Ouvir: ${esc(n)}</button>`).join('')}</div>` +
+  '<p class="muted"><small>Com o painel fechado, o celular usa o som de notificação dele. No Android, dá para trocar em Configurações → Apps → ' +
+  '(navegador ou app do painel) → Notificações; venda paga e lead também vibram. No iPhone, toca o som padrão de notificações do sistema.</small></p></div></section>';
+
 export async function notificacoes(box, ctx) {
   let estado;
   try { estado = await ctx.servidor(API + '/estado'); }
@@ -84,7 +95,7 @@ export async function notificacoes(box, ctx) {
   if (!estado.configurado) avisos.push(['warning', 'Notificações desligadas no servidor: cadastre <span class="mono">VAPID_PUBLIC_KEY</span>, <span class="mono">VAPID_PRIVATE_KEY</span> e <span class="mono">VAPID_SUBJECT</span> nas variáveis de ambiente da loja (Vercel) e faça um novo deploy.' +
     (estado.motivo ? `<br><small><b>Motivo informado pelo servidor:</b> ${esc(estado.motivo)}</small>` : '')]);
   if (!estado.migracao) avisos.push(['warning', 'Rode <span class="mono">db/migrations/039_notificacoes_push.sql</span> no SQL Editor do Supabase para liberar as notificações.']);
-  if (ok && ehIos() && !instalado()) avisos.push(['info', '<b>No iPhone, instale o painel antes:</b> no Safari, toque em Compartilhar → <b>Adicionar à Tela de Início</b>, abra o app <b>SC Painel</b> pela tela inicial, entre e ative aqui (iOS 16.4 ou mais novo).']);
+  if (ok && ehIos() && !instalado()) avisos.push(['info', '<b>No iPhone, instale o painel antes:</b> no Safari, toque em Compartilhar → <b>Adicionar à Tela de Início</b>, abra o app <b>' + esc(nome) + '</b> pela tela inicial, entre e ative aqui (iOS 16.4 ou mais novo).']);
   else if (!ok) avisos.push(['warning', ehIos() ? 'No iPhone, abra este painel no Safari, toque em Compartilhar → <b>Adicionar à Tela de Início</b> e ative pelo app instalado (iOS 16.4 ou mais novo).' : 'Este navegador não recebe notificações push. Use o Chrome, Edge, Firefox ou Samsung Internet (no Android) ou o Safari instalado na tela de início (no iPhone).']);
   else if (!instalado() && /Android/.test(navigator.userAgent)) avisos.push(['info', 'Dica: instale o painel como app (menu ⋮ do navegador → <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>) para abrir direto pelo ícone.']);
   if (permissao === 'denied') avisos.push(['danger', 'As notificações foram <b>bloqueadas</b> neste navegador. Libere em Configurações do site (ícone de cadeado ao lado do endereço → Notificações → Permitir) e volte aqui.']);
@@ -108,11 +119,16 @@ export async function notificacoes(box, ctx) {
         `<button type="button" class="btn btn--ghost btn--sm" data-remover="${esc(a.id)}" aria-label="Remover ${esc(a.aparelho || 'aparelho')}">${icon('trash', 15)}</button></li>`).join('') + '</ul>'
         : '<p class="muted">Nenhum aparelho ativado ainda. Abra este painel no celular e toque em "Ativar notificações".</p>') +
       '<p class="muted"><small>Cada admin ativa no próprio celular, entrando com a própria conta. Os avisos chegam mesmo com o painel fechado.</small></p></div></section></div>' +
+      caixaSom() +
       `<section class="card"><div class="card-head"><h3>${icon('history', 18)} Últimas notificações</h3></div><div class="card-body">` +
       (estado.historico.length ? '<ul class="list-plain notif-hist">' + estado.historico.map((h) => `<li><b>${esc(h.titulo)}</b> <small class="muted">${esc(dataHora(h.criado))} · ${h.enviados} aparelho(s)${h.falhas ? ` · ${h.falhas} falha(s)` : ''}</small>` +
         `<p class="notif-corpo">${esc(h.corpo)}</p>${h.url ? `<a href="${esc(h.url)}" class="btn btn--ghost btn--sm">Abrir ${icon('chevron', 14)}</a>` : ''}</li>`).join('') + '</ul>'
         : '<p class="muted">Nenhuma notificação enviada ainda.</p>') + '</div></section>' : '');
   if (!pronto) return;
+
+  const som = box.querySelector('[data-som]');
+  som.onchange = () => { ligarSom(som.checked); toast(som.checked ? 'Som ligado neste aparelho.' : 'Som desligado neste aparelho.', 'info'); };
+  for (const b of box.querySelectorAll('[data-ouvir]')) b.onclick = () => tocarSom(b.dataset.ouvir, { forcar: true });
 
   const form = box.querySelector('[data-prefs]');
   const tipos = () => [...form.querySelectorAll('input[name="tipos"]:checked')].map((i) => i.value);
