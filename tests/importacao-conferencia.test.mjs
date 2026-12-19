@@ -4,13 +4,16 @@ import { readdir, readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { avisosPublicacao, resumoAvisos, situacaoParecido, soladoDoNome, soladoDoAtributo, vagasFotos } from '../admin-web/conferencia.mjs';
+// Lógica herdada da SportsChuteiras, testada com os dados de chuteira que as migrações antigas semeiam:
+// aplica até a 062. A 063 (Kit Pronto) apaga essas categorias e tem testes próprios (tests/kitpronto-catalogo.test.mjs).
+const LOJA_NOVA = '063';
 
 async function setup(t) {
   const db = new PGlite();
   t.after(() => db.close());
   await db.exec("create role anon; create role authenticated; create schema auth; create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;");
   const dir = new URL('../db/migrations/', import.meta.url);
-  for (const n of (await readdir(dir)).filter((s) => s.endsWith('.sql')).sort()) await db.exec(await readFile(new URL(n, dir), 'utf8'));
+  for (const n of (await readdir(dir)).filter((s) => s.endsWith('.sql') && s < LOJA_NOVA).sort()) await db.exec(await readFile(new URL(n, dir), 'utf8'));
   const ids = { estoque: randomUUID(), marketing: randomUUID(), atendimento: randomUUID() };
   await db.query("INSERT INTO sports.admins (subject_id, role) VALUES ($1, 'estoque'), ($2, 'marketing'), ($3, 'atendimento')", [ids.estoque, ids.marketing, ids.atendimento]);
   await db.exec("INSERT INTO sports.categories (slug, name) VALUES ('campo', 'Campo') ON CONFLICT (slug) DO NOTHING");

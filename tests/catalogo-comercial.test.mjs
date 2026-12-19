@@ -10,6 +10,9 @@ import { createParadiseClient, createParadiseWebhook } from '../server/paradise.
 import { createLojaCheckout } from '../server/loja-checkout.mjs';
 import { merchRepository } from '../server/catalogo-comercial.mjs';
 import { normalizeHome, HOME_SECTIONS } from '../server/vitrine-data.mjs';
+// Lógica herdada da SportsChuteiras, testada com os dados de chuteira que as migrações antigas semeiam:
+// aplica até a 062. A 063 (Kit Pronto) apaga essas categorias e tem testes próprios (tests/kitpronto-catalogo.test.mjs).
+const LOJA_NOVA = '063';
 
 const origin = 'https://loja.example.test';
 const token = 'w'.repeat(40);
@@ -41,7 +44,7 @@ function fakeParadise() {
 async function setup(t) {
   const db = new PGlite();
   await db.exec("create role anon; create role authenticated; create schema auth; create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;");
-  for (const n of (await readdir(mig)).filter((s) => s.endsWith('.sql')).sort()) await db.exec(await readFile(new URL(n, mig), 'utf8'));
+  for (const n of (await readdir(mig)).filter((s) => s.endsWith('.sql') && s < LOJA_NOVA).sort()) await db.exec(await readFile(new URL(n, mig), 'utf8'));
   await db.exec(`
     INSERT INTO sports.categories (slug, name) VALUES ('campo', 'Campo'), ('futsal', 'Futsal');
     INSERT INTO sports.products (category_id, slug, name, published_at)

@@ -5,13 +5,16 @@ import { readdir, readFile } from 'node:fs/promises';
 import express from 'express';
 import { PGlite } from '@electric-sql/pglite';
 import { createStorefront } from '../server/storefront.mjs';
+// Lógica herdada da SportsChuteiras, testada com os dados de chuteira que as migrações antigas semeiam:
+// aplica até a 062. A 063 (Kit Pronto) apaga essas categorias e tem testes próprios (tests/kitpronto-catalogo.test.mjs).
+const LOJA_NOVA = '063';
 
 const mig = new URL('../db/migrations/', import.meta.url);
 
 test('migração 030 move só o que não é chuteira e a aba Chuteiras fica só com chuteiras', async (t) => {
   const db = new PGlite();
   await db.exec("create role anon; create role authenticated; create schema auth; create function auth.uid() returns uuid language sql as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;");
-  const files = (await readdir(mig)).filter((s) => s.endsWith('.sql')).sort();
+  const files = (await readdir(mig)).filter((s) => s.endsWith('.sql') && s < LOJA_NOVA).sort();
   for (const n of files) await db.exec(await readFile(new URL(n, mig), 'utf8'));
   const produtos = [
     ['campo', 'Nike Phantom GX Elite', 'campo'],
