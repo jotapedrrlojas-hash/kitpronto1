@@ -2,7 +2,7 @@
 // Usado pela loja (server/oferta.mjs) e pelo painel (admin-web/homepage.js): campo vazio = texto padrão abaixo.
 // [chave, rótulo no painel, limite de caracteres, texto padrão]
 export const OFERTA_CAMPOS = [
-  ['kicker', 'Texto pequeno (acima do título)', 60, 'SportsChuteiras · O futebol começa nos seus pés'],
+  ['kicker', 'Texto pequeno (acima do título)', 60, 'Oferta especial'],
   ['title', 'Título (as duas últimas palavras ficam em destaque)', 80, 'Ache a sua chuteira em 2 toques.'],
   ['text', 'Parágrafo abaixo do título', 280, 'Diga onde você joga e qual a sua numeração: mostramos só os modelos do seu piso, no seu número e com estoque.'],
   ['q1', 'Pergunta 1 (piso)', 60, 'Onde você joga?'],

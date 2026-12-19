@@ -119,14 +119,34 @@ export function imageFor(row, base, { eager = false, local = false, sizes, class
   return `<div class="placeholder">${boot}<span>Foto não disponível</span></div>`;
 }
 
-/** Marca: logo oficial (selo azul com o "S") + nome por extenso, legível em qualquer tamanho. Arquivo servido pela própria loja. */
-const mark = '<img class="brand-mark" src="/assets/logo-96.webp" width="40" height="40" alt="" decoding="async">';
-/** Logo oficial em tamanho grande (rodapé). */
-export const brandBadge = (size = 120) => `<img class="brand-badge" src="/assets/logo-320.webp" width="${size}" height="${size}" alt="${site.name}" loading="lazy" decoding="async">`;
+/**
+ * Marca provisória em texto: selo com as iniciais do nome da loja (STORE_NAME) + nome por extenso.
+ * O selo é um SVG gerado pela própria loja (/assets/marca.svg), até chegarem os arquivos do logo definitivo.
+ */
+export const brandInitials = (name = site.name) =>
+  (name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').match(/[A-Za-z0-9]+/g) ?? ['L']).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+export const brandSvg = (name = site.name) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="${esc(name)}">` +
+  '<circle cx="32" cy="32" r="32" fill="#FF6B35"/><circle cx="32" cy="32" r="26" fill="#FFD23F"/>' +
+  `<text x="32" y="41" text-anchor="middle" font-family="system-ui,Arial,sans-serif" font-size="24" font-weight="800" fill="#1B3A6B">${esc(brandInitials(name))}</text></svg>`;
+const mark = '<img class="brand-mark" src="/assets/marca.svg" width="40" height="40" alt="" decoding="async">';
+/** Selo em tamanho grande (rodapé). */
+export const brandBadge = (size = 120) => `<img class="brand-badge" src="/assets/marca.svg" width="${size}" height="${size}" alt="${esc(site.name)}" loading="lazy" decoding="async">`;
 
-export const brandLockup = () =>
-  `<a class="brand" href="/" aria-label="${site.name}: página inicial">` + mark +
-  '<span class="brand-text">SPORTS<em>CHUTEIRAS</em></span></a>';
+/** Slogan grande do rodapé (STORE_SLOGAN): a segunda metade das palavras fica em destaque. */
+export const footSlogan = (slogan = site.slogan) => {
+  const words = String(slogan ?? '').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  const cut = Math.ceil(words.length / 2);
+  return `<p class="foot-slogan">${esc(words.slice(0, cut).join(' ').toUpperCase())}${words.length > 1 ? `<br><span>${esc(words.slice(cut).join(' ').toUpperCase())}</span>` : ''}</p>`;
+};
+
+/** Nome por extenso: primeira palavra normal, o resto em destaque. */
+export const brandLockup = () => {
+  const [first, ...rest] = site.name.split(/\s+/);
+  return `<a class="brand" href="/" aria-label="${esc(site.name)}: página inicial">` + mark +
+    `<span class="brand-text">${esc(first)}${rest.length ? ` <em>${esc(rest.join(' '))}</em>` : ''}</span></a>`;
+};
 
 /** Estrelas (meia estrela arredondada para baixo). Sempre com texto acessível. */
 export function stars(avg, { size = 14, label = true } = {}) {
@@ -399,7 +419,7 @@ export function siteFooter({ preview = false, cart = true, menu = null } = {}) {
   return `<footer class="foot">
   ${preview ? '' : leadForm()}
   <div class="foot-band"><div class="wrap foot-band-inner">
-    <p class="foot-slogan">O FUTEBOL COMEÇA<br><span>NOS SEUS PÉS.</span></p>
+    ${footSlogan()}
     <ul class="foot-trust">
       <li>${icon('truck')}<span><b>${esc(shippingOptions[0]?.name ?? 'Entrega')}</b> para todo o Brasil</span></li>
       <li>${icon(cardPayments ? 'card' : 'pix')}<span><b>${cardPayments ? 'Pix ou cartão' : 'Pagamento via Pix'}</b> com confirmação automática</span></li>
@@ -410,7 +430,7 @@ export function siteFooter({ preview = false, cart = true, menu = null } = {}) {
   <div class="footer-grid">
     <div class="footer-brand">
       ${brandBadge()}
-      <p>Loja especializada em chuteiras de campo, society, futsal e trava mista. Numeração do 32 ao 46, estoque próprio e fornecedores nacionais.</p>
+      <p>${esc(site.description)}</p>
       ${social.length ? `<p class="social">${social.map(([name, href]) => `<a href="${esc(href)}" rel="noopener" target="_blank">${esc(name)}</a>`).join('')}</p>` : ''}
     </div>
     ${col('Chuteiras', shopCol)}
@@ -447,12 +467,12 @@ export function pageLayout({ title, description = site.description, body, cart =
 <meta property="og:description" content="${esc(description)}">
 <meta property="og:site_name" content="${site.name}">
 <meta property="og:locale" content="pt_BR">
-${image ? `<meta property="og:image" content="${esc(image)}"><meta name="twitter:card" content="summary_large_image">` : `${publicOrigin ? `<meta property="og:image" content="${esc(new URL('/assets/logo-640.jpg', publicOrigin).href)}"><meta property="og:image:width" content="640"><meta property="og:image:height" content="640">` : ''}<meta name="twitter:card" content="summary">`}
+${image ? `<meta property="og:image" content="${esc(image)}"><meta name="twitter:card" content="summary_large_image">` : `<meta name="twitter:card" content="summary">`}
 ${jsonLd ? `<script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>` : ''}
 <meta name="theme-color" content="#05070D">
 ${hasAnalytics ? `<meta name="sports-analytics" content="ga4=${encodeURIComponent(analytics.ga4)}&meta=${encodeURIComponent(analytics.metaPixel)}&tiktok=${encodeURIComponent(analytics.tiktokPixel)}">` : ''}
 ${preview || robots ? `<meta name="robots" content="${esc(robots ?? 'noindex,nofollow')}">` : ''}
-<link rel="icon" href="/assets/favicon-64.png" type="image/png" sizes="64x64"><link rel="apple-touch-icon" href="/assets/logo-320.webp"><link rel="stylesheet" href="/assets/store.css"></head>
+<link rel="icon" href="/assets/marca.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/store.css"></head>
 <body${bodyClass ? ` class="${esc(bodyClass)}"` : ''}${analyticsEvent ? ` data-analytics-event="${esc(analyticsEvent.name)}" data-analytics-payload="${esc(JSON.stringify(analyticsEvent.payload ?? {}))}"` : ''}><a class="skip" href="#conteudo">Ir para o conteúdo</a>
 ${minimal ? `<header class="site-head site-head--minimal"><div class="wrap head">${brandLockup()}<p class="secure-flag">${icon('lock', 16)} Compra segura</p></div></header>` : siteHeader({ cart, preview, active, topbar, menu })}
 <main id="conteudo" tabindex="-1">${body}</main>

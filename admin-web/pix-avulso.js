@@ -1,6 +1,7 @@
 // Gerar Pix (Mercado Pago): cobrança Pix avulsa com o valor escolhido, para vender pelo WhatsApp, cobrar diferença
 // de troca, frete extra etc. O access token fica só no servidor da loja; esta tela chama /api/painel/pix-avulso.
 import { esc, icon, brl, badge, dataHora, dataCurta, cabecalho, campo, tabelaViva, painelLateral, confirmar, carregando, empty, toast } from './ui.js';
+import { nome } from './conexao.js';
 
 const API = '/api/painel/pix-avulso';
 const SITUACOES = {
@@ -168,7 +169,7 @@ function detalhe(c, ctx) {
   const d = painelLateral({ titulo: 'Pix ' + brl(c.valor), subtitulo: esc(dataHora(c.criado)), largura: 'md', aoFechar: () => { clearInterval(timer); if (mudou) ctx.recarregar(); } });
   const pintar = (c) => {
     const pendente = c.situacao === 'pending' && c.copiaECola;
-    const zap = `https://wa.me/?text=${encodeURIComponent(`Olá${c.nome ? ', ' + c.nome.split(' ')[0] : ''}! Segue o Pix de ${brl(c.valor)} da SportsChuteiras (${c.descricao}).\n\nPix copia e cola:\n${c.copiaECola}`)}`;
+    const zap = `https://wa.me/?text=${encodeURIComponent(`Olá${c.nome ? ', ' + c.nome.split(' ')[0] : ''}! Segue o Pix de ${brl(c.valor)} da ${nome} (${c.descricao}).\n\nPix copia e cola:\n${c.copiaECola}`)}`;
     d.corpo.innerHTML =
       `<section class="card"><div class="card-body pixav-detalhe">${badgeSituacao(c.situacao)}<p class="pixav-total">${esc(brl(c.valor))}</p><p>${esc(c.descricao)}</p>` +
       (c.situacao === 'paid' ? `<div class="notice notice--success">${icon('check', 18)}<div><b>Pago</b>${c.pago ? ' em ' + esc(dataHora(c.pago)) : ''}. Confirmado pelo Mercado Pago.</div></div>` : '') +

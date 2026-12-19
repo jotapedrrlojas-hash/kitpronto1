@@ -1,7 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "loja-previa", "runtimeExecutable": "node", "runtimeArgs": ["Sports-Chuteiras/previa/previa-ceps.mjs"], "port": 3017 },
+    { "name": "loja-previa", "runtimeExecutable": "node", "runtimeArgs": ["previa/previa-ceps.mjs"], "port": 3017 },
     { "name": "loja-local", "runtimeExecutable": "node", "runtimeArgs": ["scripts/dev-local.mjs"], "port": 3030 },
     { "name": "painel-local", "runtimeExecutable": "node", "runtimeArgs": ["scripts/dev-local.mjs"], "env": { "PORT": "3040" }, "port": 3040 }
   ]

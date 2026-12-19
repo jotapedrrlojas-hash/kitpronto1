@@ -3,6 +3,7 @@
 import { esc, icon, num, badge, cabecalho, carregando, empty, confirmar, dataHora, relativo, graficoBarras, painelLateral, campo } from './ui.js';
 import { exportar } from './relatorios.js';
 import { lerContatos, textoDoArquivo, MAX_CONTATOS } from './leads-contatos.js';
+import { nome } from './conexao.js';
 
 const call = (ctx, acao, dados = {}) => ctx.request('/rest/v1/rpc/sc_leads', { acao, dados });
 const semMigracao = `<div class="notice notice--warning">${icon('alert', 18)}<div>Rode a migração <span class="mono">031_leads_tiktok_ads.sql</span> no SQL Editor do Supabase para liberar os leads.</div></div>`;
@@ -106,7 +107,7 @@ function importar(ctx) {
       `<div><label class="btn btn--secondary btn--sm">${icon('upload', 14)} Escolher arquivo CSV<input type="file" name="arquivo" accept=".csv,.txt,text/csv,text/plain" hidden></label></div>` +
       campo('De onde vieram', `<select class="select" name="origem">${ORIGENS_IMPORTACAO.map((k) => `<option value="${k}">${esc(ORIGENS[k].replace(' (importado)', ''))}</option>`).join('')}</select>`,
         'Aparece na coluna Cadastro e no quadro “De onde vieram”.') +
-      '<label class="check"><input type="checkbox" name="consentimento"> Essas pessoas deixaram o contato e autorizaram receber mensagens da SportsChuteiras.</label>' +
+      '<label class="check"><input type="checkbox" name="consentimento"> Essas pessoas deixaram o contato e autorizaram receber mensagens da ' + esc(nome) + '.</label>' +
       '<div data-previa aria-live="polite"></div>' +
       `<div class="drawer-foot"><button type="button" class="btn btn--ghost" data-fechar>Cancelar</button><button class="btn btn--primary" data-enviar disabled>${icon('upload', 16)} Importar</button></div></form>` });
   const form = d.corpo.querySelector('[data-form]');

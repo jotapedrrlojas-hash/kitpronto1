@@ -4,6 +4,7 @@
 import { esc, icon, brl, num, badge, cabecalho, painelLateral, carregando, campo, dataHora, empty, confirmar } from './ui.js';
 import { escolherProdutos } from './seletor-produtos.js';
 import { resumoLeads } from './leads.js';
+import { loja, nome } from './conexao.js';
 
 const call = (ctx, acao, dados = {}) => ctx.request('/rest/v1/rpc/sc_marketing', { acao, dados });
 const semMigracao = `<div class="notice notice--warning">${icon('alert', 18)}<div>Rode a migração <span class="mono">023_marketing_integracoes.sql</span> no SQL Editor do Supabase para liberar esta tela.</div></div>`;
@@ -68,7 +69,7 @@ export async function integracoes(box, ctx) {
 /* ================================================================== CONFIRMAÇÃO PELO WHATSAPP (migração 036) */
 // Texto sugerido para cadastrar na Meta (categoria Utilidade, idioma Português (BR)). As variáveis são fixas:
 // {{1}} primeiro nome, {{2}} número do pedido, {{3}} valor total.
-export const MODELO_SUGERIDO = 'Olá, {{1}}! Recebemos o pagamento do seu pedido #{{2}} no valor de {{3}}. ✅ Agora vamos separar e enviar sua chuteira. Você acompanha a entrega em sportschuteiras.com/rastrear-pedido. Obrigado por comprar na SportsChuteiras!';
+export const MODELO_SUGERIDO = `Olá, {{1}}! Recebemos o pagamento do seu pedido #{{2}} no valor de {{3}}. ✅ Agora vamos separar e enviar o seu kit. Você acompanha a entrega em ${(loja || '').replace(/^https?:\/\//, '') || 'nosso site'}/rastrear-pedido. Obrigado por comprar na ${nome}!`;
 const ESTADO_ENVIO = { sent: ['Enviada', 'success'], failed: ['Falhou', 'danger'], skipped: ['Não enviada', 'neutral'], pending: ['Enviando', 'warning'] };
 const MOTIVO = {
   meta_132001: 'Modelo não existe nesse idioma ou ainda não foi aprovado pela Meta.',

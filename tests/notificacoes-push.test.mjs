@@ -276,11 +276,9 @@ test('remove: an admin can turn off only their own devices', async () => {
   assert.equal((await call('/teste', { body: {} })).status, 502, 'nothing left to receive');
 });
 
-test('vercel.json schedules the three summaries (São Paulo 9h, 15h and 21h) next to the existing cron', async () => {
+test('vercel.json: no começo do Kit Pronto só o TikTok Ads fica agendado (resumos e pedidos de avaliação saem; as rotas continuam)', async () => {
   const config = JSON.parse(await readFile(new URL('../vercel.json', import.meta.url), 'utf8'));
-  assert.deepEqual(config.crons.filter((c) => c.path.startsWith('/api/cron/resumo-painel/')),
-    [{ path: '/api/cron/resumo-painel/manha', schedule: '0 12 * * *' }, { path: '/api/cron/resumo-painel/tarde', schedule: '0 18 * * *' }, { path: '/api/cron/resumo-painel/noite', schedule: '0 0 * * *' }]);
-  assert.ok(config.crons.some((c) => c.path === '/api/cron/tiktok-ads'));
+  assert.deepEqual(config.crons, [{ path: '/api/cron/tiktok-ads', schedule: '0 9 * * *' }]);
   const painel = JSON.parse(await readFile(new URL('../admin-web/vercel.json', import.meta.url), 'utf8'));
   assert.ok(painel.headers.some((h) => h.source === '/admin/sw.js' && h.headers.some((x) => x.key === 'Service-Worker-Allowed' && x.value === '/admin')));
   const manifest = JSON.parse(await readFile(new URL('../admin-web/manifest.webmanifest', import.meta.url), 'utf8'));

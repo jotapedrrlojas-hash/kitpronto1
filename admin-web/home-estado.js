@@ -3,6 +3,7 @@
 // A loja revalida tudo no servidor (server/vitrine-data.mjs → normalizeHome): links só internos, imagens seguras.
 import { esc, icon, carregando, confirmar } from './ui.js';
 import { diferencasVitrine, resumoDiferencas, PUBLICAVEL_SOZINHA } from './vitrine-diff.mjs';
+import { nome } from './conexao.js';
 
 // Mesma ordem de server/vitrine-data.mjs → HOME_SECTIONS. Seções vazias não aparecem na loja.
 export const SECOES = [['beneficios', 'Barra de benefícios'], ['categorias', 'Compre por modalidade (categorias)'], ['destaques', 'Chuteiras em destaque (seleção da loja)'], ['premium', 'Chuteiras Premium (coleção)'], ['clientes', 'Quem comprou, recebeu (fotos de clientes)'], ['ofertas', 'Ofertas'], ['promocoes-especiais', 'Promoções especiais (brindes e descontos)'], ['mais-vendidos', 'Mais vendidos'], ['novidades', 'Novidades'], ['bolas-acessorios', 'Bolas e acessórios'], ['promo', 'Banners promocionais'], ['editorial', 'Para cada jogo, uma escolha'], ['avaliacoes', 'Avaliações de clientes'], ['confianca', 'Compra segura e políticas'], ['chamada', 'Chamada final para compra']];
@@ -14,17 +15,17 @@ export const CATS = [['campo', 'Campo', 'Gramado natural'], ['society', 'Society
 export const TEXTOS = {
   categorias: { kicker: 'Compre por modalidade', title: 'ESCOLHA SEU CAMPO.', text: '' },
   destaques: { kicker: 'Chuteiras em destaque', title: 'Chuteiras que merecem entrar em campo', text: '' },
-  clientes: { kicker: 'Clientes SportsChuteiras', title: 'Quem comprou, recebeu 📦', text: 'Na página /clientes: Fotos e vídeos enviados por clientes com a compra em mãos, de vários cantos do Brasil.' },
-  premium: { kicker: 'Coleção', title: 'CHUTEIRAS PREMIUM.', text: 'Seleção de alto desempenho escolhida pela SportsChuteiras. Cada modelo mantém sua modalidade, numeração e estoque reais.' },
+  clientes: { kicker: 'Clientes ' + nome, title: 'Quem comprou, recebeu 📦', text: 'Na página /clientes: Fotos e vídeos enviados por clientes com a compra em mãos, de vários cantos do Brasil.' },
+  premium: { kicker: 'Coleção', title: 'CHUTEIRAS PREMIUM.', text: 'Seleção de alto desempenho escolhida pela ' + nome + '. Cada modelo mantém sua modalidade, numeração e estoque reais.' },
   ofertas: { kicker: 'Preço especial', title: 'Ofertas', text: '' },
   'promocoes-especiais': { kicker: 'Promoções especiais', title: 'Vantagens em vigor', text: '' },
   'mais-vendidos': { kicker: 'Os preferidos', title: 'Mais vendidos', text: '' },
   novidades: { kicker: 'Acabaram de chegar', title: 'Novidades', text: '' },
   'bolas-acessorios': { kicker: 'Complete seu jogo', title: 'Bolas e acessórios', text: '' },
   editorial: { kicker: 'Guia rápido', title: 'PARA CADA JOGO, UMA ESCOLHA.', text: 'O piso define a chuteira. Usar o modelo certo melhora a aderência, o conforto e reduz o risco de lesão.' },
-  avaliacoes: { kicker: 'Quem comprou, aprova', title: 'Avaliações de clientes', text: 'Estamos começando a reunir as avaliações de quem já joga com uma chuteira da SportsChuteiras. (Aparece enquanto não houver avaliações.)' },
+  avaliacoes: { kicker: 'Quem comprou, aprova', title: 'Avaliações de clientes', text: 'Estamos começando a reunir as avaliações de quem já joga com uma chuteira da ' + nome + '. (Aparece enquanto não houver avaliações.)' },
   confianca: { kicker: 'Compre com tranquilidade', title: 'Do clique ao gramado', text: '' },
-  chamada: { kicker: 'Pronto para jogar?', title: 'ESCOLHA A SUA E ENTRE EM CAMPO.', text: 'O futebol começa nos seus pés. Numeração do 32 ao 46, pagamento via Pix ou cartão de crédito e 7 dias para arrependimento.' },
+  chamada: { kicker: 'Pronto para jogar?', title: 'ESCOLHA A SUA E ENTRE EM CAMPO.', text: 'Numeração do 32 ao 46, pagamento via Pix ou cartão de crédito e 7 dias para arrependimento.' },
 };
 export const LIMITE = { banners: 4, promo_banners: 3, perks: 8, topo: 8 };
 /** Vantagens da página do produto (mesmos ícones aceitos pela loja). */

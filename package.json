@@ -1,7 +1,7 @@
 {
-  "name": "sports-chuteiras",
+  "name": "kit-pronto",
   "version": "1.0.0",
-  "description": "Base de dados da Sports Chuteiras",
+  "description": "Kit Pronto: loja de kits de material escolar e painel administrativo",
   "directories": {
     "doc": "docs",
     "test": "tests"

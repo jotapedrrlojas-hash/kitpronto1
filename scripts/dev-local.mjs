@@ -12,6 +12,8 @@
  *   qualquer senha com o e-mail admin@local.test. Só existe neste processo.
  * - Conteúdo de exemplo (avaliações e uma campanha) é criado só aqui e marcado como "exemplo local".
  */
+// Frete e remetente de EXEMPLO (os mesmos dos testes), carregados antes do store-config: a loja não tem padrão no código.
+import '../tests/ambiente.mjs';
 import express from 'express';
 import { readFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -171,7 +173,7 @@ if (withSamples) {
       ('Cliente exemplo', 'exemplo@local.test', NULL, 'rodape', '/', now(), 'novo'),
       ('TikTok Exemplo', 'tiktok@local.test', '5511900000001', 'tiktok', NULL, now(), 'novo');
     INSERT INTO sports.email_aceites (email, lead_id, origem, pagina, texto)
-      SELECT email, id, origem, pagina, 'Autorizo a SportsChuteiras a me enviar ofertas por e-mail ou WhatsApp. Veja a Política de Privacidade.'
+      SELECT email, id, origem, pagina, 'Autorizo a Kit Pronto a me enviar ofertas por e-mail ou WhatsApp. Veja a Política de Privacidade.'
       FROM sports.leads WHERE email LIKE '%@local.test' AND origem <> 'tiktok';
     INSERT INTO sports.email_descadastros (email, origem) VALUES ('saiu@local.test', 'link');`);
   // Ruptura de exemplo: duas numerações de um produto com estoque controlado (uma esgotada, uma com 1 par).
@@ -272,14 +274,13 @@ app.get('/img/:w/*key', async (req, res) => {
 const adminDir = new URL('admin-web/', root);
 app.get(['/admin', '/admin/'], async (_req, res) => {
   const html = (await readFile(new URL('index.html', adminDir), 'utf8'))
-    .replace(/connect-src [^;]+;/, "connect-src 'self';")
-    .replaceAll('https://www.sportschuteiras.com/', ORIGIN + '/');
+    .replace(/connect-src [^;]+;/, "connect-src 'self';");
   res.type('html').send(html);
 });
 // Mesmo host em que o painel foi aberto (127.0.0.1 ou localhost), para o CSP connect-src 'self' aceitar.
 const localOrigin = (req) => (req.get('host') === `localhost:${PORT}` ? `http://localhost:${PORT}` : ORIGIN);
 app.get('/admin/conexao.js', (req, res) => res.type('application/javascript').send(
-  `export const endpoint=${JSON.stringify(localOrigin(req) + '/local-supabase')};\nexport const loja=${JSON.stringify(localOrigin(req))};\nexport const key="local";\n`));
+  `export const endpoint=${JSON.stringify(localOrigin(req) + '/local-supabase')};\nexport const loja=${JSON.stringify(localOrigin(req))};\nexport const key="local";\nexport const nome="Kit Pronto (local)";\n`));
 app.get('/admin/:file', async (req, res) => {
   if (!/^[a-z0-9-]+\.(m?js|css|ico|png|webmanifest)$/.test(req.params.file)) return res.status(404).end();
   const ext = req.params.file.split('.').pop();
@@ -338,7 +339,7 @@ api.post('/auth/v1/factors', (req, res) => {
   if (!sessaoDe(req)) return res.status(401).json({ message: 'invalid JWT' });
   const id = randomUUID(), secret = base32(randomBytes(20));
   fatores.set(id, { secret, status: 'unverified', nome: String(req.body?.friendly_name ?? 'App') });
-  const uri = `otpauth://totp/SportsChuteiras:${encodeURIComponent(ADMIN_EMAIL)}?secret=${secret}&issuer=SportsChuteiras`;
+  const uri = `otpauth://totp/KitPronto:${encodeURIComponent(ADMIN_EMAIL)}?secret=${secret}&issuer=KitPronto`;
   console.log('[local] segredo 2FA:', secret);
   res.json({ id, type: 'totp', totp: { secret, uri, qr_code: 'data:image/svg+xml;utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><rect width="180" height="180" fill="#fff"/><text x="90" y="95" text-anchor="middle" font-size="12">QR local</text></svg>') } });
 });

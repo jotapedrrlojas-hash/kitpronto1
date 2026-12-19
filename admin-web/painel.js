@@ -1,6 +1,6 @@
-// Painel administrativo SportsChuteiras: sessão (Supabase Auth), menu, rotas e chamadas ao banco.
+// Painel administrativo da loja: sessão (Supabase Auth), menu, rotas e chamadas ao banco.
 // Todas as permissões são verificadas também no banco (funções security definer com perfil ativo).
-import { endpoint, key, loja } from './conexao.js';
+import { endpoint, key, loja, nome } from './conexao.js';
 import { esc, icon, toast, skeleton, confirmar, empty } from './ui.js';
 import { perfis } from './gestao.js';
 import { VIEWS, GRUPOS, GRUPO_LEGADO, ESQUELETOS } from './rotas.js';
@@ -191,7 +191,7 @@ function clearSession() {
   sessao = null; sessionStorage.removeItem(CHAVE_SESSAO);
   el('conteudo').replaceChildren(); el('abas').replaceChildren();
   el('app').hidden = true; el('login').hidden = false; el('entrar').reset();
-  document.title = 'Painel administrativo | SportsChuteiras';
+  document.title = 'Painel administrativo | ' + nome;
 }
 
 const permitidas = () => VIEWS.filter((v) => v.pode(ctx));
@@ -269,7 +269,7 @@ async function show(recarga = false) {
   el('crumb').textContent = view.grupo;
   el('tituloTopo').textContent = view.titulo;
   for (const t of el('barraInferior').querySelectorAll('[data-tab]')) { if (t.dataset.tab === view.id) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); }
-  document.title = view.titulo + ' | Painel SportsChuteiras';
+  document.title = view.titulo + ' | Painel ' + nome;
   fecharMenuMovel();
   const box = document.createElement('div');
   box.className = 'view';
@@ -320,6 +320,10 @@ el('sbFechar').innerHTML = icon('close', 18);
 el('sair').innerHTML = icon('logout');
 el('verLoja').innerHTML = icon('external', 16) + '<span>Ver loja</span>';
 el('verLoja').href = loja + '/';
+// Marca e link da loja vêm da conexão gerada no build (admin-web/build.mjs).
+document.title = 'Painel administrativo | ' + nome;
+el('loginMarca').textContent = nome + ' · Gestão';
+if (loja) { el('irLoja').href = loja + '/'; el('irLoja').hidden = false; }
 function abrirMenuMovel() { app.classList.add('is-open'); el('scrim').hidden = false; el('barraInferior').querySelector('[data-tab-menu]')?.setAttribute('aria-expanded', 'true'); el('menuBusca').focus(); }
 function fecharMenuMovel() { app.classList.remove('is-open'); el('scrim').hidden = true; el('barraInferior').querySelector('[data-tab-menu]')?.setAttribute('aria-expanded', 'false'); }
 el('sbAbrir').onclick = abrirMenuMovel;
@@ -421,7 +425,7 @@ const fatorVerificado = (u) => (u?.factors || []).find((f) => f.factor_type === 
 async function cadastrarTotp() {
   const u = await auth('/user', undefined, 'GET');
   for (const f of (u.factors || []).filter((x) => x.status !== 'verified')) await auth('/factors/' + f.id, undefined, 'DELETE').catch(() => {});
-  const r = await auth('/factors', { factor_type: 'totp', friendly_name: 'SportsChuteiras ' + new Date().toISOString().slice(0, 16).replace('T', ' ') });
+  const r = await auth('/factors', { factor_type: 'totp', friendly_name: nome + ' ' + new Date().toISOString().slice(0, 16).replace('T', ' ') });
   return { id: r.id, qr: r.totp?.qr_code || '', chave: r.totp?.secret || '' };
 }
 /** Confere o código do app e troca a sessão por uma com 2FA (aal2). */
@@ -465,6 +469,8 @@ const comBotao = async (f, fn) => {
   try { await fn(); } finally { b.disabled = false; b.classList.remove('is-loading'); }
 };
 el('entrar').onsubmit = (e) => {
+  // conexao.js do repositório não aponta para banco nenhum: sem o build (variáveis PAINEL_*), não há onde entrar.
+  if (!endpoint || !key) { e.preventDefault(); msgLogin('Painel sem conexão configurada: cadastre PAINEL_SUPABASE_URL, PAINEL_SUPABASE_PUBLISHABLE_KEY e PAINEL_LOJA_URL no projeto do painel e publique de novo.', true); return; }
   e.preventDefault();
   const f = e.target;
   if (!f.email.value.trim() || !f.senha.value) return msgLogin('Preencha o e-mail e a senha.', true);

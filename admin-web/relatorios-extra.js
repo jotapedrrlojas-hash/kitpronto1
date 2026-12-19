@@ -1,7 +1,7 @@
 // Relatórios da Fase 4 (migração 051, sc_relatorios): resultado, vendas por hora, tamanhos, origem, formas de pagamento,
 // funil, ruptura de estoque por numeração, clientes, cupons e pedidos não pagos. Tudo somado no banco; cada tabela exporta CSV.
 import { esc, icon, brl, num, badge, dataHora, relativo, empty, tabela, cabecalho, confirmar, skeleton } from './ui.js';
-import { loja } from './conexao.js';
+import { loja, nome } from './conexao.js';
 import { exportar } from './relatorios.js';
 import { resultado, etapasFunil, origemReceita } from './relatorios-calc.mjs';
 import { whatsappDe } from './clientes.js';
@@ -118,7 +118,7 @@ export async function renderAba(alvo, ctx, aba, ini, fim) {
 }
 
 function abandonadosHtml(d, blocos, kpi) {
-  const msg = (a) => `Olá${a.nome ? ', ' + a.nome.split(' ')[0] : ''}! Aqui é da SportsChuteiras. Vi que o seu pedido #${a.numero} ficou sem pagamento. Posso te ajudar a finalizar?`;
+  const msg = (a) => `Olá${a.nome ? ', ' + a.nome.split(' ')[0] : ''}! Aqui é da ${nome}. Vi que o seu pedido #${a.numero} ficou sem pagamento. Posso te ajudar a finalizar?`;
   return `<section class="kpis kpis--compacto mt-2">${kpi('Pedidos não pagos', num(d.quantidade), esc(brl(d.valor)) + ' que poderiam ter entrado', d.quantidade ? 'amber' : '')}` +
     kpi('Recuperados', num(d.recuperados), esc(brl(d.valor_recuperado)) + ' · ' + pct(d.quantidade ? d.recuperados / d.quantidade : null), 'green') + '</section>' +
     `<div class="notice notice--info mt-2">${icon('info', 18)}<div>Pedido criado e não pago (Pix vencido, cancelado ou aberto há mais de 30 minutos). O cliente informou o contato para esta compra: chame com uma mensagem curta e sem insistência. ` +
@@ -166,7 +166,7 @@ async function carrinhosAbandonados(alvo, ctx, dias) {
   if (!ctx.ativo()) return;
   const link = (c) => `${loja}/carrinho/recuperar/${c.id}${cupomRecuperacao ? '?cupom=' + encodeURIComponent(cupomRecuperacao) : ''}`;
   const itens = (c) => (c.itens || []).map((i) => `${i.produto} nº ${i.tamanho}${i.quantidade > 1 ? ' ×' + i.quantidade : ''}`).join(', ');
-  const msg = (c) => `Olá${c.nome ? ', ' + c.nome.split(' ')[0] : ''}! Aqui é da SportsChuteiras. Vi que você separou ${(c.itens || [])[0]?.produto || 'uma chuteira'} e não terminou a compra. ` +
+  const msg = (c) => `Olá${c.nome ? ', ' + c.nome.split(' ')[0] : ''}! Aqui é da ${nome}. Vi que você separou ${(c.itens || [])[0]?.produto || 'uma chuteira'} e não terminou a compra. ` +
     (cupomRecuperacao ? `Use o cupom ${cupomRecuperacao} para fechar com desconto. ` : '') + `Seu carrinho está aqui: ${link(c)}`;
   const kpi = (t, v, s = '', cor = '') => `<article class="kpi${cor ? ' kpi--' + cor : ''}"><span class="kpi-top">${esc(t)}</span><strong>${v}</strong>${s ? `<small>${s}</small>` : ''}</article>`;
   alvo.innerHTML = `<section class="kpis kpis--compacto mt-2">${kpi('Contatos guardados', num(d.quantidade), 'aceitaram receber lembrete')}` +

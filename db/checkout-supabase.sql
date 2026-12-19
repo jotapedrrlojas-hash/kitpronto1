@@ -1,4 +1,4 @@
--- SportsChuteiras — preparação do banco para o checkout Pix.
+-- Loja — preparação do banco para o checkout Pix.
 -- Rodar no SQL Editor do Supabase. Pode ser executado mais de uma vez.
 -- Junta as migrações 004 (catálogo do checkout), 006 (montagem do pedido) e 013 (dados do Pix).
 -- Requer as migrações 001 a 003 (já usadas pela vitrine).

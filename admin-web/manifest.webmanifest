@@ -1,8 +1,8 @@
 {
   "id": "/admin",
-  "name": "SportsChuteiras · Painel",
-  "short_name": "SC Painel",
-  "description": "Painel administrativo da SportsChuteiras: pedidos, vendas e avisos em tempo real.",
+  "name": "Painel da loja",
+  "short_name": "Painel",
+  "description": "Painel administrativo da loja: pedidos, vendas e avisos em tempo real.",
   "lang": "pt-BR",
   "start_url": "/admin",
   "scope": "/admin",

@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: sports-chuteiras-admin
+    name: kit-pronto-admin
     runtime: node
     plan: starter
     buildCommand: npm ci

@@ -13,8 +13,7 @@ import {
   categoryGuide, categoryLink, categoryStory, route, categorySample, inlineScriptHashes, trustGrid, benefitsBar, topBar, shortcutGuide,
   withSeo, siteJsonLd, productJsonLd, robotsTxt, sitemapXml, staticSitemapPaths,
   brandKey,
-  aplicarCanal,
-} from './store-markup.mjs';
+  aplicarCanal, brandSvg } from './store-markup.mjs';
 import { shippingCalcBox } from './frete.mjs';
 import { shippingOptions, site, needsConsent, hasAnalytics, analytics, applyPanelPixels, rastrocode, whatsappLink, publicOrigin, cardPayments, payMethodsText } from './store-config.mjs';
 import { captureUtm } from './atribuicao.mjs';
@@ -946,8 +945,10 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
   router.get('/assets/stripe-form.js', (_, r) => asset(r, stripeFormJs, 'application/javascript'));
   const mpCardJs = readFileSync(new URL('./assets/mercadopago-card.js', import.meta.url), 'utf8');
   router.get('/assets/mercadopago-card.js', (_, r) => asset(r, mpCardJs, 'application/javascript'));
-  // Logo oficial (arquivos gerados a partir da arte enviada; nomes fixos, cache longo).
-  for (const [file, type] of [['logo-96.webp', 'image/webp'], ['logo-320.webp', 'image/webp'], ['logo-640.jpg', 'image/jpeg'], ['favicon-64.png', 'image/png'], ['correios.webp', 'image/webp']]) {
+  // Marca provisória (selo com as iniciais de STORE_NAME), gerada aqui até chegar o logo definitivo.
+  const marcaSvg = brandSvg();
+  router.get('/assets/marca.svg', (_, r) => r.type('image/svg+xml').set('Cache-Control', 'public, max-age=86400').send(marcaSvg));
+  for (const [file, type] of [['correios.webp', 'image/webp']]) {
     const body = readFileSync(new URL('./assets/' + file, import.meta.url));
     router.get('/assets/' + file, (_, r) => r.type(type).set('Cache-Control', 'public, max-age=604800').send(body));
   }

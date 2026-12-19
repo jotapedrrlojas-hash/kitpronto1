@@ -170,3 +170,18 @@ Cada fase termina com `npm test` + `npm run check` e um commit (ou poucos) próp
 11. **Crons:** confirma manter só o TikTok Ads e tirar resumo do painel (3) e pedido de avaliação?
 
 Dados da empresa (razão social, CNPJ, endereço, e-mail, DPO, horário de atendimento): ficarão **vazios** nas variáveis; a loja já esconde o que não estiver preenchido e o painel lista o que falta.
+
+---
+
+## Andamento
+
+### Fase 1 (concluída em 19/12/2026)
+- Marca, slogan, descrição, fatura do cartão e mensagem do WhatsApp: `STORE_*` e `WHATSAPP_MESSAGE` (padrão provisório "Kit Pronto").
+- Frete só por `FRETE_GRATIS_DIAS` / `FRETE_EXPRESSO_DIAS` + `FRETE_EXPRESSO_VALOR`, sem padrão: sem frete, o checkout não liga.
+- Sem horário de atendimento, widget Rastrocode, remetente Gmail nem origem de painel padrão.
+- Painel: `admin-web/build.mjs` gera conexão, CSP e manifesto a partir de `PAINEL_*`; o repositório não aponta para banco nenhum.
+- Logo provisório em texto (selo SVG com as iniciais) na loja e ícones neutros no painel. Os arquivos de logo antigos
+  (`server/assets/logo-*`, `favicon-64.png`) continuam no repositório, mas não são mais servidos.
+- `vercel.json`: só o cron do TikTok Ads. `.env.example`, `CLAUDE.md`, `README.md` e `docs/VERCEL.md` reescritos.
+- Fica para as próximas fases: textos de chuteira/numeração (Fase 2/3), dados de marca nas migrações 020 e 048
+  (sobrescritos na migração 063, Fase 2), `scripts/dev-local.mjs` depende de `catalogo-supabase/` que não veio na cópia (Fase 2).

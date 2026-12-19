@@ -16,7 +16,7 @@ self.addEventListener('push', (event) => {
   let d = {};
   try { d = event.data ? event.data.json() : {}; } catch { d = { corpo: event.data ? event.data.text() : '' }; }
   const url = typeof d.url === 'string' && d.url.startsWith('#/') ? d.url : '#/';
-  event.waitUntil(self.registration.showNotification(String(d.titulo || 'SportsChuteiras'), {
+  event.waitUntil(self.registration.showNotification(String(d.titulo || 'Painel'), {
     body: String(d.corpo || ''),
     icon: '/admin/icone-192.png',
     badge: '/admin/icone-badge-96.png',
