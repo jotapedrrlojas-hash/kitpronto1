@@ -323,7 +323,7 @@ test('cart → checkout → Pix → verified payment confirms the order once', a
   assert.equal(wrong.res.headers.get('location'), '/produto/campo-teste?erro=numeracao');
 
   const cart = await s.request('/carrinho');
-  assert.match(cart.html, /Numeração 40/);
+  assert.match(cart.html, /Tam\. 40 · /);
   assert.match(cart.html, /R\$\s?298,00/, '2 × 149,00');
   assert.match(cart.html, /Frete expresso: entrega em até 3 dias \(R\$\s?30,00\)/);
 
@@ -437,7 +437,7 @@ test('expired Pix lets the buyer rebuild the cart from the order', async (t) => 
   assert.match(page.html, /Refazer pedido/);
   const redo = await s.request(orderPath + '/refazer', { method: 'POST', form: {} });
   assert.equal(redo.res.headers.get('location'), '/carrinho');
-  assert.match((await s.request('/carrinho')).html, /Numeração 39/);
+  assert.match((await s.request('/carrinho')).html, /Tam\. 39 · /);
 });
 
 const buyerFor = (html, frete = 'gratis') => ({ tentativa: /name="tentativa" value="([^"]+)"/.exec(html)[1], validade: /name="validade" value="([^"]+)"/.exec(html)[1],

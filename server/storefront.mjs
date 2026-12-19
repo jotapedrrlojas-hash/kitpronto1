@@ -1,3 +1,4 @@
+import { nomeVariacao, compareVariacao, isSerie, ordenarVariacoes } from './series.mjs';
 import express from 'express';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -214,10 +215,12 @@ function campaignCards(campaigns, base, c = {}) {
 }
 
 function editorial(products, base, c = {}) {
+  // Só categorias com texto editorial cadastrado (categoryStory); sem nenhum, a seção não aparece.
+  if (!categoryGuide.some(([slug]) => categoryStory[slug])) return '';
   return '<section class="editorial" aria-labelledby="editorial-title"><div class="wrap">' +
     `<div class="editorial-head"><p class="kicker">${esc(c.kicker || 'Guia rápido')}</p><h2 id="editorial-title" class="display">${c.title ? displayTitle(c.title) : 'PARA CADA JOGO,<br><span>UMA ESCOLHA.</span>'}</h2>` +
     `<p>${esc(c.text || 'O piso define a chuteira. Usar o modelo certo melhora a aderência, o conforto e reduz o risco de lesão.')}</p></div>` +
-    '<div class="surfaces">' + categoryGuide.map(([slug], i) => {
+    '<div class="surfaces">' + categoryGuide.filter(([slug]) => categoryStory[slug]).map(([slug], i) => {
       const s = categoryStory[slug];
       const sample = products.find((p) => p.slug === categorySample[slug]) ?? products.find((p) => slugify(p.category_name) === slug);
       return `<article class="surface surface--${esc(slug)}"><div class="surface-art" aria-hidden="true">${sample ? imageFor({ ...sample, alt_text: '' }, base, { sizes: '(min-width: 900px) 22vw, 45vw' }) : ''}</div>` +
@@ -328,7 +331,8 @@ function filtersForm(f, meta, view) {
   meta.categories.forEach((x) => { if (!cats.has(x.slug)) cats.set(x.slug, x.name); });
   const radio = (name, value, label, checked) => `<label class="opt"><input type="radio" name="${name}" value="${esc(value)}"${checked ? ' checked' : ''}><span>${esc(label)}</span></label>`;
   const range = priceRanges.find(([a, b]) => val(f.min) === (a ? Number(a).toFixed(2) : '') && val(f.max) === (b ? Number(b).toFixed(2) : ''));
-  const sizeLabel = view.footwear ? 'Numeração' : 'Tamanho';
+  const sizes = ordenarVariacoes(meta.sizes.filter((x) => x !== 'Único'));
+  const sizeLabel = view.footwear ? 'Numeração' : nomeVariacao(sizes);
   return `<form class="filters" id="filtros" action="${esc(f.basePath ?? '/catalogo')}" method="get" data-filters>
   <div class="filters-head"><h2>Filtrar</h2><button class="icon-btn" type="button" data-close-filters aria-label="Fechar filtros">${icon('close', 22)}</button></div>
   <div class="filters-body">
@@ -337,7 +341,7 @@ function filtersForm(f, meta, view) {
   <label class="filter-search"><span class="visually-hidden">Buscar no catálogo</span>${icon('search', 18)}<input id="busca-catalogo" type="search" name="q" maxlength="100" placeholder="Modelo, marca ou cor" value="${esc(f.q)}"></label>
   <fieldset><legend>Categoria</legend><div class="opts">${radio('categoria', '', 'Todos', !f.category)}${[...cats].map(([k, n]) => radio('categoria', k, n, f.category === k)).join('')}</div></fieldset>
   ${meta.brands.length ? `<fieldset><legend>Marca</legend><div class="opts">${radio('marca', '', 'Todas', !f.brand)}${meta.brands.map((x) => radio('marca', x.slug, x.name, f.brand === x.slug)).join('')}</div></fieldset>` : ''}
-  ${meta.sizes.length ? `<fieldset><legend>${sizeLabel}</legend><div class="size-filter">${radio('numero', '', 'Todas', !f.size)}${meta.sizes.map((x) => radio('numero', x, x, f.size === x)).join('')}</div></fieldset>` : ''}
+  ${sizes.length ? `<fieldset><legend>${sizeLabel}</legend><div class="size-filter">${radio('numero', '', 'Todas', !f.size)}${sizes.map((x) => radio('numero', x, x, f.size === x)).join('')}</div></fieldset>` : ''}
   ${meta.colors?.length > 1 || f.color ? `<fieldset><legend>Cor</legend><div class="color-filter">${radio('cor', '', 'Todas', !f.color)}${(meta.colors ?? []).map((x) => `<label class="opt opt--color"><input type="radio" name="cor" value="${esc(x.key)}"${f.color === x.key ? ' checked' : ''}><span><i class="swatch swatch--${esc(x.key)}" aria-hidden="true"></i>${esc(x.name)}</span></label>`).join('')}</div></fieldset>` : ''}
   ${meta.pitches.length && view.footwear ? `<fieldset><legend>Tipo de piso</legend><div class="opts">${radio('campo', '', 'Todas', !f.pitch)}${meta.pitches.map((x) => radio('campo', x, x, f.pitch === x)).join('')}</div></fieldset>` : ''}
   <fieldset><legend>Preço</legend><div class="opts opts--stack">${priceRanges.map(([a, b, label]) => `<a class="opt-link${range && range[2] === label ? ' is-on' : ''}" href="${esc(pageHref(f, 1, { min: a ? Number(a) * 100 : null, max: b ? Number(b) * 100 : null }))}">${esc(label)}</a>`).join('')}</div>
@@ -358,24 +362,25 @@ function catalogView(f, menu, collection) {
   const depts = menu?.departments ?? [];
   const deptOf = (slug) => depts.find((d) => d.categories.some((c) => c.slug === slug));
   const dept = f.department ? depts.find((d) => d.key === f.department) : f.category ? deptOf(f.category) : null;
-  const deptKey = dept?.key ?? (f.department || (f.category && !deptOf(f.category) && categoryGuide.some(([s]) => s === f.category) ? 'chuteiras' : ''));
-  const footwear = !deptKey || deptKey === 'chuteiras';
+  const deptKey = dept?.key ?? (f.department || (f.category && !deptOf(f.category) && categoryGuide.some(([s]) => s === f.category) ? 'kits' : ''));
+  const footwear = deptKey === 'chuteiras';
+  const kits = !deptKey || deptKey === 'kits';
   const catName = f.category ? (dept?.categories.find((c) => c.slug === f.category)?.name ?? categoryGuide.find(([s]) => s === f.category)?.[1] ?? 'Catálogo') : '';
   const deptName = dept?.name ?? DEPARTMENTS.find(([k]) => k === deptKey)?.[1] ?? '';
   const onlyBoots = depts.length <= 1;
   const story = categoryStory[f.category];
-  const title = collection ? collection.name : catName || (f.department ? deptName : f.sale ? 'Ofertas' : onlyBoots ? 'Todas as chuteiras' : 'Todos os produtos');
-  const tabsSource = dept ?? (footwear ? depts.find((d) => d.key === 'chuteiras') : null);
+  const title = collection ? collection.name : catName || (f.department ? deptName : f.sale ? 'Ofertas' : onlyBoots ? 'Todos os kits' : 'Todos os produtos');
+  const tabsSource = dept ?? (kits ? depts.find((d) => d.key === 'kits') : null);
   const tabs = tabsSource
     ? [['', 'Todas'], ...tabsSource.categories.map((c) => [c.slug, c.short ?? c.name])]
-    : footwear ? [['', 'Todas'], ...categoryGuide.map(([slug, name]) => [slug, name])] : [];
+    : kits && categoryGuide.length > 1 ? [['', 'Todas'], ...categoryGuide.map(([slug, name]) => [slug, name])] : [];
   const lede = collection?.description || (story ? story.text
-    : catName ? `${catName}: modelos reais com tamanhos e estoque conferidos por item.`
-      : f.department && !footwear ? `${deptName} com estoque real por item e pagamento via ${payMethodsText}.`
-        : 'Campo, society, futsal e trava mista. Numeração do 32 ao 46 e disponibilidade real por tamanho.');
+    : catName ? `${catName}: escolha o kit e a série, pague via ${payMethodsText} e receba em casa.`
+      : f.department && !kits ? `${deptName} com estoque real por item e pagamento via ${payMethodsText}.`
+        : 'Kits de material escolar para Educação Infantil, 1º ao 5º ano e 6º ao 9º ano.');
   const seoTitle = collection ? collection.name
     : f.category ? (footwear && story ? `Chuteiras de ${catName.toLowerCase()}` : catName)
-      : f.department ? (footwear ? 'Chuteiras de futebol' : deptName) : f.sale ? 'Ofertas' : onlyBoots ? 'Catálogo de chuteiras' : 'Catálogo';
+      : f.department ? (footwear ? 'Chuteiras de futebol' : deptName) : f.sale ? 'Ofertas' : onlyBoots ? 'Kits de material escolar' : 'Catálogo';
   return { dept, deptKey, footwear, title, tabs, lede, story, seoTitle, deptName };
 }
 
@@ -388,7 +393,7 @@ function catalog(f, data, meta, base, ui = {}, { ratings = {}, promos = {}, tags
   const unit = view.footwear ? ['chuteira', 'chuteiras'] : ['produto', 'produtos'];
   const premium = collection?.slug === 'premium';
   const chips = [
-    f.q && ['q', `“${f.q}”`], f.category && ['category', title], f.brand && ['brand', brandName ?? f.brand], f.size && ['size', (view.footwear ? 'Nº ' : 'Tam. ') + f.size],
+    f.q && ['q', `“${f.q}”`], f.category && ['category', title], f.brand && ['brand', brandName ?? f.brand], f.size && ['size', (view.footwear ? 'Nº ' : isSerie(f.size) ? '' : 'Tam. ') + f.size],
     f.pitch && ['pitch', f.pitch], f.color && ['color', 'Cor: ' + (COLOR_FILTERS.find(([k]) => k === f.color)?.[1] ?? f.color)], f.min != null && ['min', 'A partir de ' + brl(f.min)], f.max != null && ['max', 'Até ' + brl(f.max)],
     f.available && ['available', 'Com estoque'], f.sale && !f.basePath && ['sale', 'Ofertas'],
     f.model && ['model', 'Todas as cores' + (data.products[0] ? ': ' + data.products[0].product_name : '')],
@@ -402,7 +407,7 @@ function catalog(f, data, meta, base, ui = {}, { ratings = {}, promos = {}, tags
   };
   const crumbs = '<nav class="crumb" aria-label="Você está em"><a href="/">Início</a><span>/</span>' +
     (collection ? `<span>Coleções</span><span>/</span><span>${esc(collection.name)}</span>`
-      : f.category ? `<a href="${esc(view.dept?.href ?? '/catalogo')}">${esc(view.deptName || 'Chuteiras')}</a><span>/</span><span>${esc(title)}</span>`
+      : f.category ? `<a href="${esc(view.dept?.href ?? '/catalogo')}">${esc(view.deptName || 'Kits escolares')}</a><span>/</span><span>${esc(title)}</span>`
         : `<span>${esc(view.deptName || title)}</span>`) + '</nav>';
   const activeNav = collection ? 'colecao-' + collection.slug : f.category || (f.department ? (view.dept?.categories.length > 1 ? f.department : f.department) : f.sale ? 'ofertas' : '');
   return layout({ cart: ui.cart, topbar, menu: ui.menu,
@@ -468,16 +473,18 @@ function sizeChartDialog(p, chart, availableSizes = []) {
  * O preço exibido é só informativo: o servidor recalcula tudo no carrinho e na finalização. */
 function buyForm(p, variants, ui) {
   const options = variants.filter((v) => v.available);
-  if (!options.length) return '<p class="notice">Todas as numerações estão sem estoque no momento. <a href="/contato">Fale com o atendimento</a> para saber de reposição.</p>';
+  if (!options.length) return '<p class="notice">Todas as opções estão sem estoque no momento. <a href="/contato">Fale com o atendimento</a> para saber de reposição.</p>';
   const manyColors = new Set(variants.map((v) => v.color)).size > 1;
   const payload = { content_ids: [p.slug], content_type: 'product', currency: 'BRL', value: (options[0].sale ?? options[0].price) / 100 };
   const only = options.length === 1 ? options[0] : null;
-  const footwear = ui.footwear !== false;
-  const word = footwear ? 'numeração' : 'opção';
+  const footwear = ui.footwear === true;
+  const serie = nomeVariacao(variants.map((v) => v.size)) === 'Série';
+  const word = footwear ? 'numeração' : serie ? 'série' : 'tamanho';
+  const kind = footwear ? 'Numeração' : serie ? 'Série' : 'Tamanho';
   return '<form class="buy-box" id="comprar" method="post" action="/carrinho/adicionar" data-track-add-to-cart data-track-payload="' + esc(JSON.stringify(payload)) + '">' +
     `<input type="hidden" name="slug" value="${esc(p.slug)}">` +
-    (ui.sizeError ? `<p class="notice notice--error" role="alert">Escolha uma ${word} disponível para continuar.</p>` : '') +
-    `<fieldset class="size-picker"><legend><span>${footwear ? 'Numeração <small>(BR)</small>' : 'Tamanho'}</span>` +
+    (ui.sizeError ? `<p class="notice notice--error" role="alert">Escolha ${word === 'tamanho' ? 'um' : 'uma'} ${word} disponível para continuar.</p>` : '') +
+    `<fieldset class="size-picker" data-kind="${esc(kind)}" data-word="${esc(word)}"><legend><span>${footwear ? 'Numeração <small>(BR)</small>' : kind}</span>` +
     // Sem JavaScript o link leva ao guia; com JavaScript abre a janela "Tabela de medidas" (ui.js).
     (footwear ? `<a class="link size-chart-open" href="/guia#tamanhos" data-size-chart-open>${icon('ruler', 16)} Tabela de medidas</a>` : '') + '</legend>' +
     '<div class="size-options">' +
@@ -490,12 +497,12 @@ function buyForm(p, variants, ui) {
         (v.available ? ` data-cents="${cents}"${low ? ` data-low="${esc(low)}"` : ''}${v === options[0] ? ' required' : ''}${only === v ? ' checked' : ''}` : ' disabled') +
         `><span>${label}</span>${v.available ? '' : '<span class="sr-only"> Sem estoque</span>'}</label>`;
     }).join('') + '</div>' +
-    `<p class="size-price" data-size-price aria-live="polite">${only ? `${footwear ? 'Numeração' : 'Tamanho'} ${esc(only.size)} ${footwear ? 'selecionada' : 'selecionado'}.` : `Selecione ${footwear ? 'sua numeração' : 'uma opção'} para continuar.`}</p>` +
+    `<p class="size-price" data-size-price aria-live="polite">${only ? `${kind} ${esc(only.size)} ${kind === 'Tamanho' ? 'selecionado' : 'selecionada'}.` : `Selecione ${footwear ? 'sua numeração' : serie ? 'a série' : 'o tamanho'} para continuar.`}</p>` +
     (() => { const t = only ? lowStockText(ui.lowStock, ui.stock?.[`${only.size}|${only.color}`]) : null;
       return ui.lowStock ? `<p class="low-stock" data-low-stock aria-live="polite"${t ? '' : ' hidden'}>${icon('bolt', 16)} <span>${esc(t ?? '')}</span></p>` : ''; })() +
     '</fieldset>' +
     `<div class="qty-row"><label class="qty-field"><span>Quantidade</span><span class="stepper"><button type="button" class="icon-btn" data-step="-1" aria-label="Diminuir quantidade">${icon('minus', 18)}</button><input type="number" name="quantidade" min="1" max="10" value="1" inputmode="numeric"><button type="button" class="icon-btn" data-step="1" aria-label="Aumentar quantidade">${icon('plus', 18)}</button></span></label>` +
-    `<p class="stock-note">${icon('check', 16)} ${options.length === variants.length ? (footwear ? 'Todas as numerações disponíveis' : 'Disponível') : `Disponível: ${esc([...new Set(options.map((v) => v.size))].join(', '))}`}</p></div>` +
+    `<p class="stock-note">${icon('check', 16)} ${options.length === variants.length ? (footwear ? 'Todas as numerações disponíveis' : serie ? 'Todas as séries disponíveis' : 'Disponível') : `Disponível: ${esc([...new Set(options.map((v) => v.size))].join(', '))}`}</p></div>` +
     `<div class="buy-actions"><button class="button button--buy button--lg" name="destino" value="finalizar">Comprar agora ${icon('arrow')}</button>` +
     `<button class="button button--dark button--lg" name="destino" value="carrinho">${icon('bag')} Adicionar ao carrinho</button></div>` +
     (whatsappLink() ? `<a class="button button--whats button--lg" href="${esc(whatsappLink(`Olá! Quero comprar o produto ${p.product_name}.`))}" target="_blank" rel="noopener" data-whats-buy data-whats-product="${esc(p.product_name)}" data-whats-link="${esc(route(p.slug))}">${icon('whatsapp')} Comprar pelo WhatsApp</a>` : '') +
@@ -660,8 +667,8 @@ function perksList(perks = []) {
 }
 
 function product(p, base, ui = {}, related = [], { perks = [], reviews = null, promo = null, ratings = {}, promos = {}, tags = {}, topbar = null, campaigns = [], premium = false, attributes = [], conversion = { countdown: null, lowStock: null, message: null }, colors = null, customersBlock = '', installments = null } = {}) {
-  const footwear = ui.footwear !== false;
-  const variants = p.variants;
+  const footwear = ui.footwear === true;
+  const variants = [...p.variants].sort((a, b) => compareVariacao(a.size, b.size));
   const prices = variants.map((x) => x.sale ?? x.price);
   const lowest = prices.length ? Math.min(...prices) : null;
   const onSale = variants.filter((v) => v.sale != null && v.sale === lowest);
@@ -715,14 +722,15 @@ function product(p, base, ui = {}, related = [], { perks = [], reviews = null, p
       priceBlock +
       campaignBlock(campaigns, lowest, footwear) +
       (ui.buy ? buyForm(p, variants, ui) + (availableSizes.length ? shippingCalcBox({ origem: 'produto' }) : '')
-        : `<p class="product-color">${availableSizes.length ? `Numerações disponíveis: <strong>${esc(availableSizes.join(', '))}</strong>` + (availableSizes.length < variants.length ? ` · Sem estoque: ${esc(variants.filter((v) => !v.available).map((v) => v.size).join(', '))}` : '') : 'Sem estoque no momento.'}</p>` +
+        : `<p class="product-color">${availableSizes.length ? `${footwear ? 'Numerações' : 'Opções'} disponíveis: <strong>${esc(availableSizes.join(', '))}</strong>` + (availableSizes.length < variants.length ? ` · Sem estoque: ${esc(variants.filter((v) => !v.available).map((v) => v.size).join(', '))}` : '') : 'Sem estoque no momento.'}</p>` +
           (whatsappLink() ? `<p class="notice">A compra online deste modelo ainda não está disponível. <a href="${esc(whatsappLink(`Olá! Tenho interesse no produto ${p.product_name}.`))}" target="_blank" rel="noopener">Fale com o atendimento</a> para consultar.</p>` : '<p class="notice">A compra online deste modelo ainda não está disponível.</p>')) +
       perksList(perks.map((k) => ({ ...k, text: truthfulPerk(k.text, installments) })).filter((k) => k.text)) + customersBlock + deliveryBox() +
       '<div class="pdp-details">' +
       `<details open><summary>Descrição</summary><div class="description">${desc ? `<p>${esc(desc)}</p>` : (footwear ? `<p>${esc(p.product_name)}${p.brand_name ? ' da ' + esc(p.brand_name) : ''}, chuteira de ${esc((p.category_name ?? 'futebol').toLowerCase())}${story ? ' indicada para ' + esc(story.surface.toLowerCase()) : ''}. Fotos reais do modelo e numeração do 32 ao 46 conforme o estoque.</p>` : `<p>${esc(p.product_name)}${p.brand_name ? ' da ' + esc(p.brand_name) : ''}. Fotos reais do produto; tamanhos e estoque conforme a disponibilidade mostrada acima.</p>`)}${story ? `<p>${esc(story.text)}</p>` : ''}</div></details>` +
       (specs.length ? `<details><summary>Características</summary><dl class="specs">${specs.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></details>` : '') +
       (footwear ? `<details><summary>Numerações</summary><div class="description"><p>Disponíveis agora: <strong>${esc(availableSizes.join(', ') || 'nenhuma')}</strong>.</p><p>O ajuste varia por modelo. Meça o pé com a meia de jogo e confira o <a href="/guia#tamanhos">guia de tamanhos</a>.</p></div></details>`
-        : `<details><summary>Tamanhos</summary><div class="description"><p>Disponíveis agora: <strong>${esc(availableSizes.join(', ') || 'nenhum')}</strong>.</p></div></details>`) +
+        : variants.every((v) => v.size === 'Único') ? ''
+        : `<details><summary>${nomeVariacao(variants.map((v) => v.size)) === 'Série' ? 'Séries' : 'Tamanhos'}</summary><div class="description"><p>Disponíveis agora: <strong>${esc(availableSizes.join(', ') || 'nenhuma')}</strong>.</p></div></details>`) +
       `<details><summary>Entrega e trocas</summary><div class="description"><p>${shippingOptions.map((o) => `${esc(o.name)}: ${esc(o.prazo)}${o.cents ? ' (' + esc(brl(o.cents)) + ')' : ''}`).join(' · ')}, contados após a confirmação do pagamento.</p><p>Você pode desistir da compra em até 7 dias após o recebimento. Veja <a href="/trocas-e-devolucoes">Trocas e devoluções</a> e <a href="/entrega">Entrega e envio</a>.</p></div></details>` +
       '</div></div></div></section>' +
       (ui.buy && availableSizes.length ? `<div class="buybar" data-buybar hidden><div class="wrap"><span><small>${esc(p.product_name)}</small><b>${lowest == null ? '' : esc(brl(lowest))}</b></span><a class="button button--primary" href="#comprar" data-buybar-go>${footwear ? 'Escolher numeração' : 'Comprar'}</a></div></div>` : '') +
@@ -847,7 +855,7 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
   /** Departamento de uma categoria pelo menu real (sem migração: tudo é chuteira). */
   const footwearCategory = (slug) => {
     const dept = menuNow?.departments?.find((d) => d.categories.some((c) => c.slug === slug));
-    return !dept || dept.key === 'chuteiras';
+    return Boolean(dept) && dept.key === 'chuteiras';
   };
 
   /** Tabela de medidas da marca do produto (Painel → Página inicial → Tabelas de medidas). */

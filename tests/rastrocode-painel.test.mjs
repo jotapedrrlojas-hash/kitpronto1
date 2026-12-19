@@ -66,7 +66,7 @@ test('mapper follows the documented contract: digits only, UF, total = Σ price 
     transaction_id: 'SC-1001', paid_at: '2026-11-16T10:30:00-03:00',
     customer: { name: 'Ana Souza', email: 'ana@example.test', phone: '11999999999', document: '52998224725' },
     address: { street: 'Rua A', number: '10', complement: '', neighborhood: 'Centro', city: 'São Paulo', state: 'SP', zipcode: '01001000' },
-    products: [{ name: 'Chuteira — nº 40 · Azul', quantity: 3, price: 33.33 }], total: 99.99,
+    products: [{ name: 'Chuteira — Tam. 40 · Azul', quantity: 3, price: 33.33 }], total: 99.99,
   });
   assert.equal(brasiliaIso('x'), null);
   assert.ok(validDocument('11.222.333/0001-81'), 'CNPJ válido');

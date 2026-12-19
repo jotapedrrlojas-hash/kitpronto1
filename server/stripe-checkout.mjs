@@ -5,6 +5,7 @@
 import express from 'express';
 import Stripe from 'stripe';
 import { site } from './store-config.mjs';
+import { rotuloVariacao } from './series.mjs';
 
 /** Lê a configuração do ambiente. Sem as duas chaves, o pagamento com cartão fica desligado. */
 export function stripeSettings(env) {
@@ -23,7 +24,7 @@ export function stripeSettings(env) {
  * traz descontos, brindes de R$ 0 e frete somados pelo banco).
  */
 export function orderSessionParams({ order, items = [], email = '', origin, expiresAt }) {
-  const summary = items.filter((i) => i.unit_price_cents > 0).map((i) => `${i.quantity}× ${i.name}${i.size ? ' (nº ' + i.size + ')' : ''}`).join(', ');
+  const summary = items.filter((i) => i.unit_price_cents > 0).map((i) => `${i.quantity}× ${i.name}${rotuloVariacao(i.size) ? ' (' + rotuloVariacao(i.size) + ')' : ''}`).join(', ');
   return {
     ui_mode: 'form',
     billing_address_collection: 'auto',

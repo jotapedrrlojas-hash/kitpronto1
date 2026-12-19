@@ -8,6 +8,7 @@
  * O link wa.me do site é atendimento iniciado pelo cliente, não automação.
  */
 import { site } from './store-config.mjs';
+import { rotuloVariacao } from './series.mjs';
 
 const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 const money = (cents) => brl.format(Number(cents) / 100);
@@ -40,7 +41,7 @@ export function isEligible(event, order, now = new Date()) {
   }
 }
 
-const itemsText = (items = []) => items.map((i) => `• ${i.name} — nº ${i.size} × ${i.quantity}`).join('\n');
+const itemsText = (items = []) => items.map((i) => `• ${i.name}${rotuloVariacao(i.size) ? ' — ' + rotuloVariacao(i.size) : ''} × ${i.quantity}`).join('\n');
 const trackUrl = (origin) => new URL('/rastrear-pedido', origin).href;
 
 /** Retorna { subject, text } ou lança erro se faltar dado real necessário. */

@@ -13,6 +13,7 @@ import express from 'express';
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
 import { site, statementDescriptor } from './store-config.mjs';
+import { rotuloVariacao } from './series.mjs';
 
 const API = 'https://api.mercadopago.com';
 /** Prefixo do provider_charge_id enquanto o cliente ainda não pagou (o id real só existe depois do pagamento). */
@@ -140,7 +141,7 @@ export function createMercadoPagoCardClient({ accessToken, publicKey, collectorI
         },
         // Itens ajudam o antifraude a aprovar; brindes (R$ 0) não entram.
         items: items.filter((i) => i.unit_price_cents > 0).map((i) => ({
-          external_code: String(i.sku ?? '').slice(0, 30) || undefined, title: `${i.name}${i.size ? ' nº ' + i.size : ''}`.slice(0, 120),
+          external_code: String(i.sku ?? '').slice(0, 30) || undefined, title: `${i.name}${rotuloVariacao(i.size) ? ' — ' + rotuloVariacao(i.size) : ''}`.slice(0, 120),
           category_id: 'sports', quantity: i.quantity, unit_price: toAmount(i.unit_price_cents) })),
         transactions: { payments: [{ amount, payment_method: {
           id: form.payment_method_id, type: form.payment_type_id || 'credit_card', token: form.token, installments: form.installments,

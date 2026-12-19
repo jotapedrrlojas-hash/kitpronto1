@@ -38,6 +38,9 @@ import { merchRepository, noBenefits } from './catalogo-comercial.mjs';
 import { faltaTexto, progresso } from '../admin-web/regra-promocao.mjs';
 import { savedCoupon, saveCoupon, forgetCoupon } from './cupom-salvo.mjs';
 import { eventIdFrom } from './meta-conversoes.mjs';
+import { rotuloVariacao } from './series.mjs';
+/** "1º ao 5º ano · " antes da quantidade (vazio para item Único). */
+const variante = (size) => { const v = rotuloVariacao(size); return v ? esc(v) + ' · ' : ''; };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SKU = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -622,7 +625,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
   const summary = (items, subtotal, option = null, coupon = null, extra = '', benefits = noBenefits()) => {
     const campaign = benefits?.discount_cents ?? 0;
     return '<aside class="checkout-summary"><h2>Resumo do pedido</h2><ul class="summary-lines">' +
-    items.map((i) => `<li><span>${esc(i.product_name)} <small>nº ${esc(i.size_label)} · ${i.quantity}×</small></span><b>${esc(brl(i.unit_price_cents * i.quantity))}</b></li>`).join('') +
+    items.map((i) => `<li><span>${esc(i.product_name)} <small>${variante(i.size_label)}${i.quantity}×</small></span><b>${esc(brl(i.unit_price_cents * i.quantity))}</b></li>`).join('') +
     giftLines(benefits) +
     `</ul><dl class="totals"><div><dt>Subtotal</dt><dd>${esc(brl(subtotal))}</dd></div>` +
     (campaign ? `<div class="discount"><dt>${esc(benefits.discount?.campaign ?? 'Promoção')}</dt><dd>− ${esc(brl(campaign))}</dd></div>` : '') +
@@ -652,7 +655,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
           (missing ? '<p class="notice">Algum item saiu do catálogo e foi removido do carrinho.</p>' : '') +
           '<div class="checkout-grid"><div class="cart-lines">' + promoProgress(benefits) + items.map((i) =>
             `<article class="cart-line"><a class="cart-thumb" href="/produto/${esc(i.slug)}" tabindex="-1" aria-hidden="true">${thumb({ storage_key: i.storage_key, alt_text: '' })}</a><div><a href="/produto/${esc(i.slug)}"><strong>${esc(i.product_name)}</strong></a>` +
-            `<p class="muted">Numeração ${esc(i.size_label)} · ${esc(i.color_label)}</p><p class="price"><b>${esc(brl(i.unit_price_cents * i.quantity))}</b>${i.quantity > 1 ? ` <small class="muted">${i.quantity} × ${esc(brl(i.unit_price_cents))}</small>` : ''}</p></div>` +
+            `<p class="muted">${esc([rotuloVariacao(i.size_label), i.color_label === 'Única' ? '' : i.color_label].filter(Boolean).join(' · ') || '1 unidade')}</p><p class="price"><b>${esc(brl(i.unit_price_cents * i.quantity))}</b>${i.quantity > 1 ? ` <small class="muted">${i.quantity} × ${esc(brl(i.unit_price_cents))}</small>` : ''}</p></div>` +
             '<div class="cart-line-actions">' +
             `<form method="post" action="/carrinho/atualizar" class="qty-form"><input type="hidden" name="sku" value="${esc(i.sku)}">` +
             `<span class="stepper"><button type="button" class="icon-btn" data-step="-1" aria-label="Diminuir quantidade">${icon('minus', 16)}</button>` +
@@ -1152,7 +1155,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       const couponCents = o.discount_cents - campaignCents;
       const lines = '<ul class="summary-lines">' + o.items.map((i) => i.is_gift
         ? `<li class="gift-line"><span>${icon('box', 14)} ${esc(i.name)} <small>${i.size ? esc(i.size) + ' · ' : ''}${i.quantity}×</small></span><b>Grátis</b></li>`
-        : `<li><span>${esc(i.name)} <small>nº ${esc(i.size)} · ${i.quantity}×</small></span><b>${esc(brl(i.unit_price_cents * i.quantity))}</b></li>`).join('') + '</ul>' +
+        : `<li><span>${esc(i.name)} <small>${variante(i.size)}${i.quantity}×</small></span><b>${esc(brl(i.unit_price_cents * i.quantity))}</b></li>`).join('') + '</ul>' +
         `<dl class="totals"><div><dt>Subtotal</dt><dd>${esc(brl(o.subtotal_cents))}</dd></div>` +
         o.campaigns.map((c) => `<div class="discount"><dt>${esc(c.campaign_name)}</dt><dd>− ${esc(brl(c.discount_cents))}</dd></div>`).join('') +
         (couponCents > 0 ? `<div class="discount"><dt>Desconto do cupom</dt><dd>− ${esc(brl(couponCents))}</dd></div>` : '') +

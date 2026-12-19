@@ -30,7 +30,7 @@ test('session params: Checkout Studio fields exactly, one BRL line with the orde
   assert.equal(mode, 'payment');
   assert.equal(return_url, `${origin}/pedido/${order.id}?session_id={CHECKOUT_SESSION_ID}`);
   assert.deepEqual(line_items, [{ quantity: 1, price_data: { currency: 'brl', unit_amount: 35000,
-    product_data: { name: 'Pedido nº 1042 — Kit Pronto', description: '3× Chuteira X (nº 40)' } } }]);
+    product_data: { name: 'Pedido nº 1042 — Kit Pronto', description: '3× Chuteira X (Tam. 40)' } } }]);
   assert.equal(client_reference_id, order.id);
   assert.deepEqual(metadata, { order_id: order.id, order_number: '1042' });
   assert.deepEqual(payment_intent_data.metadata, metadata);

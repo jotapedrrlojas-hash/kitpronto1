@@ -4,6 +4,7 @@
  * Identidade oficial: azul #086BFF · preto #101214 · branco (apoio: grafite, off-white e cinza).
  * Azul = marca e navegação. Verde #22C55E só nas ações de compra (.button--buy). O produto é o protagonista.
  */
+import { isSerie } from './series.mjs';
 import { site, whatsappLink, needsConsent, hasAnalytics, analytics, shippingOptions, publicOrigin, cardPayments, cardProviderName, payMethodsText } from './store-config.mjs';
 import { IMAGE_WIDTHS, imagePath } from './imagens.mjs';
 import { paymentBadges } from './pagamento-icones.mjs';
@@ -15,27 +16,18 @@ export const esc = (value = '') => String(value ?? '').replace(/[&<>"']/g, (c) =
 })[c]);
 
 export const siteName = site.name;
+/** Categorias principais da loja: [slug, nome, detalhe]. Os kits são vendidos por série (server/series.mjs). */
 export const categoryGuide = [
-  ['campo', 'Campo', 'Gramado natural'],
-  ['society', 'Society', 'Grama sintética'],
-  ['futsal', 'Futsal', 'Quadra'],
-  ['trava-mista', 'Trava mista', 'Gramado macio'],
+  ['kits-escolares', 'Kits escolares', 'Da Educação Infantil ao 9º ano'],
 ];
-/** Textos editoriais por modalidade (sem promessas técnicas que dependam do modelo). */
-export const categoryStory = {
-  campo: { title: 'Campo', surface: 'Gramado natural', text: 'Travas fixas para tração e arranque em grama natural. A escolha de quem joga no gramado de verdade.' },
-  society: { title: 'Society', surface: 'Grama sintética', text: 'Solado com pinos baixos e distribuídos, feito para a grama sintética do society e do fut7.' },
-  futsal: { title: 'Futsal', surface: 'Quadra', text: 'Solado liso e de borracha para aderência e giro rápido em quadra coberta.' },
-  'trava-mista': { title: 'Trava mista', surface: 'Gramado macio ou úmido', text: 'Combina travas fixas e de alumínio para mais firmeza em gramado pesado ou molhado.' },
-};
-export const categorySample = {
-  campo: 'campo-adidas-f50-laranja-azul',
-  society: 'society-adidas-f50-turquesa-rosa',
-  futsal: 'futsal-joma-branca-royal-lima',
-  'trava-mista': 'trava-mista-adidas-f50-vermelha-dourada',
-};
 /**
- * Atalhos extras da home (além das 4 modalidades): aparecem só quando o departamento/coleção tem produto.
+ * Textos editoriais por categoria ({ title, surface, text }) e produto de exemplo da home ({ slug: produto }).
+ * Vazios até a loja ter textos e fotos reais (sem promessa sobre o conteúdo dos kits).
+ */
+export const categoryStory = {};
+export const categorySample = {};
+/**
+ * Atalhos extras da home (além das categorias principais): aparecem só quando o departamento/coleção tem produto.
  * [slug, nome, detalhe, tipo ('collection' | 'department')]
  */
 export const shortcutGuide = [
@@ -163,7 +155,7 @@ export function stars(avg, { size = 14, label = true } = {}) {
  * Sem ele (prévia local, banco sem a migração 020), usa o menu fixo de chuteiras de antes.
  */
 const staticMenu = () => ({
-  departments: [{ key: 'chuteiras', name: 'Chuteiras', href: '/catalogo', categories: categoryGuide.map(([slug, name]) => ({ slug, short: name, href: categoryLink(slug) })) }],
+  departments: [{ key: 'kits', name: 'Kits escolares', href: '/catalogo', categories: categoryGuide.map(([slug, name]) => ({ slug, short: name, href: categoryLink(slug) })) }],
   collections: [{ slug: 'ofertas', name: 'Ofertas', href: '/catalogo?promocao=1' }],
 });
 /** Departamentos agrupados em "Equipamentos" no menu (bolsas, porta-chuteiras, garrafas, acessórios). */
@@ -183,6 +175,14 @@ const navItems = (menu) => {
   const cols = (m.collections ?? []).filter((c) => c.slug !== 'ofertas');
   const offers = (m.collections ?? []).find((c) => c.slug === 'ofertas');
   const groups = [];
+  const kits = dept('kits');
+  if (kits) {
+    const columns = [{ title: 'Kits escolares', links: kits.categories.length > 1 ? [...catLinks(kits), [kits.href, 'Todos os kits', 'kits']] : [[kits.href, 'Ver todos os kits', 'kits', kits.categories[0]?.image]] }];
+    if (cols.length) columns.push({ title: 'Coleções', links: cols.map((c) => [c.href, c.name, 'colecao-' + c.slug, c.image]) });
+    groups.push({ key: 'kits', label: 'Kits escolares', href: kits.href, columns });
+  }
+  const extras = dept('complementos');
+  if (extras) groups.push({ key: 'complementos', label: 'Complementos', href: extras.href, columns: [] });
   const boots = dept('chuteiras');
   if (boots) {
     const columns = [{ title: 'Modalidade', links: [...catLinks(boots), [boots.href, 'Todas as chuteiras', 'chuteiras']] }];
@@ -410,9 +410,9 @@ export const whatsPopup = () => `<dialog class="wpop" data-wpop aria-labelledby=
 
 export function siteFooter({ preview = false, cart = true, menu = null } = {}) {
   const m = menu?.departments?.length ? menu : staticMenu();
-  const boots = m.departments.find((d) => d.key === 'chuteiras');
-  const others = m.departments.filter((d) => d.key !== 'chuteiras');
-  const shopCol = [...(boots?.categories ?? []).map((c) => [c.href, c.short]), ...(m.collections ?? []).map((c) => [c.href, c.name]), [boots?.href ?? '/catalogo', 'Todas as chuteiras']];
+  const boots = m.departments.find((d) => d.key === 'kits');
+  const others = m.departments.filter((d) => d.key !== 'kits');
+  const shopCol = [...(boots?.categories ?? []).map((c) => [c.href, c.short]), ...(m.collections ?? []).map((c) => [c.href, c.name]), [boots?.href ?? '/catalogo', 'Todos os kits']];
   const col = (title, items) => `<nav aria-label="${esc(title)}"><strong>${esc(title)}</strong>${items.map(([href, label]) => `<a href="${href}">${esc(label)}</a>`).join('')}</nav>`;
   const company = [site.company.legalName, site.company.cnpj ? 'CNPJ ' + site.company.cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : null, site.company.address].filter(Boolean);
   const social = [site.social.instagram && ['Instagram', site.social.instagram], site.social.tiktok && ['TikTok', site.social.tiktok]].filter(Boolean);
@@ -525,7 +525,7 @@ export function productCard(p, base, { local = false, eager = false, href = null
     (flags ? `<div class="card-flags">${flags}</div>` : '') +
     (out ? '<span class="badge badge--out card-out">Esgotado</span>' : '') +
     `<button type="button" class="card-fav" data-fav="${esc(p.slug)}" data-fav-name="${esc(p.product_name)}" aria-pressed="false" aria-label="Salvar ${esc(p.product_name)} nos favoritos" hidden>${icon('heart', 18)}</button>` +
-    (out ? '' : `<a class="card-quick" href="${link}#comprar" tabindex="-1">${shoeSizes.length ? (shoe ? 'Escolher numeração' : 'Escolher tamanho') : 'Ver opções'} ${icon('arrow', 16)}</a>`) +
+    (out ? '' : `<a class="card-quick" href="${link}#comprar" tabindex="-1">${shoeSizes.length ? (shoe ? 'Escolher numeração' : 'Escolher tamanho') : sizes.length && sizes.every(isSerie) ? 'Escolher a série' : 'Ver opções'} ${icon('arrow', 16)}</a>`) +
     `</div><a class="card-body" href="${link}"><p class="eyebrow">${esc([p.brand_name, p.category_name].filter(Boolean).join(' · '))}</p>` +
     `<h3>${esc(p.product_name)}</h3>` +
     (color ? `<p class="card-color">${esc(color)}</p>` : '') +

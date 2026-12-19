@@ -2,15 +2,20 @@
  * Catálogo comercial (migração 020): menu por departamento, coleções (Premium, Pronta entrega etc.)
  * e campanhas de brinde/desconto avaliadas pelo banco.
  *
- * Degrada com segurança: enquanto a migração 020 não roda, a loja usa o menu fixo de chuteiras,
+ * Degrada com segurança: enquanto a migração 020 não roda, a loja usa o menu fixo de kits,
  * não mostra coleções nem campanhas e o checkout segue exatamente como antes.
  */
 import { categoryGuide, categoryLink } from './store-markup.mjs';
 
-/** Departamentos na ordem do menu. As chuteiras são as protagonistas e vêm primeiro. */
 import { textoRegra } from '../admin-web/regra-promocao.mjs';
 
+/**
+ * Departamentos na ordem do menu: os kits escolares vêm primeiro. Os demais são herdados da base antiga
+ * (a migração 063 ainda os aceita) e só aparecem se alguém cadastrar produto neles.
+ */
 export const DEPARTMENTS = [
+  ['kits', 'Kits escolares'],
+  ['complementos', 'Complementos'],
   ['chuteiras', 'Chuteiras'],
   ['bolas', 'Bolas'],
   ['bolsas', 'Bolsas e Mochilas'],
@@ -24,7 +29,7 @@ export const collectionLink = (slug) => '/colecao/' + encodeURIComponent(slug);
 /** Menu usado enquanto a migração 020 não existe no banco (o mesmo de antes). */
 export const fallbackMenu = () => ({
   ready: false,
-  departments: [{ key: 'chuteiras', name: 'Chuteiras', href: '/catalogo', count: null,
+  departments: [{ key: 'kits', name: 'Kits escolares', href: '/catalogo', count: null,
     categories: categoryGuide.map(([slug, name]) => ({ slug, name, short: name, href: categoryLink(slug), count: null })) }],
   collections: [{ slug: 'ofertas', name: 'Ofertas', href: '/catalogo?promocao=1', count: null }],
 });

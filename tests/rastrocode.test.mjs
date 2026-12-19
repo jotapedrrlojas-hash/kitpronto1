@@ -88,7 +88,7 @@ test('notifications respect real state, use real data and never repeat', async (
   assert.equal(isEligible('payment_confirmed', order), false, 'pending payment never triggers confirmation');
   const paid = { ...order, payment_status: 'paid' };
   const msg = renderNotification('payment_confirmed', paid, { origin: 'https://loja.example.test' });
-  assert.match(msg.text, /Adidas F50 — nº 40 × 1/);
+  assert.match(msg.text, /Adidas F50 — Tam\. 40 × 1/);
   assert.match(msg.text, /R\$\s?149,00/);
   const notify = createNotifier({ outbox: outboxRepository(db), origin: 'https://loja.example.test' });
   assert.deepEqual(await notify('payment_confirmed', paid), [{ channel: 'email', state: 'skipped' }]);

@@ -226,18 +226,23 @@
   }
   function finePointerZoom() { return window.matchMedia('(hover: hover) and (pointer: fine)').matches; }
 
-  /* Produto: numeração, quantidade e validação antes de enviar. */
+  /* Produto: série/tamanho, quantidade e validação antes de enviar. */
   var buy = $('form.buy-box');
   if (buy) {
     var sizePrice = $('[data-size-price]', buy);
+    /* "Série" nos kits, "Tamanho" nos complementos: o rótulo vem do servidor (data-kind/data-word). */
+    var picker0 = $('.size-picker', buy);
+    var kind = (picker0 && picker0.getAttribute('data-kind')) || 'Opção';
+    var word = (picker0 && picker0.getAttribute('data-word')) || 'opção';
+    var fem = kind !== 'Tamanho';
     buy.addEventListener('change', function (event) {
       var input = event.target;
       if (!input || input.name !== 'variante' || !input.checked) return;
       buy.classList.remove('needs-size');
-      if (sizePrice) sizePrice.textContent = 'Numeração ' + input.value.split('|')[0] + ' selecionada · ' + brl(Number(input.getAttribute('data-cents')) || 0);
+      if (sizePrice) sizePrice.textContent = kind + ' ' + input.value.split('|')[0] + (fem ? ' selecionada · ' : ' selecionado · ') + brl(Number(input.getAttribute('data-cents')) || 0);
       var go = $('[data-buybar-go]');
       if (go) {
-        go.textContent = 'Comprar · nº ' + input.value.split('|')[0];
+        go.textContent = 'Comprar · ' + input.value.split('|')[0];
         go.classList.remove('button--primary');
         go.classList.add('button--buy');
       }
@@ -258,10 +263,10 @@
         buy.classList.remove('needs-size');
         void buy.offsetWidth;
         buy.classList.add('needs-size');
-        if (sizePrice) sizePrice.textContent = 'Escolha sua numeração para continuar.';
+        if (sizePrice) sizePrice.textContent = 'Escolha ' + (fem ? 'a ' : 'o ') + word + ' para continuar.';
         var picker = $('.size-picker', buy);
         if (picker) picker.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth', block: 'center' });
-        toast('Escolha sua numeração antes de continuar.');
+        toast('Escolha ' + (fem ? 'a ' : 'o ') + word + ' antes de continuar.');
       }
     }, true);
     buy.addEventListener('submit', function (e) {
@@ -757,7 +762,7 @@
       var head = document.createElement('p');
       head.className = 'ship-place';
       var item = data.itens && data.itens[0];
-      var what = cart ? 'os itens do carrinho' : (item && item.numeracao ? 'nº ' + item.numeracao + ' · ' : '') + item.quantidade + (item.quantidade === 1 ? ' unidade' : ' unidades');
+      var what = cart ? 'os itens do carrinho' : (item && item.numeracao && item.numeracao !== 'Único' ? item.numeracao + ' · ' : '') + item.quantidade + (item.quantidade === 1 ? ' unidade' : ' unidades');
       head.textContent = 'Entrega para ' + (data.local ? data.local.cidade + (data.local.uf ? '/' + data.local.uf : '') + ' · ' : '') + 'CEP ' + data.cep + ' (' + what + '):';
       out.appendChild(head);
       var ul = document.createElement('ul');
@@ -1170,7 +1175,7 @@
       var qty = form.elements.quantidade ? Number(form.elements.quantidade.value) || 1 : 1;
       var size = picked ? picked.value.split('|') : null;
       var text = 'Olá! Quero comprar o produto ' + link.getAttribute('data-whats-product') +
-        (size ? ', numeração ' + size[0] + (size[1] ? ' (' + size[1] + ')' : '') : '') + (qty > 1 ? ', ' + qty + ' unidades' : '') + '. ' + location.origin + link.getAttribute('data-whats-link');
+        (size && size[0] !== 'Único' ? ', ' + size[0] + (size[1] && size[1] !== 'Única' ? ' (' + size[1] + ')' : '') : '') + (qty > 1 ? ', ' + qty + ' unidades' : '') + '. ' + location.origin + link.getAttribute('data-whats-link');
       try { var url = new URL(link.href); url.searchParams.set('text', text); link.href = url.toString(); } catch (e) { /* link inválido: mantém */ }
     };
     form.addEventListener('change', update);

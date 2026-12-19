@@ -13,6 +13,7 @@
  *
  * A chave existe só no servidor (RASTROCODE_API_KEY) e nunca é registrada em log.
  */
+import { rotuloVariacao } from './series.mjs';
 
 export class RastrocodeContractPendingError extends Error {
   constructor() {
@@ -321,7 +322,7 @@ export function mapRastrocodeOrder(order, { document } = {}) {
     const quantity = Number(i.quantity), cents = Number(i.unit_price_cents);
     if (!Number.isInteger(quantity) || quantity <= 0 || !Number.isInteger(cents) || cents <= 0) problemas.push('Produto com quantidade ou preço inválido.');
     totalCents += quantity * cents;
-    const detalhe = [i.size ? 'nº ' + text(i.size, 20) : '', text(i.color, 40)].filter(Boolean).join(' · ');
+    const detalhe = [text(rotuloVariacao(i.size), 30), text(i.color, 40)].filter(Boolean).join(' · ');
     return { name: text(i.name, 160) + (detalhe ? ' — ' + detalhe : ''), quantity, price: cents / 100 };
   });
   if (problemas.length) throw new RastrocodeValidationError([...new Set(problemas)]);
