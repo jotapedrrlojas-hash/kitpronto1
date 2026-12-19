@@ -5,7 +5,7 @@
  * configuração padrão, não mostra avaliações e não aplica promoções — nunca quebra a página.
  */
 import { categoryGuide, shortcutGuide, brandKey } from './store-markup.mjs';
-import { cardPayments } from './store-config.mjs';
+import { cardPayments, shippingOptions } from './store-config.mjs';
 import { limparOferta } from '../admin-web/oferta-textos.mjs';
 import { canalSalvo, CANAL_PADRAO } from '../admin-web/canal-whatsapp.mjs';
 
@@ -103,8 +103,10 @@ export const normalizeSizeCharts = (list) => (Array.isArray(list) ? list.slice(0
 })).filter((c) => c.key && c.rows.length) : defaultSizeCharts());
 
 /** Itens padrão da barra do topo (giram da direita para a esquerda quando há mais de um). */
+/** Frete do topo e das vantagens: o nome da 1ª opção configurada (FRETE_*); sem frete configurado, não aparece. */
+const freteItem = (extra = {}) => (shippingOptions[0] ? [{ icon: 'truck', text: shippingOptions[0].name + ' para todo o Brasil', ...extra }] : []);
 export const defaultTopbarItems = () => [
-  { icon: 'truck', text: 'Frete grátis para todo o Brasil', href: '/entrega' },
+  ...freteItem({ href: '/entrega' }),
   { icon: 'shield', text: 'Compra segura', href: '' },
   { icon: 'pix', text: cardPayments ? 'Pix ou cartão de crédito' : 'Pagamento via Pix', href: '' },
   { icon: 'swap', text: 'Troca em até 7 dias', href: '/trocas-e-devolucoes' },
@@ -121,13 +123,12 @@ export function normalizeTopbar(t, d = defaultHome().topbar) {
 
 /** Ícones aceitos na lista de vantagens (página do produto). */
 export const PERK_ICONS = ['medal', 'box', 'truck', 'gift', 'bolt', 'shield', 'swap', 'check', 'pix', 'tag', 'star', 'clock', 'heart'];
-/** Vantagens padrão: confirmadas pela loja (preço, entregas, frete, pronta entrega, garantia e devolução). Brinde é da promoção do painel. */
+/**
+ * Vantagens padrão: só o que vale para qualquer loja configurada (frete das variáveis de ambiente e o direito de
+ * arrependimento de 7 dias do CDC). Números de entregas, garantia e "melhor preço" só pelo painel, com dado real.
+ */
 export const defaultPerks = () => [
-  { icon: 'medal', text: 'Melhor preço do Brasil' },
-  { icon: 'box', text: 'Mais de 7.000 entregas realizadas' },
-  { icon: 'truck', text: 'Frete grátis para todo o Brasil' },
-  { icon: 'bolt', text: 'Postagem imediata em itens de Pronta Entrega' },
-  { icon: 'shield', text: 'Garantia de 90 dias para defeitos de fabricação' },
+  ...freteItem(),
   { icon: 'swap', text: 'Devolução em até 7 dias', href: '/trocas-e-devolucoes' },
 ];
 

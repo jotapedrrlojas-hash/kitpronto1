@@ -160,6 +160,8 @@ export function parseBuyer(body = {}) {
     cpf: digits(body.cpf).slice(0, 11), cep: digits(body.cep).slice(0, 8), rua: text(body.rua, 160), numero: text(body.numero, 20),
     complemento: text(body.complemento, 80), bairro: text(body.bairro, 80), cidade: text(body.cidade, 80), uf: text(body.uf, 2).toUpperCase(),
     aceite: body.aceite === 'on',
+    // Nome da criança (opcional): dado de menor, só para identificar o kit e imprimir as etiquetas.
+    crianca: text(body.crianca, 60), etiquetas: body.etiquetas === 'on',
   };
   if (b.telefone.length === 13 && b.telefone.startsWith('55')) b.telefone = b.telefone.slice(2);
   const errors = [];
@@ -174,12 +176,15 @@ export function parseBuyer(body = {}) {
   if (b.cidade.length < 2) errors.push('Informe a cidade.');
   if (!UFS.includes(b.uf)) errors.push('Escolha o estado.');
   if (!b.aceite) errors.push('Confirme que leu os Termos de Uso e a Política de Trocas.');
+  if (b.etiquetas && !b.crianca) errors.push('Escreva o nome da criança para as etiquetas.');
   return { buyer: b, errors };
 }
 
 // Faixa de transportadora no passo "Entrega" do checkout (logo oficial dos Correios em /assets/correios.webp).
 const correiosMark = '<img class="carrier-logo" src="/assets/correios.webp" width="70" height="48" alt="Correios" decoding="async">';
-const carrierNote = `<div class="carrier-note">${correiosMark}<p><strong>Frete grátis para todo o Brasil</strong><span>Frete expresso com rastreio para todo o Brasil.</span></p></div>`;
+// O texto sai das opções de frete configuradas (FRETE_*): nada de "frete grátis" sem a opção grátis existir.
+const carrierNote = (options) => !options.length ? '' : `<div class="carrier-note">${correiosMark}<p><strong>${esc(options[0].name)} para todo o Brasil</strong>` +
+  (options[1] ? `<span>${esc(options[1].name)} com rastreio para todo o Brasil.</span>` : '<span>Com rastreio para todo o Brasil.</span>') + '</p></div>';
 
 /**
  * @param {object} o
@@ -330,6 +335,23 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     const benefits = items.length ? await promo.cartBenefits(new Map(items.map((i) => [i.sku, i.quantity]))) : noBenefits();
     return { items, subtotal: items.reduce((s, i) => s + i.unit_price_cents * i.quantity, 0), missing: lines.size - items.length, benefits };
   }
+
+  /**
+   * Order bump do checkout (migração 063): o produto marcado como order_bump no painel (etiquetas com o nome da
+   * criança), publicado e com uma variante ativa com preço e estoque. Sem isso (preço ainda não definido), não aparece.
+   */
+  async function orderBump() {
+    const { rows: [b] } = await db.query(`SELECT c.sku, c.product_name, c.unit_price_cents
+        FROM sports.checkout_catalog c JOIN sports.products p ON p.slug = c.slug
+        WHERE p.order_bump AND c.unit_price_cents > 0 AND (c.unlimited_stock OR c.available_quantity > 0)
+        ORDER BY c.unit_price_cents, c.sku LIMIT 1`).catch(() => ({ rows: [] }));
+    return b ?? null;
+  }
+  /** Itens do carrinho mais o order bump, quando o cliente marcou e ele ainda não está no carrinho. */
+  const withBump = (lines, bump, wanted) => {
+    if (!wanted || !bump || lines.has(bump.sku)) return lines;
+    return new Map([...lines, [bump.sku, 1]]);
+  };
 
   /**
    * Aplica um snapshot verificado do gateway (webhook ou consulta).
@@ -681,7 +703,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
     return ms > Date.now() + 15_000 && ms <= Date.now() + 30 * 60_000 ? value : null;
   };
   const field = (name, label, b, extra = '') => `<label>${label}<input name="${name}" value="${esc(b?.[name] ?? '')}" ${extra}></label>`;
-  function checkoutForm(res, { items, subtotal, buyer = {}, errors = [], attempt, validity = freshValidity(), coupon = null, couponsOn = false, benefits = noBenefits(), couponHint = '', social = '', eventId = '', remind = false }) {
+  function checkoutForm(res, { items, subtotal, buyer = {}, errors = [], attempt, validity = freshValidity(), coupon = null, couponsOn = false, benefits = noBenefits(), couponHint = '', social = '', eventId = '', remind = false, bump = null }) {
     const chosen = shipping.find((o) => o.id === buyer.frete) ?? shipping[0];
     const discount = (coupon?.discount ?? 0) + (benefits?.discount_cents ?? 0);
     render(res, {
@@ -709,8 +731,9 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         field('bairro', 'Bairro', buyer, 'required maxlength="80"') +
         field('cidade', 'Cidade', buyer, 'required maxlength="80" autocomplete="address-level2"') +
         `<label>Estado<select name="uf" required><option value="">Escolha</option>${UFS.map((u) => `<option${buyer.uf === u ? ' selected' : ''}>${u}</option>`).join('')}</select></label></fieldset>` +
-        '<fieldset class="shipping-choice"><legend><span class="step-n">3</span>Entrega</legend>' + carrierNote + shipping.map((o) =>
+        '<fieldset class="shipping-choice"><legend><span class="step-n">3</span>Entrega</legend>' + carrierNote(shipping) + shipping.map((o) =>
           `<label class="check"><input type="radio" name="frete" value="${esc(o.id)}" data-cents="${o.cents}" data-name="${esc(o.name)}"${(buyer.frete ?? shipping[0].id) === o.id ? ' checked' : ''} required><span><strong>${esc(o.name)}</strong> — ${esc(price(o.cents))} · ${esc(o.prazo)}<br><small class="ship-eta">${esc(deliveryWindow(o, now()).texto)} pagando hoje</small><br><small>Total: ${esc(brl(subtotal - discount + o.cents))}</small></span></label>`).join('') + '</fieldset>' +
+        childFields(buyer, bump && !items.some((i) => i.sku === bump.sku) ? bump : null) +
         (couponsOn ? couponField(coupon, couponHint) : '') +
         (card
           ? '<fieldset class="pay-choice"><legend><span class="step-n">4</span>Pagamento</legend>' +
@@ -724,6 +747,15 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         `<button class="button button--primary button--lg">${icon('lock', 18)} ${card ? 'Finalizar pedido' : 'Gerar Pix e finalizar'}</button></form>` + summary(items, subtotal, chosen, coupon?.discount ? coupon : null, social, benefits) + '</div></section>',
     }, errors.length ? 422 : 200);
   }
+  /**
+   * Etiquetas com o nome da criança (order bump) e o campo opcional do nome. A caixa só aparece com o produto
+   * publicado e com preço; o valor exibido é informativo (o servidor soma o item e recalcula o total no pedido).
+   */
+  const childFields = (buyer, bump) => '<fieldset class="order-bump"><legend>Para a criança</legend>' +
+    (bump ? `<label class="check bump-option"><input type="checkbox" name="etiquetas" data-bump data-cents="${bump.unit_price_cents}"${buyer.etiquetas ? ' checked' : ''}>` +
+      `<span><strong>${esc(bump.product_name)}</strong> <b class="bump-price">+ ${esc(brl(bump.unit_price_cents))}</b><br><small class="muted">Etiquetas com o nome da criança para identificar o material.</small></span></label>` : '') +
+    `<label>Nome da criança <small class="muted">(opcional${bump ? '; obrigatório com as etiquetas' : ''})</small><input name="crianca" value="${esc(buyer.crianca ?? '')}" maxlength="60" autocomplete="off" spellcheck="false"${buyer.etiquetas ? ' required' : ''}></label>` +
+    '<p class="muted">Usado só para separar o pedido e imprimir as etiquetas.</p></fieldset>';
   // "Aplicar" e "Remover" recarregam a tela sem criar pedido (formnovalidate: não exige o resto do formulário).
   const couponField = (coupon, hint = '') => '<fieldset class="coupon-field"><legend>Cupom de desconto</legend>' +
     (hint && !coupon?.discount ? `<p class="coupon-saved">${icon('tag', 16)} <span>${esc(hint)}</span></p>` : '') +
@@ -869,7 +901,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
           content_ids: [...new Set(items.map((i) => i.slug))], contents: items.map((i) => ({ id: i.slug, quantity: i.quantity, item_price: i.unit_price_cents / 100 })),
           num_items: items.reduce((n, i) => n + i.quantity, 0) } });
       }
-      checkoutForm(res, { items, subtotal, benefits, attempt: randomUUID(), couponsOn: await couponsReady(), coupon: saved.coupon ?? null, couponHint: saved.hint ?? '', social: await proof().catch(() => ''), eventId, remind: await draftsReady() });
+      checkoutForm(res, { items, subtotal, benefits, bump: await orderBump(), attempt: randomUUID(), couponsOn: await couponsReady(), coupon: saved.coupon ?? null, couponHint: saved.hint ?? '', social: await proof().catch(() => ''), eventId, remind: await draftsReady() });
     } catch (error) { next(error); }
   });
 
@@ -880,8 +912,13 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
   router.post('/finalizar', limiter(10, 'finalizar'), sameOrigin, form, async (req, res, next) => {
     try {
       const scope = scopeOf(req, res);
-      const { items, subtotal, benefits } = await priced(parseCart(readCookie(req, CART)));
-      if (!items.length) return res.redirect(303, '/carrinho');
+      const cartLines = parseCart(readCookie(req, CART));
+      const shown = await priced(cartLines);
+      if (!shown.items.length) return res.redirect(303, '/carrinho');
+      // Etiquetas marcadas: entram como item do pedido, com preço e estoque conferidos como qualquer outro.
+      const bump = await orderBump();
+      const orderLines = withBump(cartLines, bump, req.body.etiquetas === 'on');
+      const { items, subtotal, benefits } = orderLines === cartLines ? shown : await priced(orderLines);
       let attempt = UUID.test(req.body.tentativa ?? '') ? req.body.tentativa.toLowerCase() : randomUUID();
       let validity = keptValidity(req.body.validade);
       if (!validity) { validity = freshValidity(); attempt = randomUUID(); }
@@ -905,7 +942,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
       else if (action === 'cupom' && coupon?.discount) saveCoupon(req, res, coupon.code);
       const remind = await draftsReady();
       buyer.lembrete = req.body.lembrete === 'on';
-      const again = (extra) => checkoutForm(res, { items, subtotal, benefits, buyer: { ...buyer, cpf: '' }, couponsOn, couponHint, remind, ...extra });
+      const again = (extra) => checkoutForm(res, { items: shown.items, subtotal: shown.subtotal, benefits: shown.benefits, bump, buyer: { ...buyer, cpf: '' }, couponsOn, couponHint, remind, ...extra });
       if (action === 'cupom' || action === 'remover_cupom') {
         // Só atualiza a tela; nova tentativa para o pedido refletir o cupom escolhido.
         return again({ attempt: randomUUID(), coupon });
@@ -929,7 +966,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
           const retry = error instanceof OrderAssemblyError && ['IDEMPOTENCY_CONFLICT', 'SHIPPING_QUOTE_EXPIRED'].includes(error.code);
           if (!retry || tries) {
             log('checkout.pedido.erro', error?.code ?? 'SEM_CODIGO');
-            const message = error.code === 'OUT_OF_STOCK' ? 'Uma das numerações acabou. Revise o carrinho.'
+            const message = error.code === 'OUT_OF_STOCK' ? 'Um dos itens acabou. Revise o carrinho.'
               : error.code === 'PRICE_CHANGED' ? 'O preço de um item mudou. Revise o carrinho.' : 'Não foi possível criar o pedido agora. Tente novamente.';
             return again({ errors: [message], attempt: randomUUID(), coupon });
           }
@@ -946,8 +983,8 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
             // A promoção mudou entre a tela e o pedido (terminou, começou ou o brinde acabou). O pedido sem
             // cobrança expira sozinho; o cliente confere as novas condições antes de pagar.
             log('checkout.campanha.mudou', order.order_id);
-            const fresh = await priced(parseCart(readCookie(req, CART)));
-            return checkoutForm(res, { ...fresh, buyer: { ...buyer, cpf: '' }, couponsOn, remind, attempt: randomUUID(), coupon: coupon?.code ? { code: coupon.code } : null,
+            const fresh = await priced(cartLines);
+            return checkoutForm(res, { ...fresh, bump, buyer: { ...buyer, cpf: '' }, couponsOn, remind, attempt: randomUUID(), coupon: coupon?.code ? { code: coupon.code } : null,
               errors: ['As condições da promoção mudaram agora há pouco. Confira o resumo atualizado e finalize de novo.'] });
           }
         } catch (error) {
@@ -977,6 +1014,11 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
          VALUES ($1,$2,$3,$4,$5,$6,$7,nullif($8,''),$9,$10,$11,$12) ON CONFLICT (order_id) DO NOTHING`,
         [order.order_id, buyer.nome, buyer.email, buyer.telefone, buyer.cep, buyer.rua, buyer.numero, buyer.complemento, buyer.bairro, buyer.cidade, buyer.uf,
           cpfKey ? encryptCpf(buyer.cpf, cpfKey) : null]);
+      // Nome da criança (migração 063): gravado à parte para não travar a compra num banco ainda sem a coluna.
+      if (buyer.crianca) {
+        await db.query('UPDATE sports.order_private_details SET child_name = $2 WHERE order_id = $1', [order.order_id, buyer.crianca])
+          .catch((error) => log('checkout.crianca.erro', error?.code ?? 'SEM_CODIGO', order.order_id));
+      }
       await saveCustomer(order.order_id);
       await linkDraft(scope, order.order_id);
       try {

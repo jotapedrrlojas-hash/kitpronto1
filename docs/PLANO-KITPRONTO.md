@@ -185,3 +185,26 @@ Dados da empresa (razão social, CNPJ, endereço, e-mail, DPO, horário de atend
 - `vercel.json`: só o cron do TikTok Ads. `.env.example`, `CLAUDE.md`, `README.md` e `docs/VERCEL.md` reescritos.
 - Fica para as próximas fases: textos de chuteira/numeração (Fase 2/3), dados de marca nas migrações 020 e 048
   (sobrescritos na migração 063, Fase 2), `scripts/dev-local.mjs` depende de `catalogo-supabase/` que não veio na cópia (Fase 2).
+
+### Fase 2 (concluída em 19/12/2026)
+- Migração `063_kitpronto.sql` (aditiva, pode rodar de novo): departamentos `kits` e `complementos`, categorias
+  `kits-escolares` e `complementos`, categorias de chuteira sem produto removidas, séries (Educação Infantil,
+  1º ao 5º ano, 6º ao 9º ano) em `tamanhos_da_categoria`, `sports.ordem_serie`, `products.order_bump` (um por vez),
+  `order_private_details.child_name` (até 60 caracteres) e `public.sc_order_bump` (painel). LGPD: o nome da criança
+  aparece no pedido do painel, entra na exportação e é apagado na anonimização; a exportação não leva mais o nome da
+  outra loja.
+- Catálogo inicial em `db/seed/kitpronto-produtos.sql` (rodar uma vez depois das migrações): Kit Essencial R$ 99,
+  Kit Completo R$ 149 e Kit Premium R$ 219, cada um nas 3 séries, mesmo preço, sob encomenda, **em rascunho** e com
+  descrição vazia. "Etiquetas com o nome da criança" nasce como order bump **sem preço**.
+- Loja: variação "Série" (seletor, catálogo, carrinho, pedido, e-mails, Rastrocode, Mercado Pago e Stripe), séries na
+  ordem escolar, menu com Kits escolares primeiro, cor "Única" escondida.
+- Checkout: caixa "Etiquetas com o nome da criança" (só com o produto publicado e com preço; o servidor soma o item com
+  o preço do banco) e campo opcional "Nome da criança" (obrigatório quando as etiquetas são marcadas).
+- Painel: categorias Kits escolares e Complementos, variações por série, "Séries e preços", caixa "Oferta no checkout
+  (order bump)" na aba Publicação e o nome da criança no contato do pedido.
+- Removidas as vantagens herdadas sem dado real ("Melhor preço do Brasil", "Mais de 7.000 entregas", "Garantia de
+  90 dias", "Postagem imediata"); "frete grátis" na barra do topo e no checkout só aparece com a opção configurada.
+- `scripts/dev-local.mjs` volta a subir: sem `catalogo-supabase/`, usa o seed e publica os kits só no banco local.
+- Pendente com você: preço das etiquetas e conteúdo de cada kit (painel); depois publicar os 4 produtos.
+- Fica para a Fase 3: home, textos e páginas institucionais ainda falam de chuteira (piso, numeração 32–46,
+  comparador, pré-página /oferta, guia de tamanhos); a Fase 3 reescreve a vitrine.

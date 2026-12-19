@@ -3,8 +3,9 @@
  *
  *   node scripts/dev-local.mjs          → http://127.0.0.1:3030 (loja) e http://127.0.0.1:3030/admin (painel)
  *
- * - Banco: PGlite em memória com TODAS as migrações de db/migrations + checkout-supabase.sql +
- *   o catálogo real de catalogo-supabase/catalogo.sql (371 modelos). Nada é gravado no Supabase.
+ * - Banco: PGlite em memória com TODAS as migrações de db/migrations + checkout-supabase.sql + o catálogo
+ *   exportado em catalogo-supabase/catalogo.sql, se existir; sem ele, o catálogo inicial de db/seed (3 kits).
+ *   Nada é gravado no Supabase.
  * - Fotos: lidas de catalogo-supabase/fotos e reduzidas com sharp (mesma rota /img da loja).
  * - Pagamento: NENHUM gateway é configurado; o checkout mostra as telas, mas não gera cobrança.
  * - Painel: os arquivos reais de admin-web, com as chamadas ao Supabase redirecionadas para este
@@ -54,6 +55,12 @@ for (const nome of (await readdir(dir)).filter((s) => s.endsWith('.sql')).sort()
 for (const extra of ['db/checkout-supabase.sql', 'catalogo-supabase/catalogo.sql']) {
   const file = new URL(extra, root);
   if (existsSync(file)) await db.exec(await readFile(file, 'utf8'));
+}
+// Sem catálogo exportado: usa o catálogo inicial do Kit Pronto (db/seed) e publica os kits SÓ neste banco local,
+// para a vitrine ter o que mostrar. As etiquetas continuam sem preço (a caixa do checkout não aparece).
+if (!existsSync(new URL('catalogo-supabase/catalogo.sql', root))) {
+  await db.exec(await readFile(new URL('db/seed/kitpronto-produtos.sql', root), 'utf8'));
+  await db.exec("UPDATE sports.products SET published_at = now() - interval '1 day' WHERE slug IN ('kit-essencial', 'kit-completo', 'kit-premium')");
 }
 const adminId = randomUUID();
 await db.query("INSERT INTO sports.admins (subject_id, role) VALUES ($1, 'superadmin')", [adminId]);

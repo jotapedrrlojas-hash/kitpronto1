@@ -547,7 +547,8 @@ export function cardColor(p) {
   if (Number.isInteger(p.color_count) && p.color_count > 1) return p.color_count + ' cores';
   // A prévia local fornece a única cor aprovada como `color`.
   const label = p.color_count === 1 ? p.color_label : p.color_count == null ? p.color : null;
-  if (typeof label !== 'string' || !label.trim()) return '';
+  // Kits e complementos usam a cor "Única": não há cor para mostrar.
+  if (typeof label !== 'string' || !label.trim() || label.trim() === 'Única') return '';
   const chars = Array.from(label.trim());
   return 'Cor: ' + (chars.length > 60 ? chars.slice(0, 59).join('') + '…' : chars.join(''));
 }

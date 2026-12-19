@@ -236,7 +236,8 @@ test('canal do WhatsApp: só link oficial de canal, some sem link e aparece no r
 test('vitrine v3: vantagens do painel, até 3 cards de coleção, categorias em bolinhas e preço em destaque', async (t) => {
   const { db } = await setup(t);
   const padrao = normalizeHome({ sections: [{ id: 'destaques', active: true }] });
-  assert.ok(padrao.perks.some((k) => k.text === 'Mais de 7.000 entregas realizadas'), 'lista padrão quando o painel ainda não salvou');
+  assert.ok(padrao.perks.some((k) => k.text === 'Devolução em até 7 dias'), 'lista padrão quando o painel ainda não salvou');
+  assert.ok(!padrao.perks.some((k) => /7\.000 entregas|Melhor preço|90 dias/.test(k.text)), 'sem números herdados da outra loja');
   const h = normalizeHome({
     perks: [{ icon: 'gift', text: ' Brinde acima de R$ 199 ' }, { icon: '<script>', text: 'Garantia de 90 dias' }, { icon: 'truck', text: '' }, { icon: 'swap', text: 'Trocas', href: 'javascript:alert(1)' }],
     promo_banners: [1, 2, 3, 4].map((n) => ({ active: true, title: 'Coleção ' + n, href: '/catalogo' })),

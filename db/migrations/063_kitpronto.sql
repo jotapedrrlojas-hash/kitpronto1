@@ -79,7 +79,8 @@ end $$;
 update sports.collections set name = 'Seleção especial', description = 'Kits escolhidos a dedo pela equipe.'
  where slug = 'premium' and name = 'Chuteiras Premium';
 
--- LGPD (migração 048): sem o nome da outra loja; nome da criança na exportação e apagado na anonimização.
+-- LGPD (migração 048): sem o nome da outra loja; nome da criança no pedido do painel, na exportação e apagado na
+-- anonimização.
 do $$
 declare def text;
 begin
@@ -87,7 +88,8 @@ begin
   def := pg_get_functiondef('public.sc_dados_clientes(text, jsonb)'::regprocedure);
   if position('''nome_crianca''' in def) > 0 then return; end if;
   if position('''loja'', ''SportsChuteiras''' in def) = 0 or position('''complemento'', d.complement, ''bairro'', d.neighborhood, ''cidade'', d.city, ''uf'', d.state) end,
-          ''itens''' in def) = 0 or position('complement = null, neighborhood' in def) = 0 then
+          ''itens''' in def) = 0 or position('complement = null, neighborhood' in def) = 0
+     or position('''uf'', d.state))' in def) = 0 then
     raise exception 'sc_dados_clientes diferente do esperado (migração 048): revise a 063 antes de aplicar.';
   end if;
   def := replace(def, '''loja'', ''SportsChuteiras''', '''loja'', null::text');
@@ -96,7 +98,43 @@ begin
           ''nome_crianca'', d.child_name,
           ''itens''');
   def := replace(def, 'complement = null, neighborhood', 'complement = null, child_name = null, neighborhood');
+  -- Tela Pedidos ("comprador"): o nome da criança aparece junto do contato, para as etiquetas.
+  def := replace(def, '''uf'', d.state))', '''uf'', d.state), ''crianca'', d.child_name)');
   execute def;
+end $$;
+
+-- Painel → Produto → Publicação: liga ou desliga o order bump (um produto por vez). O checkout só mostra a caixa
+-- quando esse produto está publicado e tem variante ativa com preço (server/loja-checkout.mjs, orderBump).
+create or replace function public.sc_order_bump(acao text, produto text default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  perfil text;
+  v_produto uuid;
+begin
+  select role::text into perfil from sports.admins where active and subject_id = auth.uid();
+  if perfil is null then raise insufficient_privilege; end if;
+  if acao in ('ligar', 'desligar') then
+    if perfil not in ('superadmin', 'store_admin', 'gerente') then raise insufficient_privilege; end if;
+    select id into v_produto from sports.products where slug = produto;
+    if v_produto is null then raise exception 'Produto não encontrado.'; end if;
+    if acao = 'ligar' then
+      update sports.products set order_bump = false where order_bump and id <> v_produto;
+      update sports.products set order_bump = true where id = v_produto;
+    else
+      update sports.products set order_bump = false where id = v_produto;
+    end if;
+    insert into sports.admin_audit (actor_id, action, entity_id) values (auth.uid(), 'order_bump:' || acao, produto);
+  elsif acao <> 'ver' then
+    raise exception 'Ação inválida.';
+  end if;
+  return (select jsonb_build_object('produto', p.slug, 'nome', p.name, 'publicado', p.published_at is not null,
+      'preco', (select min(c.unit_price_cents) from sports.checkout_catalog c where c.slug = p.slug))
+    from sports.products p where p.order_bump);
+end $$;
+revoke all on function public.sc_order_bump(text, text) from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then revoke all on function public.sc_order_bump(text, text) from anon; end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then grant execute on function public.sc_order_bump(text, text) to authenticated; end if;
 end $$;
 
 commit;

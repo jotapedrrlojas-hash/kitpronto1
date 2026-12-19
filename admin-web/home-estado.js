@@ -31,19 +31,14 @@ export const LIMITE = { banners: 4, promo_banners: 3, perks: 8, topo: 8 };
 /** Vantagens da página do produto (mesmos ícones aceitos pela loja). */
 export const ICONES_VANTAGEM = [['medal', 'Medalha'], ['box', 'Caixa'], ['truck', 'Caminhão'], ['gift', 'Presente'], ['bolt', 'Raio'], ['shield', 'Escudo'], ['swap', 'Troca'], ['check', 'Visto'], ['pix', 'Pix'], ['tag', 'Etiqueta'], ['star', 'Estrela'], ['clock', 'Relógio'], ['heart', 'Coração']];
 /** Barra do topo: os mesmos itens padrão da loja (server/vitrine-data.mjs). */
+// O frete não entra aqui: a loja mostra o configurado nas variáveis de ambiente (server/vitrine-data.mjs).
 export const topoPadrao = () => [
-  { icon: 'truck', text: 'Frete grátis para todo o Brasil', href: '/entrega' },
   { icon: 'shield', text: 'Compra segura', href: '' },
   { icon: 'pix', text: 'Pagamento via Pix', href: '' },
   { icon: 'swap', text: 'Troca em até 7 dias', href: '/trocas-e-devolucoes' },
 ];
+/** Só o que vale sem dado da operação; números (entregas, garantia, brinde) entram pelo painel, com dado real. */
 export const vantagensPadrao = () => [
-  { icon: 'medal', text: 'Melhor preço do Brasil' },
-  { icon: 'box', text: 'Mais de 7.000 entregas realizadas' },
-  { icon: 'truck', text: 'Frete grátis para todo o Brasil' },
-  { icon: 'gift', text: 'Brinde em compras acima de R$ 199' },
-  { icon: 'bolt', text: 'Postagem imediata em itens de Pronta Entrega' },
-  { icon: 'shield', text: 'Garantia de 90 dias para defeitos de fabricação' },
   { icon: 'swap', text: 'Devolução em até 7 dias', href: '/trocas-e-devolucoes' },
 ];
 

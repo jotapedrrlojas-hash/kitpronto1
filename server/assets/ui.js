@@ -340,11 +340,19 @@
       var chosen = form.querySelector('input[name="frete"]:checked');
       if (!chosen) return;
       var cents = Number(chosen.getAttribute('data-cents')) || 0;
-      $$('[data-checkout-total]').forEach(function (el) { el.textContent = brl(Math.max(0, subtotal - discount) + cents); });
+      /* Etiquetas (order bump): o valor entra no total exibido; o servidor recalcula tudo no pedido. */
+      var bump = form.querySelector('input[data-bump]');
+      var extra = bump && bump.checked ? Number(bump.getAttribute('data-cents')) || 0 : 0;
+      $$('[data-checkout-total]').forEach(function (el) { el.textContent = brl(Math.max(0, subtotal - discount) + extra + cents); });
       $$('[data-shipping-name]').forEach(function (el) { el.textContent = chosen.getAttribute('data-name'); });
       $$('[data-shipping-price]').forEach(function (el) { el.textContent = cents ? brl(cents) : 'Grátis'; });
     };
-    form.addEventListener('change', function (event) { if (event.target && event.target.name === 'frete') update(); });
+    form.addEventListener('change', function (event) {
+      if (!event.target) return;
+      if (event.target.name === 'frete' || event.target.name === 'etiquetas') update();
+      /* Com as etiquetas marcadas, o nome da criança passa a ser obrigatório. */
+      if (event.target.name === 'etiquetas' && form.elements.crianca) form.elements.crianca.required = event.target.checked;
+    });
     update();
 
     /* CEP: preenche rua, bairro, cidade e estado (consulta feita pelo servidor da loja). */

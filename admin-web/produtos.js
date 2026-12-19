@@ -1,5 +1,5 @@
 // Produtos: listagem com foto, preço e estoque (migração 018), filtros, cadastro em rascunho, edição por seções
-// (dados, numerações/SKUs com preço e saldo, imagens, publicação). Sem a 018, cai na listagem antiga.
+// (dados, variações/SKUs com preço e saldo, imagens, publicação). Sem a 018, cai na listagem antiga.
 import { esc, icon, brl, num, badge, cabecalho, tabelaViva, paginacao, painelLateral, carregando, confirmar, empty, campo, skeleton } from './ui.js';
 import { escolherProdutos } from './seletor-produtos.js';
 import { podeImportarPastas, podeEditarLote } from './permissoes.mjs';
@@ -11,27 +11,31 @@ const conferencia = (ctx, acao, dados) => ctx.request('/rest/v1/rpc/sc_importar_
 async function infoConferencia(ctx, slug) { try { return (await conferencia(ctx, 'checar', { slugs: [slug] }))[0] ?? null; } catch { return null; } }
 const PODE_CONFERIR = ['superadmin', 'store_admin', 'gerente', 'estoque'];
 
-/** Numerações criadas pela importação (tamanhos padrão e estoque ilimitado) ainda não conferidas. */
+/** Variações criadas pela importação (tamanhos padrão e estoque ilimitado) ainda não conferidas. */
 async function avisoConferencia(alvo, p, ctx, aoConferir) {
   const info = await infoConferencia(ctx, p.slug);
   if (!info || info.estoque_conferido !== false || !alvo.isConnected) return;
   const pode = PODE_CONFERIR.includes(ctx.role);
-  alvo.innerHTML = `<div class="notice notice--warning">${icon('alert', 18)}<div><b>Numerações e estoque ainda não conferidos</b><br>A importação criou os tamanhos padrão do tipo (${num(info.numeracoes)}) com estoque ilimitado. Desative ou passe para "Controlado" o que você não tem e depois marque como conferido.` +
+  alvo.innerHTML = `<div class="notice notice--warning">${icon('alert', 18)}<div><b>Variações e estoque ainda não conferidos</b><br>A importação criou os tamanhos padrão do tipo (${num(info.numeracoes)}) com estoque ilimitado. Desative ou passe para "Controlado" o que você não tem e depois marque como conferido.` +
     (pode ? `<div class="row mt-1"><button type="button" class="btn btn--secondary btn--sm" data-conferir>${icon('check', 14)} Conferi: tamanhos e estoque estão certos</button></div>` : '') + '</div></div>';
   const b = alvo.querySelector('[data-conferir]');
   if (b) b.onclick = () => carregando(b, async () => {
-    try { await conferencia(ctx, 'conferir', { slug: p.slug }); alvo.innerHTML = ''; ctx.aviso('Numerações e estoque marcados como conferidos.'); aoConferir?.(); }
+    try { await conferencia(ctx, 'conferir', { slug: p.slug }); alvo.innerHTML = ''; ctx.aviso('Variações e estoque marcados como conferidos.'); aoConferir?.(); }
     catch (e) { ctx.falha(e); }
   });
 }
 
-export const CATEGORIAS = [['campo', 'Campo'], ['society', 'Society'], ['futsal', 'Futsal'], ['trava-mista', 'Trava mista'], ['infantil', 'Chuteiras infantis'], ['bola-campo', 'Bolas de campo'], ['bola-society', 'Bolas de society'], ['bola-futsal', 'Bolas de futsal'], ['bola-treino', 'Bolas de treino'], ['bolsas-mochilas', 'Bolsas e mochilas'], ['garrafas-hidratacao', 'Garrafas e hidratação'], ['acessorios', 'Acessórios'], ['luvas-goleiro', 'Luvas de goleiro'], ['camisas', 'Camisas']];
+export const CATEGORIAS = [['kits-escolares', 'Kits escolares'], ['complementos', 'Complementos']];
+/** Séries escolares dos kits (as mesmas de server/series.mjs e da migração 063). */
+export const SERIES = ['Educação Infantil', '1º ao 5º ano', '6º ao 9º ano'];
 const TAMANHOS = Array.from({ length: 15 }, (_, i) => String(32 + i));
 const TAMANHOS_LUVA = Array.from({ length: 8 }, (_, i) => String(5 + i));
 const TAMANHOS_CAMISA = ['P', 'M', 'G', 'GG', 'XGG'];
-/** Tamanhos oferecidos por tipo: luva 5 a 12, camisa P a XGG, bola/bolsa/garrafa/acessório "Único", chuteira 32 a 46. */
+/** Variações por tipo: kit → séries; complemento → "Único". Os demais tipos são herdados da base antiga. */
 const tamanhosDe = (p) => {
   const cat = String(p?.categoria ?? '').toLowerCase(), nome = String(p?.nome ?? '').trim();
+  if (/kit/.test(cat) || /^kit(\s|$)/i.test(nome)) return SERIES;
+  if (/complement|etiqueta/.test(cat) || /^etiquetas?(\s|$)/i.test(nome)) return ['Único'];
   if (/^luvas?(\s|$)/i.test(nome) || /luva/.test(cat)) return TAMANHOS_LUVA;
   if (/camis/.test(cat) || /^(camisa|camiseta)(\s|$)/i.test(nome)) return TAMANHOS_CAMISA;
   if (/bola|bolsa|mochila|garrafa|hidrata|acess/.test(cat)) return ['Único'];
@@ -58,7 +62,7 @@ export async function produtos(box, ctx) {
   if (!ctx.ativo()) return;
   const podeCriar = ctx.pode('criar_produto');
   const sel = (nome, rotulo, opcoes) => `<select class="select" name="${nome}" aria-label="${rotulo}">${opcoes.map(([v, t]) => `<option value="${v}"${filtro[nome] === v ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
-  box.innerHTML = cabecalho('Produtos', 'Catálogo do banco da loja: o que está publicado aparece na vitrine. Clique em um produto para editar dados, numerações, preços e estoque.',
+  box.innerHTML = cabecalho('Produtos', 'Catálogo do banco da loja: o que está publicado aparece na vitrine. Clique em um produto para editar dados, variações, preços e estoque.',
     (podeEditarLote(ctx) ? `<a class="btn btn--secondary" href="#/editar-lote">${icon('edit', 16)} Editar vários</a>` : '') + (podeImportarPastas(ctx) ? `<a class="btn btn--secondary" href="#/importar-pastas">${icon('upload', 16)} Importar por pastas</a>` : '') + (ctx.pode('catalogo') ? `<a class="btn btn--secondary" href="#/importacao">${icon('upload', 16)} Importar CSV</a>` : '') + (podeCriar ? `<button type="button" class="btn btn--primary" data-novo>${icon('plus', 16)} Cadastrar produto</button>` : '')) +
     (v2 ? '' : `<div class="notice notice--warning">${icon('alert', 18)}<div><b>Listagem simplificada.</b> Aplique a migração <span class="mono">018_painel_v2.sql</span> no Supabase para ver fotos, preços, estoque e filtros.</div></div>`) +
     '<section class="card mt-2">' +
@@ -93,7 +97,7 @@ export async function produtos(box, ctx) {
 }
 
 async function cadastrar(ctx) {
-  const d = painelLateral({ titulo: 'Cadastrar produto', subtitulo: 'O produto nasce como rascunho. Depois adicione as numerações e publique.' });
+  const d = painelLateral({ titulo: 'Cadastrar produto', subtitulo: 'O produto nasce como rascunho. Depois adicione as variações e publique.' });
   const cats = await ctx.rpc('categorias').catch(() => []);
   d.corpo.innerHTML = '<form class="form" data-form>' +
     campo('Nome do produto', '<input name="nome" required maxlength="150" autocomplete="off">') +
@@ -110,7 +114,7 @@ async function cadastrar(ctx) {
     const dados = Object.fromEntries(new FormData(f));
     try {
       await ctx.rpc('criar_produto', dados);
-      d.proteger(null); d.fechar(); ctx.aviso('Produto "' + dados.nome + '" criado como rascunho. Agora adicione as numerações.');
+      d.proteger(null); d.fechar(); ctx.aviso('Produto "' + dados.nome + '" criado como rascunho. Agora adicione as variações.');
       ctx.recarregar();
       editor({ slug: dados.slug, nome: dados.nome, descricao: dados.descricao, publicacao: null, variantes: 0 }, ctx, 'skus');
     } catch (err) { ctx.falha(/duplicate|unique/i.test(err.message) ? Error('Já existe um produto com esse identificador.') : err); }
@@ -120,7 +124,7 @@ async function cadastrar(ctx) {
 async function editor(p, ctx, abaInicial = 'dados') {
   const d = painelLateral({ titulo: p.nome, subtitulo: `<span class="mono">${esc(p.slug)}</span> · ${p.publicacao ? 'Publicado' : 'Rascunho'}`, largura: 'lg', aoFechar: () => { if (mudou) ctx.recarregar(); } });
   let mudou = false, aba = abaInicial;
-  const abas = [['dados', 'Dados'], ['skus', 'Numerações e preços'], ['imagens', 'Imagens'], ['cores', 'Cores'], ['publicacao', 'Publicação']];
+  const abas = [['dados', 'Dados'], ['skus', 'Séries e preços'], ['imagens', 'Imagens'], ['cores', 'Cores'], ['publicacao', 'Publicação']];
   const desenhar = async () => {
     d.corpo.innerHTML = `<div class="tabs" role="tablist">${abas.map(([k, t]) => `<button type="button" role="tab" data-aba="${k}" aria-selected="${aba === k}">${t}</button>`).join('')}</div><div data-painel>${skeleton('detalhe')}</div>`;
     for (const b of d.corpo.querySelectorAll('[data-aba]')) b.onclick = async () => {
@@ -146,7 +150,7 @@ async function abaDados(painel, p, ctx, d, marcar) {
     `<div class="drawer-foot"><button class="btn btn--primary" disabled>${icon('check', 16)} Salvar alterações</button></div></form>` +
     (ctx.pode('criar_variante') ? `<form class="form mt-3 fieldset" data-cat-form><b>Trocar categoria</b>` +
       campo('Nova categoria', `<select class="select" name="categoria" required><option value="">Escolha…</option>${opcoesCategoria('', esc)}</select>`,
-        'Ao tirar um produto de Chuteiras, a numeração 32 ao 46 vira o tamanho do tipo: luva 5 ao 12, camisa P ao XGG, bola, bolsa, garrafa e acessório tamanho único (preço e estoque são mantidos).') +
+        'As variações seguem o tipo: kit escolar por série (Educação Infantil, 1º ao 5º ano, 6º ao 9º ano) e complemento em tamanho único (preço e estoque são mantidos).') +
       `<div class="row"><button class="btn btn--secondary" disabled>${icon('swap', 16)} Trocar categoria</button></div></form>` : '');
   const f = painel.querySelector('form'), salvar = f.querySelector('.btn--primary'), cont = f.querySelector('[data-cont]');
   const sujo = () => f.nome.value !== p.nome || f.descricao.value !== (p.descricao || '');
@@ -178,25 +182,25 @@ async function abaDados(painel, p, ctx, d, marcar) {
 async function abaSkus(painel, p, ctx, d, marcar) {
   let lista;
   try { lista = await ctx.v2('variantes', { slug: p.slug }); }
-  catch { painel.innerHTML = `<div class="notice notice--warning mt-2">${icon('alert', 18)}<div>Aplique a migração <span class="mono">018_painel_v2.sql</span> para editar numerações aqui. Enquanto isso, use <a href="#/catalogo">Produtos e SKUs</a> ou a importação CSV.</div></div>`; return; }
+  catch { painel.innerHTML = `<div class="notice notice--warning mt-2">${icon('alert', 18)}<div>Aplique a migração <span class="mono">018_painel_v2.sql</span> para editar variações aqui. Enquanto isso, use <a href="#/catalogo">Produtos e SKUs</a> ou a importação CSV.</div></div>`; return; }
   const podeCriar = ctx.pode('criar_variante');
   const modo = (v) => (v.ilimitado ? 'ilimitado' : 'controlado');
   painel.innerHTML = '<div class="mt-2" data-conferencia></div>' + (lista.length ?
     `<div class="card"><div class="toolbar sku-lote"><label>Preço de todas (R$) <input data-lote-preco inputmode="decimal" placeholder="149,90"></label><button type="button" class="btn btn--secondary btn--sm" data-aplicar-preco>Aplicar</button>` +
     `<span class="sku-sep"></span><label>Estoque de todas <select class="select" data-lote-modo><option value="ilimitado">Sob encomenda (ilimitado)</option><option value="controlado">Controlado</option></select></label><label data-lote-saldo-box>Saldo <input data-lote-saldo type="number" min="0" max="1000000" value="0"></label><button type="button" class="btn btn--secondary btn--sm" data-aplicar-estoque>Aplicar</button></div>` +
-    '<div class="table-wrap"><table class="table variant-table"><thead><tr><th>Numeração</th><th>Cor</th><th>SKU</th><th>Preço (R$)</th><th>Promocional</th><th>Estoque</th><th>Saldo</th><th>Reservado</th></tr></thead><tbody>' +
-    lista.map((v, i) => `<tr${v.ativo ? '' : ' class="muted"'}><td><b>BR ${esc(v.tamanho)}</b></td><td>${esc(v.cor)}</td><td class="mono">${esc(v.sku)}</td>` +
-      `<td><input data-i="${i}" data-campo="preco" inputmode="decimal" value="${esc(emReais(v.preco))}" aria-label="Preço BR ${esc(v.tamanho)}"></td><td>${v.promocional ? esc(brl(v.promocional)) : '—'}</td>` +
-      `<td><select class="select" data-i="${i}" data-campo="modo" aria-label="Estoque BR ${esc(v.tamanho)}"><option value="ilimitado"${v.ilimitado ? ' selected' : ''}>Ilimitado</option><option value="controlado"${v.ilimitado ? '' : ' selected'}>Controlado</option></select></td>` +
-      `<td><input data-i="${i}" data-campo="saldo" type="number" min="${esc(v.reservado)}" max="1000000" value="${esc(v.saldo ?? 0)}" aria-label="Saldo BR ${esc(v.tamanho)}"${v.ilimitado ? ' disabled' : ''}></td><td class="num">${esc(v.reservado)}</td></tr>`).join('') +
+    '<div class="table-wrap"><table class="table variant-table"><thead><tr><th>Série / tamanho</th><th>Cor</th><th>SKU</th><th>Preço (R$)</th><th>Promocional</th><th>Estoque</th><th>Saldo</th><th>Reservado</th></tr></thead><tbody>' +
+    lista.map((v, i) => `<tr${v.ativo ? '' : ' class="muted"'}><td><b>${esc(v.tamanho)}</b></td><td>${esc(v.cor)}</td><td class="mono">${esc(v.sku)}</td>` +
+      `<td><input data-i="${i}" data-campo="preco" inputmode="decimal" value="${esc(emReais(v.preco))}" aria-label="Preço ${esc(v.tamanho)}"></td><td>${v.promocional ? esc(brl(v.promocional)) : '—'}</td>` +
+      `<td><select class="select" data-i="${i}" data-campo="modo" aria-label="Estoque ${esc(v.tamanho)}"><option value="ilimitado"${v.ilimitado ? ' selected' : ''}>Ilimitado</option><option value="controlado"${v.ilimitado ? '' : ' selected'}>Controlado</option></select></td>` +
+      `<td><input data-i="${i}" data-campo="saldo" type="number" min="${esc(v.reservado)}" max="1000000" value="${esc(v.saldo ?? 0)}" aria-label="Saldo ${esc(v.tamanho)}"${v.ilimitado ? ' disabled' : ''}></td><td class="num">${esc(v.reservado)}</td></tr>`).join('') +
     '</tbody></table></div></div><p class="muted"><small><b>Ilimitado</b> (sob encomenda): sempre disponível para compra. <b>Controlado</b>: vende até acabar o saldo e mostra "esgotado" quando zera. O preço promocional é aplicado pelas Promoções; o saldo não pode ficar abaixo do reservado (pedidos aguardando pagamento).</small></p>' +
     `<div class="row"><button type="button" class="btn btn--primary" data-salvar disabled>${icon('check', 16)} Salvar preços e estoque</button><span class="muted" data-resumo></span></div>`
-    : empty({ icone: 'tag', titulo: 'Nenhuma numeração cadastrada', texto: 'Adicione as numerações abaixo para poder publicar o produto.' })) +
-    (podeCriar ? `<section class="card mt-3"><div class="card-head"><div><h3>Adicionar numerações</h3><p>Cria um SKU por numeração marcada, com a mesma cor, preço e saldo inicial.</p></div></div><form class="card-body form" data-lote>` +
+    : empty({ icone: 'tag', titulo: 'Nenhuma variação cadastrada', texto: 'Adicione as variações abaixo para poder publicar o produto.' })) +
+    (podeCriar ? `<section class="card mt-3"><div class="card-head"><div><h3>Adicionar variações</h3><p>Cria um SKU por variação marcada, com a mesma cor, preço e saldo inicial.</p></div></div><form class="card-body form" data-lote>` +
       '<div class="form-grid">' + campo('Cor', '<input name="cor" required maxlength="150" placeholder="Ex.: Preto/Azul">') + campo('Preço (R$)', '<input name="preco" required inputmode="decimal" placeholder="199,90">') +
-      campo('Saldo inicial por numeração', '<input name="saldo" type="number" min="0" max="1000000" value="0" required>') + campo('Prefixo do SKU', `<input name="prefixo" required maxlength="100" value="${esc(p.slug.toUpperCase().slice(0, 40))}">`, 'SKU final: PREFIXO-COR-NUMERAÇÃO') + '</div>' +
-      `<fieldset class="fieldset"><legend>Numerações (BR)</legend><div class="chips">${tamanhosDe(p).map((t) => `<label class="chip"><input type="checkbox" name="tam" value="${t}" class="visually-hidden"><span>${t}</span></label>`).join('')}</div></fieldset>` +
-      `<div class="row"><button class="btn btn--primary">${icon('plus', 16)} Criar numerações</button></div></form></section>` : '');
+      campo('Saldo inicial por variação', '<input name="saldo" type="number" min="0" max="1000000" value="0" required>') + campo('Prefixo do SKU', `<input name="prefixo" required maxlength="100" value="${esc(p.slug.toUpperCase().slice(0, 40))}">`, 'SKU final: PREFIXO-COR-NUMERAÇÃO') + '</div>' +
+      `<fieldset class="fieldset"><legend>Séries / tamanhos</legend><div class="chips">${tamanhosDe(p).map((t) => `<label class="chip"><input type="checkbox" name="tam" value="${t}" class="visually-hidden"><span>${t}</span></label>`).join('')}</div></fieldset>` +
+      `<div class="row"><button class="btn btn--primary">${icon('plus', 16)} Criar variações</button></div></form></section>` : '');
   avisoConferencia(painel.querySelector('[data-conferencia]'), p, ctx, marcar);
   const campoDe = (i, c) => painel.querySelector(`[data-i="${i}"][data-campo="${c}"]`), salvar = painel.querySelector('[data-salvar]');
   const valor = (i) => {
@@ -212,7 +216,7 @@ async function abaSkus(painel, p, ctx, d, marcar) {
     campoDe(i, 'saldo').disabled = n.ilimitado;
     return mPreco || mModo || mSaldo ? { v, n } : null;
   }).filter(Boolean);
-  const upd = () => { const n = mudancas().length; if (salvar) { salvar.disabled = !n; painel.querySelector('[data-resumo]').textContent = n ? n + ' numeração(ões) alterada(s)' : ''; } };
+  const upd = () => { const n = mudancas().length; if (salvar) { salvar.disabled = !n; painel.querySelector('[data-resumo]').textContent = n ? n + ' variação(ões) alterada(s)' : ''; } };
   for (const el of painel.querySelectorAll('[data-campo]')) { el.oninput = upd; el.onchange = upd; }
   const lotePreco = painel.querySelector('[data-aplicar-preco]');
   if (lotePreco) {
@@ -239,18 +243,18 @@ async function abaSkus(painel, p, ctx, d, marcar) {
   if (salvar) salvar.onclick = () => carregando(salvar, async () => {
     const m = mudancas();
     const ruim = m.find(({ v, n }) => !n.preco || (!n.ilimitado && (!Number.isInteger(n.saldo) || n.saldo < (Number(v.reservado) || 0) || n.saldo > 1000000)));
-    if (ruim) return ctx.falha(Error(`Confira a numeração ${ruim.v.tamanho}: preço (ex.: 199,90) e saldo inteiro, não abaixo do reservado.`));
+    if (ruim) return ctx.falha(Error(`Confira a variação ${ruim.v.tamanho}: preço (ex.: 199,90) e saldo inteiro, não abaixo do reservado.`));
     const itens = m.map(({ v, n }) => ({ sku: v.sku, preco_centavos: String(n.preco), ilimitado: n.ilimitado, saldo: n.ilimitado ? null : String(n.saldo), preco_anterior: v.preco, ilimitado_anterior: v.ilimitado, saldo_anterior: v.saldo ?? null }));
     try {
       const total = await ctx.request('/rest/v1/rpc/sc_estoque_produto', { acao: 'salvar', dados: { slug: p.slug, itens } });
-      marcar(); ctx.aviso(total + ' numeração(ões) atualizada(s).'); d.sujo = null; d.proteger(null); abaSkus(painel, p, ctx, d, marcar);
+      marcar(); ctx.aviso(total + ' variação(ões) atualizada(s).'); d.sujo = null; d.proteger(null); abaSkus(painel, p, ctx, d, marcar);
     } catch (e) {
       if (!/sc_estoque_produto|PGRST202|could not find the function/i.test(e.message)) return ctx.falha(e);
-      // Sem a migração 027: só dá para salvar numerações que já têm estoque controlado e continuam assim.
-      if (m.some(({ v, n }) => v.ilimitado || n.ilimitado)) return ctx.falha(Error('Para mudar preço ou estoque de numerações sob encomenda, rode a migração 027_preco_estoque_produto.sql no SQL Editor do Supabase.'));
+      // Sem a migração 027: só dá para salvar variações que já têm estoque controlado e continuam assim.
+      if (m.some(({ v, n }) => v.ilimitado || n.ilimitado)) return ctx.falha(Error('Para mudar preço ou estoque de variações sob encomenda, rode a migração 027_preco_estoque_produto.sql no SQL Editor do Supabase.'));
       try {
         const n = await ctx.operacao('importar_saldos', { itens: m.map(({ v, n }) => ({ sku: v.sku, preco_centavos: n.preco, saldo: n.saldo, preco_anterior: v.preco, saldo_anterior: v.saldo ?? 0 })) });
-        marcar(); ctx.aviso(n + ' numeração(ões) atualizada(s).'); d.sujo = null; d.proteger(null); abaSkus(painel, p, ctx, d, marcar);
+        marcar(); ctx.aviso(n + ' variação(ões) atualizada(s).'); d.sujo = null; d.proteger(null); abaSkus(painel, p, ctx, d, marcar);
       } catch (e2) { ctx.falha(e2); }
     }
   });
@@ -259,7 +263,7 @@ async function abaSkus(painel, p, ctx, d, marcar) {
     for (const c of lote.querySelectorAll('.chip input')) c.onchange = () => c.parentElement.setAttribute('aria-pressed', String(c.checked));
     lote.onsubmit = (e) => { e.preventDefault(); carregando(lote.querySelector('.btn--primary'), async () => {
       const f = Object.fromEntries(new FormData(lote)), tams = [...lote.querySelectorAll('[name=tam]:checked')].map((c) => c.value), centavos = reais(f.preco);
-      if (!tams.length) return ctx.falha(Error('Marque ao menos uma numeração.'));
+      if (!tams.length) return ctx.falha(Error('Marque ao menos uma variação.'));
       if (!centavos) return ctx.falha(Error('Informe um preço válido, ex.: 199,90.'));
       const existentes = new Set(lista.map((v) => v.tamanho + '|' + v.cor.toLowerCase()));
       const novos = tams.filter((t) => !existentes.has(t + '|' + f.cor.trim().toLowerCase()));
@@ -269,7 +273,7 @@ async function abaSkus(painel, p, ctx, d, marcar) {
           await ctx.rpc('criar_variante', { slug: p.slug, sku: [f.prefixo, slugify(f.cor).toUpperCase(), t].join('-').replace(/-+/g, '-').slice(0, 128), tamanho: t, cor: f.cor.trim(), centavos: String(centavos), saldo: String(Number(f.saldo) || 0) });
           feitos++;
         }
-        marcar(); ctx.aviso(feitos + ' numeração(ões) criada(s).' + (novos.length < tams.length ? ' As que já existiam foram ignoradas.' : ''));
+        marcar(); ctx.aviso(feitos + ' variação(ões) criada(s).' + (novos.length < tams.length ? ' As que já existiam foram ignoradas.' : ''));
       } catch (err) { ctx.falha(Error((feitos ? feitos + ' criada(s); ' : '') + (/duplicate|unique/i.test(err.message) ? 'SKU já existe. Mude o prefixo.' : err.message))); }
       abaSkus(painel, p, ctx, d, marcar);
     }); };
@@ -511,9 +515,11 @@ async function abaPublicacao(painel, p, ctx, d, marcar) {
   if (!painel.isConnected) return;
   painel.innerHTML = '<div class="stack mt-2">' +
     (avisos.length ? `<div class="notice notice--warning">${icon('alert', 18)}<div><b>Confira antes de publicar</b><ul class="pub-avisos">${avisos.map((a) => `<li>${esc(a.texto)}</li>`).join('')}</ul></div></div>` : '') +
-    `<div class="notice ${p.publicacao ? 'notice--success' : ''}">${icon(p.publicacao ? 'check' : 'info', 18)}<div><b>${p.publicacao ? 'Publicado na loja' : 'Rascunho: não aparece na loja'}</b><br>${p.publicacao ? 'Desde ' + esc(new Date(p.publicacao).toLocaleString('pt-BR')) + '.' : 'Para publicar, o produto precisa de ao menos uma numeração ativa.'}</div></div>` +
+    `<div class="notice ${p.publicacao ? 'notice--success' : ''}">${icon(p.publicacao ? 'check' : 'info', 18)}<div><b>${p.publicacao ? 'Publicado na loja' : 'Rascunho: não aparece na loja'}</b><br>${p.publicacao ? 'Desde ' + esc(new Date(p.publicacao).toLocaleString('pt-BR')) + '.' : 'Para publicar, o produto precisa de ao menos uma variação ativa.'}</div></div>` +
     '<div class="row">' + (pode ? `<button type="button" class="btn ${p.publicacao ? 'btn--danger-ghost' : 'btn--success'}" data-pub>${icon(p.publicacao ? 'eyeoff' : 'eye', 16)} ${p.publicacao ? 'Retirar da loja' : 'Publicar na loja'}</button>` : '<p class="muted">Seu perfil não pode publicar ou retirar produtos.</p>') +
-    (p.publicacao ? `<a class="btn btn--secondary" href="${esc(ctx.loja + '/produto/' + p.slug)}" target="_blank" rel="noopener">${icon('external', 16)} Ver na loja</a>` : '') + '</div></div>';
+    (p.publicacao ? `<a class="btn btn--secondary" href="${esc(ctx.loja + '/produto/' + p.slug)}" target="_blank" rel="noopener">${icon('external', 16)} Ver na loja</a>` : '') + '</div>' +
+    '<div data-bump></div></div>';
+  caixaOrderBump(painel.querySelector('[data-bump]'), p, ctx, pode);
   const b = painel.querySelector('[data-pub]');
   if (b) b.onclick = async () => {
     if (p.publicacao && !(await confirmar({ titulo: 'Retirar da loja?', texto: 'O produto deixa de aparecer na vitrine e na busca. Pedidos existentes não mudam.', ok: 'Retirar', perigo: true }))) return;
@@ -529,18 +535,40 @@ async function abaPublicacao(painel, p, ctx, d, marcar) {
   };
 }
 
+/**
+ * Order bump do checkout (migração 063): o produto oferecido na finalização com uma caixa de marcar
+ * (as etiquetas com o nome da criança). Um por vez; só aparece na loja publicado e com preço.
+ */
+async function caixaOrderBump(alvo, p, ctx, pode) {
+  const rpc = (acao) => ctx.request('/rest/v1/rpc/sc_order_bump', { acao, produto: p.slug });
+  let atual;
+  try { atual = await rpc('ver'); } catch { return; } // sem a migração 063: a caixa não aparece
+  if (!alvo.isConnected) return;
+  const este = atual?.produto === p.slug;
+  const falta = este && (!atual.publicado ? 'publique o produto' : !atual.preco ? 'cadastre uma variação com preço' : '');
+  alvo.innerHTML = `<section class="card"><div class="card-body"><b>${icon('tag', 16)} Oferta no checkout (order bump)</b>` +
+    `<p class="muted">${este ? (falta ? `Ligado, mas ainda não aparece na loja: ${falta}.` : 'Ligado: aparece como caixa de marcar na finalização da compra.')
+      : atual ? `Hoje a oferta é "${esc(atual.nome)}". Ligar aqui troca a oferta.` : 'Nenhum produto é oferecido no checkout.'}</p>` +
+    (pode ? `<button type="button" class="btn btn--secondary" data-bump-go>${este ? 'Desligar oferta' : 'Oferecer no checkout'}</button>` : '') + '</div></section>';
+  const go = alvo.querySelector('[data-bump-go]');
+  if (go) go.onclick = () => carregando(go, async () => {
+    try { await rpc(este ? 'desligar' : 'ligar'); ctx.aviso(este ? 'Oferta desligada.' : 'Produto oferecido no checkout.'); caixaOrderBump(alvo, p, ctx, pode); }
+    catch (e) { ctx.falha(e); }
+  });
+}
+
 /* ------------------------------------------------------------ Produtos e SKUs (lista por SKU, edição rápida) */
 let skuBusca = '', skuPagina = 0;
 export async function skus(box, ctx) {
   const data = await ctx.rpc('catalogo', { pagina: skuPagina, busca: skuBusca });
   if (!ctx.ativo()) return;
-  box.innerHTML = cabecalho('Produtos e SKUs', 'Cada linha é uma numeração vendável. Edite nome, cor e estoque de um SKU específico.') +
+  box.innerHTML = cabecalho('Produtos e SKUs', 'Cada linha é uma variação vendável. Edite nome, cor e estoque de um SKU específico.') +
     `<section class="card"><form class="toolbar" data-busca><label class="search">${icon('search', 18)}<input name="busca" type="search" maxlength="100" placeholder="Buscar nome ou SKU" value="${esc(skuBusca)}" aria-label="Buscar SKU"></label><button class="btn btn--primary">Buscar</button></form>` +
     `<div data-tabela></div>${paginacao(skuPagina, data.length)}</section>`;
   tabelaViva(box.querySelector('[data-tabela]'), [
     { chave: 'sku', titulo: 'SKU', classe: 'cell-first', html: (r) => `<span class="mono">${esc(r.sku)}</span>` },
     { chave: 'nome', titulo: 'Produto', html: (r) => `<b>${esc(r.nome)}</b>` },
-    { chave: 'tamanho', titulo: 'Numeração', valor: (r) => Number(r.tamanho) || r.tamanho, html: (r) => 'BR ' + esc(r.tamanho) },
+    { chave: 'tamanho', titulo: 'Série / tamanho', valor: (r) => Number(r.tamanho) || r.tamanho, html: (r) => esc(r.tamanho) },
     { chave: 'cor', titulo: 'Cor' },
     { chave: 'estoque', titulo: 'Estoque', classe: 'num', valor: (r) => (r.ilimitado ? 1e9 : Number(r.estoque ?? 0)), html: (r) => (r.ilimitado ? badge('Ilimitado', 'info') : `<b>${esc(num(r.estoque))}</b>${r.reservado ? `<small class="muted"> (${esc(r.reservado)} reservado)</small>` : ''}`) },
     { chave: 'acao', titulo: '', sort: false, classe: 'actions-col', html: () => `<span class="btn btn--secondary btn--sm">${icon('edit', 14)} Editar</span>` },
@@ -551,7 +579,7 @@ export async function skus(box, ctx) {
   for (const b of box.querySelectorAll('[data-page]')) b.onclick = () => { skuPagina = Math.max(0, skuPagina + Number(b.dataset.page)); ctx.recarregar(); };
 }
 function editarSku(r, ctx) {
-  const d = painelLateral({ titulo: 'Editar SKU', subtitulo: `<span class="mono">${esc(r.sku)}</span> · BR ${esc(r.tamanho)}`, largura: 'md', modal: true });
+  const d = painelLateral({ titulo: 'Editar SKU', subtitulo: `<span class="mono">${esc(r.sku)}</span> · ${esc(r.tamanho)}`, largura: 'md', modal: true });
   d.corpo.innerHTML = '<form class="form">' + campo('Nome do produto', `<input name="nome" required maxlength="150" value="${esc(r.nome)}">`, 'Altera o nome do produto inteiro.') +
     campo('Cor da variante', `<input name="cor" required maxlength="150" value="${esc(r.cor)}">`) +
     (r.ilimitado ? '<p class="muted">Estoque ilimitado.</p>' : campo('Estoque total', `<input name="estoque" type="number" required min="${esc(r.reservado ?? 0)}" max="1000000" value="${esc(r.estoque)}">`, (r.reservado ?? 0) + ' unidade(s) reservada(s) em pedidos aguardando pagamento.')) +

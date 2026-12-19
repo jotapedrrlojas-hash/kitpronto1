@@ -5,14 +5,10 @@
 
 export const IMAGEM = /\.(jpe?g|png|webp)$/i;
 export const MAX_FOTOS = 16;
-export const CATEGORIAS_CHUTEIRA = [['campo', 'Campo'], ['society', 'Society'], ['futsal', 'Futsal'], ['trava-mista', 'Trava mista']];
-/** Todas as categorias da importação, por departamento (o tamanho criado depende do tipo: ver migração 042). */
+/** Categorias da loja, por departamento (a variação criada depende do tipo: ver migração 063). */
 export const CATEGORIAS_IMPORTACAO = [
-  ['Chuteiras (32 ao 46)', [...CATEGORIAS_CHUTEIRA, ['infantil', 'Infantil']]],
-  ['Bolas (tamanho único)', [['bola-campo', 'Bola de campo'], ['bola-society', 'Bola de society'], ['bola-futsal', 'Bola de futsal'], ['bola-treino', 'Bola de treino']]],
-  ['Luvas (5 ao 12)', [['luvas-goleiro', 'Luvas de goleiro']]],
-  ['Camisas (P ao XGG)', [['camisas', 'Camisas']]],
-  ['Outros (tamanho único)', [['acessorios', 'Acessórios'], ['bolsas-mochilas', 'Bolsas e mochilas'], ['garrafas-hidratacao', 'Garrafas e hidratação']]],
+  ['Kits escolares (por série)', [['kits-escolares', 'Kits escolares']]],
+  ['Complementos (tamanho único)', [['complementos', 'Complementos']]],
 ];
 /** <option>s agrupados por departamento para os seletores de categoria. */
 export const opcoesCategoria = (atual = '', esc = (x) => x) => CATEGORIAS_IMPORTACAO.map(([grupo, cats]) =>

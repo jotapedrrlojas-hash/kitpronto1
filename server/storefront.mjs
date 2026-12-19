@@ -717,7 +717,7 @@ function product(p, base, ui = {}, related = [], { perks = [], reviews = null, p
       `<div class="pdp-head"><p class="eyebrow">${premium ? `<a class="badge badge--premium" href="${collectionLink('premium')}">Premium</a> ` : ''}${esc([p.brand_name, p.category_name].filter(Boolean).join(' · '))}</p>` +
       `<button type="button" class="pdp-fav" data-fav="${esc(p.slug)}" data-fav-name="${esc(p.product_name)}" aria-pressed="false" hidden>${icon('heart', 18)}<span>Salvar nos favoritos</span></button></div><h1 class="pdp-title">${esc(p.product_name)}</h1>` +
       (reviews?.count ? `<a class="pdp-rating" href="#avaliacoes">${stars(reviews.avg, { size: 16 })}<span>${esc(String(reviews.avg).replace('.', ','))} · ${reviews.count} ${reviews.count === 1 ? 'avaliação' : 'avaliações'}</span></a>` : '<a class="pdp-rating pdp-rating--none" href="#avaliacoes">Ainda sem avaliações · avaliar</a>') +
-      (color.length === 1 ? `<p class="product-color">Cor: <strong>${esc(color[0])}</strong></p>` : '') +
+      (color.length === 1 && color[0] !== 'Única' ? `<p class="product-color">Cor: <strong>${esc(color[0])}</strong></p>` : '') +
       colorSwatches(colors, p.slug, base) +
       priceBlock +
       campaignBlock(campaigns, lowest, footwear) +

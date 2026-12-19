@@ -22,7 +22,9 @@ export function contatoHtml(c) {
   return `<dl class="dl"><dt>Nome</dt><dd>${esc(c.nome || '—')}</dd>` +
     `<dt>E-mail</dt><dd>${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : '—'}</dd>` +
     `<dt>Telefone</dt><dd>${esc(fone(c.telefone))}${w ? ` · <a href="https://wa.me/${w}" target="_blank" rel="noopener">WhatsApp</a>` : ''}</dd>` +
-    (c.endereco !== undefined ? `<dt>Entrega</dt><dd>${enderecoHtml(c.endereco)}</dd>` : '') + '</dl>';
+    (c.endereco !== undefined ? `<dt>Entrega</dt><dd>${enderecoHtml(c.endereco)}</dd>` : '') +
+    // Nome da criança (migração 063): dado de menor, só para separar o pedido e imprimir as etiquetas.
+    (c.crianca ? `<dt>Criança</dt><dd>${esc(c.crianca)} <small class="muted">(etiquetas)</small></dd>` : '') + '</dl>';
 }
 
 const copiar = async (texto, ctx) => { try { await navigator.clipboard.writeText(texto); ctx.aviso('Copiado.'); } catch { ctx.falha(Error('Não foi possível copiar. Selecione o texto e copie manualmente.')); } };

@@ -1338,3 +1338,57 @@ test('Pix MP: notificação repetida e consultas repetidas não duplicam confirm
   assert.deepEqual([inv.on_hand, inv.reserved], [4, 0], 'stock consumed exactly once');
   assert.equal((await p.s.db.query("SELECT count(*)::int AS n FROM sports.stock_reservations WHERE order_id = $1 AND state = 'consumed'", [p.orderId])).rows[0].n, 1);
 });
+
+test('order bump: etiquetas entram no pedido só quando marcadas, com preço do banco e nome da criança', async (t) => {
+  const s = await setup();
+  t.after(s.close);
+  // Colunas da migração 063 (este teste usa a base mínima do checkout).
+  await s.db.exec(`ALTER TABLE sports.products ADD COLUMN IF NOT EXISTS order_bump boolean NOT NULL DEFAULT false;
+    ALTER TABLE sports.order_private_details ADD COLUMN IF NOT EXISTS child_name text;
+    INSERT INTO sports.products (category_id, slug, name, published_at, order_bump)
+      SELECT id, 'etiquetas-nome-crianca', 'Etiquetas com o nome da criança', now() - interval '1 day', true FROM sports.categories;`);
+  await s.request('/carrinho/adicionar', { method: 'POST', form: { slug: 'campo-teste', variante: '40|Preta, branca' } });
+
+  // Sem preço (sem variante), a oferta não aparece; o nome da criança é opcional.
+  let page = await s.request('/finalizar');
+  assert.doesNotMatch(page.html, /name="etiquetas"/);
+  assert.match(page.html, /name="crianca"/);
+
+  await s.db.exec(`INSERT INTO sports.variants (product_id, sku, size_label, color_label, price_cents, unlimited_stock)
+    SELECT id, 'ETQ-UNICO', 'Único', 'Única', 2490, true FROM sports.products WHERE slug = 'etiquetas-nome-crianca';`);
+  page = await s.request('/finalizar');
+  assert.match(page.html, /<input type="checkbox" name="etiquetas" data-bump data-cents="2490">/);
+  assert.match(page.html, /\+ R\$\s?24,90/);
+  const tentativa = /name="tentativa" value="([^"]+)"/.exec(page.html)[1];
+  const validade = /name="validade" value="([^"]+)"/.exec(page.html)[1];
+  const buyer = { tentativa, validade, nome: 'Cliente Teste', email: 'cliente@example.test', telefone: '(11) 90000-0000', cpf,
+    cep: '01001-000', rua: 'Praça da Sé', numero: '1', bairro: 'Sé', cidade: 'São Paulo', uf: 'SP', aceite: 'on', frete: 'expresso' };
+
+  // Etiquetas marcadas sem o nome: volta com o aviso, a caixa continua marcada e o resumo não muda.
+  const semNome = await s.request('/finalizar', { method: 'POST', form: { ...buyer, etiquetas: 'on' } });
+  assert.equal(semNome.res.status, 422);
+  assert.match(semNome.html, /Escreva o nome da criança para as etiquetas/);
+  assert.match(semNome.html, /name="etiquetas" data-bump data-cents="2490" checked/);
+  assert.equal(s.paradise.calls.length, 0);
+
+  // Preço adulterado no formulário não vale: o servidor usa o preço do banco.
+  const done = await s.request('/finalizar', { method: 'POST', form: { ...buyer, etiquetas: 'on', crianca: '  Ana Clara  ', 'data-cents': '1' } });
+  assert.equal(done.res.status, 303);
+  const orderId = done.res.headers.get('location').split('/').pop();
+  const { rows: itens } = await s.db.query('SELECT sku_snapshot, size_snapshot, unit_price_cents, quantity FROM sports.order_items WHERE order_id = $1 ORDER BY sku_snapshot', [orderId]);
+  assert.deepEqual(itens.map((i) => [i.sku_snapshot, i.unit_price_cents, i.quantity]), [['ETQ-UNICO', 2490, 1], ['SC-campo-teste-40', 14900, 1]]);
+  const create = s.paradise.calls.find((c) => c.path === '/api/v1/transaction');
+  assert.equal(create.body.amount, 14900 + 2490 + 3000, 'produto + etiquetas + expresso');
+  const { rows: [d] } = await s.db.query('SELECT child_name FROM sports.order_private_details WHERE order_id = $1', [orderId]);
+  assert.equal(d.child_name, 'Ana Clara');
+
+  // Sem marcar, o pedido sai só com o carrinho (e sem nome da criança quando não informado).
+  await s.request('/carrinho/adicionar', { method: 'POST', form: { slug: 'campo-teste', variante: '41|Preta, branca' } });
+  page = await s.request('/finalizar');
+  const outro = await s.request('/finalizar', { method: 'POST', form: { ...buyer, tentativa: /name="tentativa" value="([^"]+)"/.exec(page.html)[1], validade: /name="validade" value="([^"]+)"/.exec(page.html)[1] } });
+  const outroId = outro.res.headers.get('location').split('/').pop();
+  const { rows: so } = await s.db.query('SELECT sku_snapshot FROM sports.order_items WHERE order_id = $1', [outroId]);
+  assert.deepEqual(so.map((i) => i.sku_snapshot), ['SC-campo-teste-41']);
+  const { rows: [d2] } = await s.db.query('SELECT child_name FROM sports.order_private_details WHERE order_id = $1', [outroId]);
+  assert.equal(d2.child_name, null);
+});
