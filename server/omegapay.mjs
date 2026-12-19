@@ -20,6 +20,7 @@ import { timingSafeEqual, createHash } from 'node:crypto';
 import express from 'express';
 import QRCode from 'qrcode';
 import { providerDetail } from './paradise.mjs';
+import { site } from './store-config.mjs';
 
 /** Valor máximo que a OmegaPay aceita por cobrança Pix nesta conta (R$ 200,00). */
 export const OMEGAPAY_MAX_CENTS = 200_00;
@@ -77,7 +78,7 @@ export function buildReceiveBody({ amountCents, reference, customer, callbackUrl
     identifier: reference,
     amount: reais(amountCents),
     client: { name, email, phone, document },
-    metadata: { provider: 'SportsChuteiras', orderId: reference },
+    metadata: { provider: `${site.name}`, orderId: reference },
   };
   // Itens + frete só são enviados quando somam exatamente o total (regra do gateway).
   if (Array.isArray(items) && items.length && Number.isSafeInteger(shippingCents)) {

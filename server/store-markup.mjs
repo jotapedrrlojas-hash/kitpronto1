@@ -122,10 +122,10 @@ export function imageFor(row, base, { eager = false, local = false, sizes, class
 /** Marca: logo oficial (selo azul com o "S") + nome por extenso, legível em qualquer tamanho. Arquivo servido pela própria loja. */
 const mark = '<img class="brand-mark" src="/assets/logo-96.webp" width="40" height="40" alt="" decoding="async">';
 /** Logo oficial em tamanho grande (rodapé). */
-export const brandBadge = (size = 120) => `<img class="brand-badge" src="/assets/logo-320.webp" width="${size}" height="${size}" alt="SportsChuteiras" loading="lazy" decoding="async">`;
+export const brandBadge = (size = 120) => `<img class="brand-badge" src="/assets/logo-320.webp" width="${size}" height="${size}" alt="${site.name}" loading="lazy" decoding="async">`;
 
 export const brandLockup = () =>
-  '<a class="brand" href="/" aria-label="SportsChuteiras: página inicial">' + mark +
+  `<a class="brand" href="/" aria-label="${site.name}: página inicial">` + mark +
   '<span class="brand-text">SPORTS<em>CHUTEIRAS</em></span></a>';
 
 /** Estrelas (meia estrela arredondada para baixo). Sempre com texto acessível. */
@@ -324,7 +324,7 @@ const consentBanner = () => needsConsent ? `<div class="consent" role="dialog" a
  * Texto que a pessoa aceita no formulário. É gravado junto com o aceite de e-mail (migração 059) como prova do que foi
  * mostrado: ao mudar a frase do formulário, mude aqui.
  */
-export const LEAD_CONSENT_TEXT = 'Autorizo a SportsChuteiras a me enviar ofertas por e-mail ou WhatsApp. Veja a Política de Privacidade.';
+export const LEAD_CONSENT_TEXT = `Autorizo a ${site.name} a me enviar ofertas por e-mail ou WhatsApp. Veja a Política de Privacidade.`;
 
 /**
  * Lugares do botão "Entrar no canal" (rodapé, depois do cadastro e pedido pago). O link vem do painel, então send() em
@@ -336,14 +336,14 @@ export function aplicarCanal(html, href) {
   const blocos = href ? {
     rodape: canalBotao(href, 'button--outline-light'),
     cadastro: `<div class="lead-canal"><p>Quer ver as novidades primeiro? Siga também o nosso canal.</p>${canalBotao(href, 'button--primary')}</div>`,
-    pedido: `<div class="after-card after-card--canal"><h2>${icon('whatsapp', 20)} Canal SportsChuteiras</h2><p>Lançamentos e ofertas direto no seu WhatsApp.</p><p>${canalBotao(href, 'button--ghost')}</p></div>`,
+    pedido: `<div class="after-card after-card--canal"><h2>${icon('whatsapp', 20)} Canal ${site.name}</h2><p>Lançamentos e ofertas direto no seu WhatsApp.</p><p>${canalBotao(href, 'button--ghost')}</p></div>`,
   } : {};
   return Object.entries(CANAL_MARCADOR).reduce((s, [k, marca]) => s.replaceAll(marca, () => blocos[k] ?? ''), html);
 }
 
 /** Cadastro sem login para receber lançamentos e ofertas (migração 031; POST /leads, funciona sem JavaScript). */
 export const leadForm = (origem = 'rodape') => `<section class="lead-band" id="receba-ofertas" aria-labelledby="lead-title"><div class="wrap lead-inner">
-    <div class="lead-copy"><p class="lead-kicker">Clube SportsChuteiras</p><h2 id="lead-title">Lançamentos e ofertas antes de todo mundo</h2>
+    <div class="lead-copy"><p class="lead-kicker">Clube ${site.name}</p><h2 id="lead-title">Lançamentos e ofertas antes de todo mundo</h2>
       <p>Cadastre seu e-mail ou WhatsApp e receba novidades, reposição de numerações e cupons exclusivos. Sem spam: saia quando quiser.</p>${CANAL_MARCADOR.rodape}</div>
     <form class="lead-form" method="post" action="/leads" data-lead-form novalidate>
       <input type="hidden" name="origem" value="${esc(origem)}"><input type="hidden" name="pagina" value="" data-lead-pagina>
@@ -376,7 +376,7 @@ export const whatsPopup = () => `<dialog class="wpop" data-wpop aria-labelledby=
         <label class="wpop-field"><span>Seu WhatsApp</span><input name="whatsapp" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" placeholder="(11) 91234-5678" required></label>
         <p class="wpop-msg" role="alert" data-wpop-msg></p>
         <button class="button button--buy button--lg" type="submit">Quero meu desconto</button>
-        <p class="wpop-legal">Ao enviar, você aceita receber o cupom e ofertas da SportsChuteiras no WhatsApp. Saia quando quiser. <a href="/privacidade">Privacidade</a></p>
+        <p class="wpop-legal">Ao enviar, você aceita receber o cupom e ofertas da ${site.name} no WhatsApp. Saia quando quiser. <a href="/privacidade">Privacidade</a></p>
       </form>
     </div>
     <div class="wpop-step" data-wpop-ok-step hidden>
@@ -421,12 +421,12 @@ export function siteFooter({ preview = false, cart = true, menu = null } = {}) {
       <strong>Pagamento</strong>
       ${paymentBadges()}
       <p>Prazo de entrega: ${esc(site.deliveryEstimate)} após a confirmação do pagamento.</p>
-      <p>${esc(site.support.hours)}.</p>
+      ${site.support.hours ? `<p>${esc(site.support.hours)}.</p>` : ''}
       ${preview ? '<details class="local-stats"><summary>Preferências de medição</summary><label><input type="checkbox" data-local-stats> Permitir contagem de navegação neste navegador</label><p>Guarda somente totais por ação neste dispositivo. Desmarque para apagar.</p></details>' : ''}
     </div>
   </div>
   <div class="footnote">
-    <span>© ${new Date().getFullYear()} SportsChuteiras${company.length ? ' · ' + esc(company.join(' · ')) : ''}</span>
+    <span>© ${new Date().getFullYear()} ${site.name}${company.length ? ' · ' + esc(company.join(' · ')) : ''}</span>
     ${preview ? '<span class="dev-flag" title="Visível apenas no ambiente local de desenvolvimento">Ambiente local · pagamento simulado</span>' : ''}
     <span><a href="/sobre">Sobre a loja</a> · <a href="/cookies" data-cookie-preferences>Preferências de cookies</a></span>
   </div>
@@ -456,7 +456,7 @@ ${preview || robots ? `<meta name="robots" content="${esc(robots ?? 'noindex,nof
 <body${bodyClass ? ` class="${esc(bodyClass)}"` : ''}${analyticsEvent ? ` data-analytics-event="${esc(analyticsEvent.name)}" data-analytics-payload="${esc(JSON.stringify(analyticsEvent.payload ?? {}))}"` : ''}><a class="skip" href="#conteudo">Ir para o conteúdo</a>
 ${minimal ? `<header class="site-head site-head--minimal"><div class="wrap head">${brandLockup()}<p class="secure-flag">${icon('lock', 16)} Compra segura</p></div></header>` : siteHeader({ cart, preview, active, topbar, menu })}
 <main id="conteudo" tabindex="-1">${body}</main>
-${minimal ? `<footer class="foot foot--minimal"><div class="wrap footnote"><span>© ${new Date().getFullYear()} SportsChuteiras</span><span><a href="/trocas-e-devolucoes">Trocas</a> · <a href="/privacidade">Privacidade</a> · <a href="/termos">Termos</a> · <a href="/contato">Atendimento</a></span></div></footer>` : siteFooter({ preview, cart: Boolean(cart), menu })}
+${minimal ? `<footer class="foot foot--minimal"><div class="wrap footnote"><span>© ${new Date().getFullYear()} ${site.name}</span><span><a href="/trocas-e-devolucoes">Trocas</a> · <a href="/privacidade">Privacidade</a> · <a href="/termos">Termos</a> · <a href="/contato">Atendimento</a></span></div></footer>` : siteFooter({ preview, cart: Boolean(cart), menu })}
 ${whatsappButton(whatsappContext)}
 ${cart?.drawer ? drawer : ''}
 <div class="toast" role="status" aria-live="polite" data-toast hidden></div>
@@ -536,7 +536,7 @@ export function cardColor(p) {
 export const cardSkeletons = (n = 4) => Array.from({ length: n }, () => '<div class="card card--skeleton" aria-hidden="true"><div class="card-media"></div><div class="card-body"><span></span><span></span><span></span></div></div>').join('');
 
 export function guideBody(cards) {
-  return '<section class="guide-hero"><div class="wrap"><p class="kicker">Guia SportsChuteiras</p>' +
+  return `<section class="guide-hero"><div class="wrap"><p class="kicker">Guia ${site.name}</p>` +
     '<h1 class="display">A CHUTEIRA CERTA<br><span>PRO SEU JOGO.</span></h1>' +
     '<p class="lede">Comece pelo piso em que você joga. Depois, acerte a numeração.</p></div></section>' +
     `<section class="wrap section"><div class="sec-head"><div><p class="kicker">Passo 1</p><h2>Escolha pelo piso</h2></div></div><div class="categories">${cards}</div></section>` +
@@ -563,9 +563,9 @@ export function benefitsBar() {
     ['box', 'Entrega acompanhada', 'Consulte cada etapa do pedido', '/rastrear-pedido'],
     ['lock', 'Compra segura', cardPayments ? 'Pix ou cartão, com confirmação automática' : 'Pix com confirmação automática do banco', '/termos'],
     ['swap', 'Trocas e devoluções', '7 dias de arrependimento, conforme o CDC', '/trocas-e-devolucoes'],
-    ['chat', 'Atendimento', site.support.hours, '/contato'],
+    ['chat', 'Atendimento', site.support.hours || 'Fale com a gente', '/contato'],
   ];
-  return `<section class="benefits" aria-label="Por que comprar na SportsChuteiras"><div class="wrap"><ul>${items.map(([ic, title, text, href]) =>
+  return `<section class="benefits" aria-label="Por que comprar na ${site.name}"><div class="wrap"><ul>${items.map(([ic, title, text, href]) =>
     `<li><a href="${href}">${icon(ic, 24)}<span><b>${esc(title)}</b><small>${esc(text)}</small></span></a></li>`).join('')}</ul></div></section>`;
 }
 
@@ -591,7 +591,7 @@ export function trustGrid(c = {}) {
     ['truck', 'Entrega para todo o Brasil', `Prazo de ${site.deliveryEstimate} após a confirmação do pagamento.`, '/entrega'],
     ['box', 'Pedido acompanhado', 'Consulte as etapas registradas do seu pedido na página de rastreio.', '/rastrear-pedido'],
     ['swap', 'Trocas e devoluções', 'Arrependimento em até 7 dias do recebimento, conforme o CDC.', '/trocas-e-devolucoes'],
-    ['chat', 'Atendimento', `${site.support.hours}.`, '/contato'],
+    ['chat', 'Atendimento', site.support.hours ? `${site.support.hours}.` : 'Fale com a gente pelos canais da página de contato.', '/contato'],
     ['shield', 'Compra segura', 'Preço e estoque conferidos no servidor; pagamento processado ' + (cardPayments ? `pelo provedor Pix ou pelo ${cardProviderName} (cartão).` : 'pelo provedor Pix.'), '/termos'],
   ];
   return `<section class="wrap section trust" aria-labelledby="trust-title"><div class="sec-head"><div><p class="kicker">${esc(c.kicker || 'Compre com tranquilidade')}</p><h2 id="trust-title">${esc(c.title || 'Do clique ao gramado')}</h2>${c.text ? `<p class="sec-lede">${esc(c.text)}</p>` : ''}</div></div><ul class="trust-grid">${items.map(([ic, title, text, href]) =>

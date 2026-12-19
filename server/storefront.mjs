@@ -157,7 +157,7 @@ function premiumShelf(products, base, extra, c = {}) {
   if (!products.length) return '';
   return '<section class="premium-band" aria-labelledby="premium-title"><div class="wrap">' +
     `<div class="sec-head"><div><p class="kicker">${esc(c.kicker || 'Coleção')}</p><h2 id="premium-title" class="display">${c.title ? displayTitle(c.title) : 'CHUTEIRAS <span>PREMIUM.</span>'}</h2>` +
-    `<p class="premium-lede">${esc(c.text || 'Seleção de alto desempenho escolhida pela SportsChuteiras. Cada modelo mantém sua modalidade, numeração e estoque reais.')}</p></div>` +
+    `<p class="premium-lede">${esc(c.text || `Seleção de alto desempenho escolhida pela ${site.name}. Cada modelo mantém sua modalidade, numeração e estoque reais.`)}</p></div>` +
     `<a class="link-arrow" href="${collectionLink('premium')}">Ver coleção ${icon('arrow', 18)}</a></div>` +
     `<div class="products products--rail">${products.map((p) => productCard(p, base, { rating: extra.ratings?.[p.slug], promo: extra.promos?.[p.slug], tags: extra.tags?.[p.slug] })).join('')}</div></div></section>`;
 }
@@ -231,7 +231,7 @@ function reviewsSection(data, c = {}) {
     return '<section class="wrap section social-proof social-proof--invite" aria-labelledby="reviews-title"><div class="invite">' +
       `<div class="invite-stars" aria-hidden="true">${stars(5, { size: 22, label: false })}</div>` +
       `<p class="kicker">${esc(c.kicker || 'Avaliações de clientes')}</p><h2 id="reviews-title" class="display">${c.title ? displayTitle(c.title) : 'SUA OPINIÃO<br><span>ENTRA EM CAMPO.</span>'}</h2>` +
-      `<p>${esc(c.text || 'Estamos começando a reunir as avaliações de quem já joga com uma chuteira da SportsChuteiras. Comprou com a gente? Avalie na página do produto: compras conferidas pelo número do pedido recebem o selo de compra verificada.')}</p>` +
+      `<p>${esc(c.text || `Estamos começando a reunir as avaliações de quem já joga com uma chuteira da ${site.name}. Comprou com a gente? Avalie na página do produto: compras conferidas pelo número do pedido recebem o selo de compra verificada.`)}</p>` +
       '<a class="button button--primary" href="/catalogo">Encontrar meu modelo ' + icon('arrow') + '</a></div></section>';
   }
   const date = (d) => new Date(d).toLocaleDateString('pt-BR', { timeZone: 'UTC' });
@@ -303,7 +303,7 @@ function home({ settings, recent, bestSellers, offers, featured, heroPool = [], 
     description: `${site.slogan} Chuteiras de campo, society, futsal e trava mista com numeração do 32 ao 46.`,
     jsonLd: preview ? null : siteJsonLd(publicOrigin),
     robots: preview ? 'noindex,nofollow' : null,
-    whatsappContext: 'Olá! Vim pelo site da SportsChuteiras e gostaria de tirar uma dúvida.',
+    whatsappContext: `Olá! Vim pelo site da ${site.name} e gostaria de tirar uma dúvida.`,
     bodyClass: 'page-home',
     body: (preview ? '<p class="preview-flag">Pré-visualização do rascunho · não publicado</p>' : '') +
       (hero(settings.banners, heroProducts, base) || `<h1 class="visually-hidden">${esc(site.name)}: chuteiras de campo, society, futsal e trava mista</h1>`) + '<!--lembrete-carrinho-->' +
@@ -408,8 +408,8 @@ function catalog(f, data, meta, base, ui = {}, { ratings = {}, promos = {}, tags
   const activeNav = collection ? 'colecao-' + collection.slug : f.category || (f.department ? (view.dept?.categories.length > 1 ? f.department : f.department) : f.sale ? 'ofertas' : '');
   return layout({ cart: ui.cart, topbar, menu: ui.menu,
     title: view.seoTitle,
-    description: collection ? `${collection.name}: ${collection.description || 'seleção da SportsChuteiras'}`.slice(0, 160)
-      : story ? `Chuteiras de ${story.title.toLowerCase()} para ${story.surface.toLowerCase()}. ${story.text}` : view.footwear ? 'Chuteiras de campo, society, futsal e trava mista com filtros por marca, numeração e preço.' : `${title} na SportsChuteiras, com estoque real e pagamento via ${payMethodsText}.`,
+    description: collection ? `${collection.name}: ${collection.description || `seleção da ${site.name}`}`.slice(0, 160)
+      : story ? `Chuteiras de ${story.title.toLowerCase()} para ${story.surface.toLowerCase()}. ${story.text}` : view.footwear ? 'Chuteiras de campo, society, futsal e trava mista com filtros por marca, numeração e preço.' : `${title} na ${site.name}, com estoque real e pagamento via ${payMethodsText}.`,
     active: activeNav,
     bodyClass: 'page-catalog' + (premium ? ' page-premium' : ''),
     analyticsEvent: f.q ? { name: 'search', payload: { search_term: f.q, results: data.total } } : null,
@@ -512,7 +512,7 @@ function deliveryBox() {
       ? `<li>${icon('card')}<span><b>Formas de pagamento: Pix ou cartão de crédito</b>Confirmação automática; o pedido segue para separação. <a href="/termos">Como funciona</a></span></li>`
       : `<li>${icon('pix')}<span><b>Forma de pagamento: Pix</b>Aprovação automática pelo banco; o pedido segue para separação. <a href="/termos">Como funciona</a></span></li>`) +
     `<li>${icon('swap')}<span><b>Trocas e devoluções</b>7 dias de arrependimento após o recebimento (CDC). <a href="/trocas-e-devolucoes">Ver política</a></span></li>` +
-    `<li>${icon('chat')}<span><b>Atendimento</b>${esc(site.support.hours)}. <a href="/contato">Falar com a loja</a></span></li></ul></section>`;
+    `<li>${icon('chat')}<span><b>Atendimento</b>${site.support.hours ? esc(site.support.hours) + '. ' : ''}<a href="/contato">Falar com a loja</a></span></li></ul></section>`;
 }
 
 // De onde veio a avaliação (migração 052). Transparência para quem lê: depoimentos trazidos de outros canais aparecem assim.
@@ -537,7 +537,7 @@ function avaliarPedidoPage(d, { errors = [], draft = {}, pronto = null } = {}) {
       `<label>Sua avaliação<textarea name="comentario_${esc(p.slug)}" rows="4" maxlength="2000" placeholder="Conforto, numeração, aderência no piso…">${esc(draft['comentario_' + p.slug] ?? '')}</textarea></label></fieldset>`).join('') +
     (d.produtos.length > pendentes.length ? `<p class="muted">${d.produtos.length - pendentes.length} produto(s) deste pedido já avaliado(s).</p>` : '') +
     `<label>Como seu nome deve aparecer<input name="nome" maxlength="60" required placeholder="Ex.: Rafael S." value="${esc(draft.nome ?? d.nome ?? '')}"></label>` +
-    '<label class="check"><input type="checkbox" name="aceite" required><span>Autorizo a SportsChuteiras a publicar meu nome público e minha avaliação após moderação.</span></label>' +
+    `<label class="check"><input type="checkbox" name="aceite" required><span>Autorizo a ${site.name} a publicar meu nome público e minha avaliação após moderação.</span></label>` +
     '<button class="button button--primary button--lg">Enviar avaliação</button></form></section>';
 }
 
@@ -558,7 +558,7 @@ function reviewsBlock(p, reviews, ui) {
     `<label>Sua avaliação<textarea name="comentario" rows="4" minlength="10" maxlength="2000" required placeholder="Conforto, numeração, aderência no piso…">${esc(ui.reviewDraft?.comentario ?? '')}</textarea></label>` +
     '<div class="two"><label>Número do pedido (opcional)<input name="pedido" inputmode="numeric" maxlength="12" value="' + esc(ui.reviewDraft?.pedido ?? ui.reviewPedido ?? '') + '"></label><label>E-mail da compra (opcional)<input name="email" type="email" maxlength="160"></label></div>' +
     '<p class="muted">Com o número do pedido e o e-mail da compra, conferimos o pedido e a avaliação recebe o selo de compra verificada. Esses dados não são publicados.</p>' +
-    '<label class="check"><input type="checkbox" name="aceite" required><span>Autorizo a SportsChuteiras a publicar meu nome público e minha avaliação após moderação.</span></label>' +
+    `<label class="check"><input type="checkbox" name="aceite" required><span>Autorizo a ${site.name} a publicar meu nome público e minha avaliação após moderação.</span></label>` +
     '<button class="button button--primary">Enviar avaliação</button></form></details>';
   const sent = ui.reviewSent ? `<p class="notice notice--ok" role="status">${icon('check')} Obrigado! Sua avaliação foi recebida e aparece aqui depois da moderação${ui.reviewSent === 'verificada' ? ', com o selo de compra verificada' : ''}.</p>` : '';
   if (!reviews?.count) {
@@ -581,7 +581,7 @@ function reviewsBlock(p, reviews, ui) {
     (reviews.items.length ? reviews.items.map((r) => `<article class="review${r.destaque ? ' is-featured' : ''}">${stars(r.rating, { size: 14 })}${r.title ? `<h3>${esc(r.title)}</h3>` : ''}<p>${esc(r.comment)}</p>` +
       `<footer><b>${esc(r.public_name)}</b>${r.verified_purchase ? `<span class="verified">${icon('check', 14)} Compra verificada</span>` : ''}<small>${esc(date(r.reviewed_at))}${CANAIS[r.canal] ? ' · ' + CANAIS[r.canal] : ''}</small></footer>` +
       (r.incentivada ? '<p class="review-note">Recebeu um cupom por avaliar, com qualquer nota.</p>' : '') +
-      (r.resposta_loja ? `<div class="review-reply"><b>Resposta da SportsChuteiras</b><p>${esc(r.resposta_loja)}</p></div>` : '') + '</article>').join('')
+      (r.resposta_loja ? `<div class="review-reply"><b>Resposta da ${site.name}</b><p>${esc(r.resposta_loja)}</p></div>` : '') + '</article>').join('')
       : `<p class="notice">Nenhuma avaliação com esse filtro. <a href="${esc(rhref({ nota: '', verificadas: '' }))}">Ver todas</a></p>`) +
     '</div></div></section>';
 }
@@ -657,7 +657,7 @@ function colorSwatches(colors, current, base) {
 /** Vantagens da loja (Painel → Página inicial → Vantagens), logo abaixo da compra. */
 function perksList(perks = []) {
   if (!perks.length) return '';
-  return '<ul class="pdp-trust" aria-label="Vantagens da SportsChuteiras">' + perks.map((k) => `<li>${icon(k.icon, 20)}<span>${k.href ? `<a href="${esc(k.href)}">${esc(k.text)}</a>` : esc(k.text)}</span></li>`).join('') + '</ul>';
+  return `<ul class="pdp-trust" aria-label="Vantagens da ${site.name}">` + perks.map((k) => `<li>${icon(k.icon, 20)}<span>${k.href ? `<a href="${esc(k.href)}">${esc(k.text)}</a>` : esc(k.text)}</span></li>`).join('') + '</ul>';
 }
 
 function product(p, base, ui = {}, related = [], { perks = [], reviews = null, promo = null, ratings = {}, promos = {}, tags = {}, topbar = null, campaigns = [], premium = false, attributes = [], conversion = { countdown: null, lowStock: null, message: null }, colors = null, customersBlock = '', installments = null } = {}) {
@@ -693,7 +693,7 @@ function product(p, base, ui = {}, related = [], { perks = [], reviews = null, p
   const thumbs = gallery.length > 1 ? `<div class="thumbs" role="list">${gallery.map((photo, i) => `<button type="button" role="listitem" class="thumb${i === 0 ? ' is-on' : ''}" data-thumb="${i}" aria-label="Ver foto ${i + 1}">${imageFor({ ...photo, alt_text: '' }, base, { sizes: '96px' })}</button>`).join('')}</div>` : '';
   return layout({ cart: ui.cart, topbar, menu: ui.menu,
     title: p.product_name,
-    description: desc.slice(0, 155) || (footwear ? `${p.product_name}${p.brand_name ? ' ' + p.brand_name : ''} — chuteira de ${(p.category_name ?? '').toLowerCase()} na SportsChuteiras. Numeração 32 ao 46.` : `${p.product_name}${p.brand_name ? ' ' + p.brand_name : ''} — ${(p.category_name ?? '').toLowerCase()} na SportsChuteiras.`),
+    description: desc.slice(0, 155) || (footwear ? `${p.product_name}${p.brand_name ? ' ' + p.brand_name : ''} — chuteira de ${(p.category_name ?? '').toLowerCase()} na ${site.name}. Numeração 32 ao 46.` : `${p.product_name}${p.brand_name ? ' ' + p.brand_name : ''} — ${(p.category_name ?? '').toLowerCase()} na ${site.name}.`),
     active: category?.[0] ?? '',
     bodyClass: 'page-product',
     whatsappContext: `Olá! Tenho uma dúvida sobre o produto ${p.product_name}.`,
@@ -1012,7 +1012,7 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
     const texts = settings.sections.find((s) => s.id === 'clientes') ?? {};
     send(r, page({
       title: (texts.title || 'Quem comprou, recebeu').replace(/\s*\p{Extended_Pictographic}\s*/gu, ' ').trim() + ': fotos de clientes',
-      description: 'Fotos e vídeos reais de clientes da SportsChuteiras com a chuteira em mãos, enviados de todo o Brasil.',
+      description: `Fotos e vídeos reais de clientes da ${site.name} com a chuteira em mãos, enviados de todo o Brasil.`,
       active: 'clientes',
       body: customersPage(all, base, { modalidade: pick(q.query.modalidade), produto: pick(q.query.produto), videoBase, texts: { kicker: texts.kicker, title: texts.title, text: texts.text } }),
     }));
@@ -1146,7 +1146,7 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
     const slugs = [...new Set(String(q.query.p ?? '').split(',').map((x) => x.trim()).filter((x) => x.length <= 100 && slugPattern.test(x)))].slice(0, 24);
     const items = await repo.cards(slugs);
     const ex = await extras(items);
-    send(r, page({ title: 'Meus favoritos', description: 'Produtos que você salvou na SportsChuteiras.', robots: 'noindex,follow', active: 'favoritos', bodyClass: 'page-favorites',
+    send(r, page({ title: 'Meus favoritos', description: `Produtos que você salvou na ${site.name}.`, robots: 'noindex,follow', active: 'favoritos', bodyClass: 'page-favorites',
       body: '<section class="wrap block"><nav class="crumb" aria-label="Você está em"><a href="/">Início</a><span>/</span><span>Favoritos</span></nav>' +
         `<h1 class="page-title">Meus favoritos</h1>` +
         (items.length
@@ -1234,7 +1234,7 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
 
   // Pedido de avaliação após a entrega (migração 052): link único enviado pelo WhatsApp ou copiado no painel.
   const tokenOk = (t) => /^[0-9a-f-]{36}$/i.test(t);
-  const paginaAvaliar = (r, d, opts = {}, status = 200) => send(r, page({ title: 'Avaliar meu pedido', description: 'Conte como foi a sua compra na SportsChuteiras.',
+  const paginaAvaliar = (r, d, opts = {}, status = 200) => send(r, page({ title: 'Avaliar meu pedido', description: `Conte como foi a sua compra na ${site.name}.`,
     robots: 'noindex,nofollow', bodyClass: 'page-avaliar', semPopup: true, body: avaliarPedidoPage(d, opts) }), status);
   router.get('/avaliar/:token', async (q, r, next) => {
     try {

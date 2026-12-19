@@ -7,7 +7,7 @@
     "test": "tests"
   },
   "scripts": {
-    "test": "node --test \"tests/**/*.test.mjs\"",
+    "test": "node --import ./tests/ambiente.mjs --test \"tests/**/*.test.mjs\"",
     "check": "node scripts/checar-sintaxe.mjs",
     "start": "node --env-file-if-exists=.env server/start.mjs",
     "previa": "node previa/previa-ceps.mjs"

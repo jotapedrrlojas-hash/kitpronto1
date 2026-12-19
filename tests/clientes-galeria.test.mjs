@@ -129,7 +129,7 @@ test('carrinho: prova social com número real arredondado para baixo', () => {
   assert.equal(customerProof([], 500, base), '');
   assert.match(customerProof([item], 47, base), /href="\/clientes" target="_blank" rel="noopener"/);
   assert.equal(mesAno('2026-03-01'), 'mar/2026');
-  assert.equal(customerAlt({ cidade: 'Natal', uf: 'RN', produtos: [] }), 'Cliente de Natal/RN com sua compra da SportsChuteiras');
+  assert.equal(customerAlt({ cidade: 'Natal', uf: 'RN', produtos: [] }), 'Cliente de Natal/RN com sua compra da Kit Pronto');
 });
 
 test('textos da galeria vêm do painel: seção da home, página /clientes e frase do carrinho', async (t) => {

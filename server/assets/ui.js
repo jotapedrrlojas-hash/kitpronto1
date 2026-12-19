@@ -1,4 +1,4 @@
-/* SportsChuteiras — comportamentos de tela. Nada vai para terceiros; a única medição é o funil anônimo próprio (POST /e).
+/* Loja — comportamentos de tela. Nada vai para terceiros; a única medição é o funil anônimo próprio (POST /e).
    Tudo aqui é melhoria progressiva: a loja funciona sem JavaScript. */
 (function () {
   'use strict';

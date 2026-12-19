@@ -129,7 +129,7 @@ test('aceite declarado pela equipe: exige canal, explicação e confirmação, s
   // O rodapé não diz que a pessoa autorizou no site; quem marcou o formulário continua com o texto do site.
   await enviar(['tik@exemplo.com', 'ana@exemplo.com']);
   const [tik, ana] = falso.estado.mensagens;
-  assert.match(tik.texto, /autorizou receber ofertas da SportsChuteiras por e-mail\./);
+  assert.match(tik.texto, /autorizou receber ofertas da Kit Pronto por e-mail\./);
   assert.doesNotMatch(tik.texto, /no site/);
   assert.match(ana.texto, /autorizou ofertas por e-mail no site/);
 
@@ -180,7 +180,7 @@ test('envio: um destinatário por mensagem, com nome, UTM e descadastro próprio
   for (const x of [a, b]) {
     assert.equal(x.mime.match(/^To: /gm).length, 1);
     assert.doesNotMatch(x.mime, /^(Cc|Bcc):/mi);
-    assert.equal(x.de, 'SportsChuteiras <sportschuteirasofc@gmail.com>');
+    assert.equal(x.de, 'Kit Pronto <loja.teste@example.test>');
     assert.equal(x.listUnsubscribePost, 'List-Unsubscribe=One-Click');
     assert.ok(x.html.includes('/descadastro/' + tokenDe(x)) && x.texto.includes('/descadastro/' + tokenDe(x)));
     const link = new URL(/href="([^"]*\/catalogo[^"]*)"/.exec(x.html)[1].replaceAll('&amp;', '&'));
@@ -357,7 +357,7 @@ test('OAuth: só gmail.send, estado de uso único, token cifrado e nenhum segred
   const u = await conectar();
   assert.equal(u.origin + u.pathname, 'https://accounts.google.com/o/oauth2/v2/auth');
   assert.equal(u.searchParams.get('scope'), 'https://www.googleapis.com/auth/gmail.send');
-  assert.deepEqual(['response_type', 'access_type', 'prompt', 'login_hint', 'redirect_uri'].map((k) => u.searchParams.get(k)), ['code', 'offline', 'consent', 'sportschuteirasofc@gmail.com', ORIGEM + '/api/gmail/callback']);
+  assert.deepEqual(['response_type', 'access_type', 'prompt', 'login_hint', 'redirect_uri'].map((k) => u.searchParams.get(k)), ['code', 'offline', 'consent', 'loja.teste@example.test', ORIGEM + '/api/gmail/callback']);
   assert.ok(!u.href.includes(SEGREDO));
   const volta = (p) => fetch(`${base}/api/gmail/callback?${new URLSearchParams(p)}`);
   const state = u.searchParams.get('state');
@@ -390,7 +390,7 @@ test('OAuth: só gmail.send, estado de uso único, token cifrado e nenhum segred
   const sem = (await chamar('estado', {}, { url: semChaves })).json;
   assert.deepEqual([sem.conexao.situacao, sem.conexao.faltam], ['sem_chaves', ['GMAIL_OAUTH_CLIENT_ID']]);
   assert.equal((await chamar('conectar', {}, { quem: 'dono', url: semChaves })).status, 409);
-  assert.deepEqual(gmailConfig({}).faltam, ['GMAIL_OAUTH_CLIENT_ID', 'GMAIL_OAUTH_CLIENT_SECRET']);
+  assert.deepEqual(gmailConfig({}).faltam, ['GMAIL_OAUTH_CLIENT_ID', 'GMAIL_OAUTH_CLIENT_SECRET', 'GMAIL_REMETENTE']);
 });
 
 test('lead apagado (LGPD): somem o aceite e o e-mail dos envios; o descadastro e o link continuam', async () => {

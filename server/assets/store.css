@@ -1463,7 +1463,7 @@ body:has(.card-box) .whatsapp { display: none; }
   .footer-grid { grid-template-columns: 1fr; }
 }
 
-/* Cadastro de leads (Clube SportsChuteiras) — migração 031 */
+/* Cadastro de leads (clube da loja) — migração 031 */
 .lead-band { background: linear-gradient(120deg, var(--navy), #0B1226); color: rgb(255 255 255 / 82%); border-bottom: 1px solid rgb(255 255 255 / 10%); }
 .lead-inner { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 36px; align-items: center; padding-block: 44px; }
 .lead-kicker { margin: 0 0 8px; font: 700 12px/1.2 var(--font); text-transform: uppercase; letter-spacing: .16em; color: var(--blue-light); }

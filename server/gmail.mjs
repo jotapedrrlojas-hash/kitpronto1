@@ -11,7 +11,12 @@
  */
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
 
-export const GMAIL_REMETENTE = 'sportschuteirasofc@gmail.com';
+import { site } from './store-config.mjs';
+
+const EMAIL = /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,180}\.[a-z]{2,24}$/i;
+/** Conta Gmail que envia (GMAIL_REMETENTE): a mesma que autoriza o OAuth. Sem ela, a recuperação por e-mail fica desligada. */
+export const remetenteDe = (env = process.env) => { const v = String(env.GMAIL_REMETENTE ?? '').trim().toLowerCase(); return EMAIL.test(v) ? v : ''; };
+export const GMAIL_REMETENTE = remetenteDe();
 export const GMAIL_ESCOPO = 'https://www.googleapis.com/auth/gmail.send';
 const AUTORIZAR = 'https://accounts.google.com/o/oauth2/v2/auth';
 const TOKEN = 'https://oauth2.googleapis.com/token';
@@ -25,6 +30,7 @@ export function gmailConfig(env = process.env) {
   const faltam = [];
   if (!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(clientId)) faltam.push('GMAIL_OAUTH_CLIENT_ID');
   if (clientSecret.length < 16) faltam.push('GMAIL_OAUTH_CLIENT_SECRET');
+  if (!remetenteDe(env)) faltam.push('GMAIL_REMETENTE');
   return faltam.length ? { faltam } : { clientId, clientSecret };
 }
 
@@ -53,7 +59,7 @@ export function cabecalhoMime(valor) {
 const b64linhas = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/.{76}(?=.)/g, '$&\r\n');
 
 /** Mensagem MIME com UM destinatário, texto + HTML e descadastro de um clique (RFC 8058). */
-export function montarMime({ para, assunto, texto, html, linkDescadastro, de = GMAIL_REMETENTE, nome = 'SportsChuteiras' }) {
+export function montarMime({ para, assunto, texto, html, linkDescadastro, de = GMAIL_REMETENTE, nome = site.name }) {
   // Sem vírgula, espaço, aspas ou <>: um endereço só, sem chance de virar dois destinatários.
   if (!/^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,180}\.[a-z]{2,24}$/i.test(para ?? '')) throw new ErroGmail('DESTINATARIO_INVALIDO');
   if (!/^https?:\/\/[^\s<>]+$/.test(linkDescadastro ?? '')) throw new ErroGmail('SEM_DESCADASTRO');
@@ -69,7 +75,7 @@ export function montarMime({ para, assunto, texto, html, linkDescadastro, de = G
 
 /** redirectUri: precisa ser idêntico ao cadastrado no Google Cloud. fetchImpl: falso nos testes. */
 export function createGmail({ clientId, clientSecret, redirectUri, fetchImpl = fetch, tempoMs = 8000 }) {
-  const chave = Buffer.from(hkdfSync('sha256', clientSecret, 'sportschuteiras', 'gmail:token:v1', 32));
+  const chave = Buffer.from(hkdfSync('sha256', clientSecret, 'kitpronto', 'gmail:token:v1', 32));
   const post = (url, campos) => fetchImpl(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(campos).toString(), redirect: 'error', signal: AbortSignal.timeout(tempoMs) });
 

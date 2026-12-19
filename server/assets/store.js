@@ -1,4 +1,4 @@
-/* SportsChuteiras — consentimento de cookies e medição condicionada.
+/* Loja — consentimento de cookies e medição condicionada.
    Nenhuma ferramenta não essencial é carregada antes da escolha do visitante. */
 (function () {
   'use strict';

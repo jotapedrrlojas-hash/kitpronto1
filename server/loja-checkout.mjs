@@ -31,7 +31,7 @@ class CheckoutPixError extends Error {
 }
 import { esc, brl, icon, CANAL_MARCADOR } from './store-markup.mjs';
 import { paymentBadges } from './pagamento-icones.mjs';
-import { shippingOptions, whatsappLink, deliveryDaysText, pixRecipientName } from './store-config.mjs';
+import { site, shippingOptions, whatsappLink, deliveryDaysText, pixRecipientName } from './store-config.mjs';
 import { quoteShipping, validCep, shippingCalcBox, deliveryWindow, addDeliveryDays, todayInBrazil } from './frete.mjs';
 import { attributionRecorder } from './atribuicao.mjs';
 import { merchRepository, noBenefits } from './catalogo-comercial.mjs';
@@ -57,6 +57,8 @@ export function checkoutSettings(env = process.env, { fetchImpl } = {}) {
   const missing = ['CHECKOUT_ENABLED', 'APP_ORIGIN'].filter((k) => !env[k]);
   if (missing.length) return { error: 'faltam ' + missing.join(', ') };
   if (env.CHECKOUT_ENABLED !== 'true') return { error: 'CHECKOUT_ENABLED não é true' };
+  // Sem opção de frete não há como fechar pedido nem prometer prazo (store-config.mjs → shippingOptionsFrom).
+  if (!shippingOptions.length) return { error: 'faltam as opções de frete (FRETE_GRATIS_DIAS e/ou FRETE_EXPRESSO_DIAS + FRETE_EXPRESSO_VALOR)' };
   const origin = new URL(env.APP_ORIGIN);
   if (origin.protocol !== 'https:') return { error: 'APP_ORIGIN precisa ser HTTPS para receber o aviso do gateway' };
   const groups = {
@@ -492,7 +494,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         pix = await g.client.createPix({
           items: lines, shippingCents: totals?.shipping_cents,
           amountCents: order.total_cents, reference: order.order_id,
-          description: `Pedido ${order.order_number} SportsChuteiras`,
+          description: `Pedido ${order.order_number} ${site.name}`,
           customer: { name: buyer.nome, email: buyer.email, document: buyer.cpf, phone: buyer.telefone },
           address: { street: buyer.rua, number: buyer.numero, complement: buyer.complemento, neighborhood: buyer.bairro, city: buyer.cidade, state: buyer.uf, zipcode: buyer.cep },
           postbackUrl: g.postback,
@@ -663,7 +665,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
             social, benefits) + '</div></section>' +
           // Barra fixa do celular (ui.js mostra quando o botão do resumo sai da tela; sem JS fica oculta).
           `<div class="buybar cartbar" data-cartbar hidden><div class="wrap"><span><small data-cartbar-label>Total</small><b data-cartbar-total></b></span><a class="button button--buy" href="/finalizar">Finalizar compra ${icon('arrow')}</a></div></div>`;
-      render(res, { title: 'Carrinho', description: 'Seu carrinho na SportsChuteiras.', body, robots: 'noindex' });
+      render(res, { title: 'Carrinho', description: `Seu carrinho na ${site.name}.`, body, robots: 'noindex' });
     } catch (error) { next(error); }
   });
 
@@ -1099,8 +1101,8 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         (a.events.length ? '<ul class="after-events">' + a.events.map((e) => `<li><time datetime="${esc(new Date(e.occurred_at).toISOString())}">${esc(new Date(e.occurred_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }))}</time> ${esc(e.description)}</li>`).join('') + '</ul>' : '') +
         '<p><a class="link-button" href="/rastrear-pedido">Ver o rastreio completo</a></p></div>'
       : `<div class="after-card"><h2>${icon('truck', 20)} Rastreio</h2><p>Assim que o pedido for postado, o código de rastreio aparece aqui nesta página e em <a href="/rastrear-pedido">Rastrear pedido</a>.</p></div>`;
-    const wa = whatsappLink(`Olá! Fiz o pedido nº ${o.order_number} no site da SportsChuteiras e tenho uma dúvida.`);
-    const waPhoto = whatsappLink(`Olá! Recebi meu pedido nº ${o.order_number} da SportsChuteiras. Segue a foto com a chuteira!`);
+    const wa = whatsappLink(`Olá! Fiz o pedido nº ${o.order_number} no site da ${site.name} e tenho uma dúvida.`);
+    const waPhoto = whatsappLink(`Olá! Recebi meu pedido nº ${o.order_number} da ${site.name}. Segue a foto com a chuteira!`);
     const review = delivered && a.products.length
       ? `<div class="after-card after-card--review"><h2>${icon('star', 20)} Como foi a sua chuteira?</h2><p>Sua avaliação ajuda outros jogadores a escolher a numeração e o modelo. Com o nº do pedido e o e-mail da compra, ela recebe o selo de compra verificada.</p><ul class="after-products">` +
         a.products.map((p) => `<li><span class="cart-thumb" aria-hidden="true">${thumb({ storage_key: p.storage_key, alt_text: '' })}</span><span>${esc(p.name)}</span><a class="button button--ghost" href="/produto/${esc(p.slug)}?pedido=${esc(o.order_number)}#avaliacoes">Avaliar</a></li>`).join('') + '</ul></div>'

@@ -44,7 +44,7 @@ test('ships only known product measurements and returns custom BRL prices and de
   assert.equal(url,'https://sandbox.melhorenvio.com.br/api/v2/me/shipment/calculate');
   assert.equal(opts.method,'POST');assert.equal(opts.redirect,'error');
   assert.equal(opts.headers.Authorization,'Bearer sandbox.example');
-  assert.equal(opts.headers['User-Agent'],'Sports Chuteiras (support@example.test)');
+  assert.equal(opts.headers['User-Agent'],'Kit Pronto (support@example.test)');
   assert.deepEqual(JSON.parse(opts.body),{
     from:{postal_code:'09080001'},to:{postal_code:'01001000'},
     products:[

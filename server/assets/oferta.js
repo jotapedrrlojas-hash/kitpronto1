@@ -1,4 +1,4 @@
-/* SportsChuteiras — pré-página de oferta (/oferta): quiz passo a passo.
+/* Loja — pré-página de oferta (/oferta): quiz passo a passo.
    Melhoria progressiva: sem JavaScript, as duas perguntas aparecem juntas e o botão envia o formulário. */
 (function () {
   'use strict';

@@ -8,6 +8,7 @@
  * biblioteca: <dialog> com faixa de rolagem com encaixe (arrastar com o dedo) e botões.
  */
 import { esc, icon, imageFor } from './store-markup.mjs';
+import { site } from './store-config.mjs';
 
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const KEY = /^clientes\/[A-Za-z0-9][A-Za-z0-9_.-]{0,120}$/;
@@ -18,7 +19,7 @@ export function mesAno(value) {
   return Number.isNaN(d.getTime()) ? '' : `${MESES[d.getUTCMonth()]}/${d.getUTCFullYear()}`;
 }
 /** Texto alternativo automático: "Cliente de Recife/PE com Nike Phantom GX Elite". */
-export const customerAlt = (item) => `Cliente de ${item.cidade}/${item.uf} com ${item.produtos?.[0]?.name ?? 'sua compra da SportsChuteiras'}`;
+export const customerAlt = (item) => `Cliente de ${item.cidade}/${item.uf} com ${item.produtos?.[0]?.name ?? `sua compra da ${site.name}`}`;
 export const customerLine = (item) => `${item.nome} · ${item.cidade}/${item.uf} · ${mesAno(item.mes)}`;
 
 export function customersRepository(db, { log = console.error, ttl = 60_000 } = {}) {
@@ -115,7 +116,7 @@ export function customerProof(items, delivered, base, custom = '') {
 
 /** Página /clientes: grade com filtro por modalidade e produto (funciona sem JavaScript: filtros por link/formulário). */
 /** Textos padrão da galeria (o painel troca em Página inicial → Textos das seções → Quem comprou, recebeu). */
-export const CUSTOMER_TEXTS = { kicker: 'Clientes SportsChuteiras', title: 'Quem comprou, recebeu 📦', text: 'Fotos e vídeos enviados por clientes com a compra em mãos, de vários cantos do Brasil.' };
+export const CUSTOMER_TEXTS = { kicker: `Clientes ${site.name}`, title: 'Quem comprou, recebeu 📦', text: 'Fotos e vídeos enviados por clientes com a compra em mãos, de vários cantos do Brasil.' };
 
 export function customersPage(all, base, { modalidade = '', produto = '', videoBase = null, texts = {} } = {}) {
   const t = { ...CUSTOMER_TEXTS, ...Object.fromEntries(Object.entries(texts).filter(([, v]) => v)) };

@@ -114,22 +114,48 @@ const shippingOption = (id, name, cents, range) => Object.freeze({
   days: range.maxDays, prazo: deliveryDaysText(range),
 });
 
+/** Valor em reais escrito como "30,00", "30.00" ou "30" → centavos; inválido ou não positivo → null. */
+export function reaisToCents(value) {
+  const m = /^\s*(\d{1,5})(?:[.,](\d{1,2}))?\s*$/.exec(typeof value === 'string' ? value : '');
+  if (!m) return null;
+  const cents = Number(m[1]) * 100 + Number((m[2] ?? '0').padEnd(2, '0'));
+  return cents > 0 ? cents : null;
+}
+
 /**
  * Opções de frete da loja (tabela fixa, a mesma para todo o Brasil): única fonte de preço e prazo para a página
  * de produto (cotação por CEP, server/frete.mjs), o carrinho, a finalização e o pós-venda.
- * Preços informados pela operação em 06/12/2026; prazos em dias após a confirmação do pagamento
- * (a transportadora entrega no fim de semana; só feriado nacional não conta), ajustáveis por FRETE_GRATIS_DIAS e FRETE_EXPRESSO_DIAS (ex.: "8-10", "3").
+ * Vêm SÓ do ambiente, sem valor padrão (prazo e preço são decisão da operação):
+ *   FRETE_GRATIS_DIAS="8-10"                                → "Frete grátis", R$ 0, de 8 a 10 dias
+ *   FRETE_EXPRESSO_DIAS="3" + FRETE_EXPRESSO_VALOR="30,00"  → "Frete expresso", R$ 30,00, até 3 dias
+ * Prazos em dias após a confirmação do pagamento; só feriado nacional não conta (server/frete.mjs).
+ * Sem nenhuma opção válida, o checkout não liga (server/loja-checkout.mjs → checkoutSettings).
  */
-export const shippingOptions = Object.freeze([
-  shippingOption('gratis', 'Frete grátis', 0, deliveryDaysRange(process.env.FRETE_GRATIS_DIAS, { minDays: 8, maxDays: 10 })),
-  shippingOption('expresso', 'Frete expresso', 3000, deliveryDaysRange(process.env.FRETE_EXPRESSO_DIAS, { minDays: null, maxDays: 3 })),
-]);
+export function shippingOptionsFrom(source = process.env) {
+  const options = [];
+  const gratis = deliveryDaysRange(source.FRETE_GRATIS_DIAS, null);
+  if (gratis) options.push(shippingOption('gratis', 'Frete grátis', 0, gratis));
+  const expresso = deliveryDaysRange(source.FRETE_EXPRESSO_DIAS, null), valor = reaisToCents(source.FRETE_EXPRESSO_VALOR);
+  if (expresso && valor) options.push(shippingOption('expresso', 'Frete expresso', valor, expresso));
+  return Object.freeze(options);
+}
+export const shippingOptions = shippingOptionsFrom(process.env);
+
+/**
+ * Marca da loja. Tudo vem do ambiente (STORE_*); os valores abaixo são só o padrão provisório do Kit Pronto,
+ * para a loja nunca exibir o nome de outra marca. Trocar o nome = trocar STORE_NAME, sem mexer no código.
+ */
+const storeName = env('STORE_NAME').slice(0, 60) || 'Kit Pronto';
+/** Fatura do cartão: até 13 caracteres, letras/números/espaço, em maiúsculas (limite do Mercado Pago). */
+export const statementDescriptor = (env('STORE_STATEMENT_DESCRIPTOR') || storeName)
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z0-9 ]/g, '').replace(/\s+/g, ' ').trim().slice(0, 13);
 
 export const site = {
-  name: 'SportsChuteiras',
-  slogan: 'O futebol começa nos seus pés.',
-  description: 'Chuteiras de campo, society, futsal e trava mista para quem leva o jogo a sério.',
-  deliveryEstimate: env('DELIVERY_ESTIMATE') || shippingOptions.map((o) => `${o.prazo} (${o.name.toLowerCase()})`).join(' ou '),
+  name: storeName,
+  slogan: env('STORE_SLOGAN') || 'Material escolar completo, pronto para a volta às aulas.',
+  description: env('STORE_DESCRIPTION') || 'Kits de material escolar montados por série: Educação Infantil, 1º ao 5º ano e 6º ao 9º ano. Chega pronto na sua casa.',
+  // Sem frete configurado não há prazo para prometer: o texto diz que ele ainda será definido.
+  deliveryEstimate: env('DELIVERY_ESTIMATE') || shippingOptions.map((o) => `${o.prazo} (${o.name.toLowerCase()})`).join(' ou ') || 'a definir',
   whatsapp: whatsappNumber(process.env.WHATSAPP_NUMBER),
   email: email || null,
   company: {
@@ -144,7 +170,8 @@ export const site = {
     tiktok: httpsUrl(process.env.SOCIAL_TIKTOK_URL),
   },
   support: {
-    hours: env('SUPPORT_HOURS') || 'Segunda a sexta, das 9h às 18h',
+    /** Vazio = a loja não cita horário (não inventamos expediente). */
+    hours: env('SUPPORT_HOURS'),
   },
 };
 
@@ -156,9 +183,11 @@ export const rastrocode = {
       return url.protocol === 'https:' ? url.origin : 'https://app.rastrocode.site';
     } catch { return 'https://app.rastrocode.site'; }
   })(),
-  /** Identificador público do widget, fornecido pela Rastrocode. Não alterar. */
+  /** Endereço do widget público fornecido pela Rastrocode para a conta desta loja (RASTROCODE_WIDGET_SRC). */
   widgetSrc: (() => {
-    const raw = env('RASTROCODE_WIDGET_SRC') || 'https://app.rastrocode.site/widget/dd9ec637-ef4d-11f1-b8e8-0050565c05b3.js';
+    // Sem valor padrão: o identificador é da conta Rastrocode de cada loja. Vazio = sem widget.
+    const raw = env('RASTROCODE_WIDGET_SRC');
+    if (!raw) return null;
     try {
       const url = new URL(raw);
       return url.protocol === 'https:' ? url.href : null;
@@ -177,9 +206,15 @@ export const pixRecipientName = (() => {
   return /^[\p{L}][\p{L}0-9 .,'&-]{2,79}$/u.test(v) ? v : '';
 })();
 
+/** Mensagem inicial do WhatsApp (WHATSAPP_MESSAGE); {loja} vira o nome da loja. */
+export function defaultWhatsappMessage() {
+  const custom = env('WHATSAPP_MESSAGE').slice(0, 400);
+  return (custom || 'Olá! Vim pelo site da {loja} e gostaria de tirar uma dúvida.').replaceAll('{loja}', site.name);
+}
+
 export function whatsappLink(message) {
   if (!site.whatsapp) return null;
-  const text = typeof message === 'string' && message.trim() ? message.trim().slice(0, 400) : 'Olá! Vim pelo site da SportsChuteiras e gostaria de tirar uma dúvida.';
+  const text = typeof message === 'string' && message.trim() ? message.trim().slice(0, 400) : defaultWhatsappMessage();
   return `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(text)}`;
 }
 
@@ -192,7 +227,9 @@ export function pendingConfiguration() {
   if (!site.company.address) missing.push('COMPANY_ADDRESS (endereço comercial ou de contato)');
   if (!site.company.email) missing.push('COMPANY_EMAIL (e-mail oficial de atendimento)');
   if (!site.company.dpo) missing.push('DPO_EMAIL (responsável pelo tratamento de dados / LGPD)');
-  if (!rastrocode.apiKey) missing.push('RASTROCODE_API_KEY (nova chave, após revogar a comprometida)');
+  if (!shippingOptions.length) missing.push('FRETE_GRATIS_DIAS e/ou FRETE_EXPRESSO_DIAS + FRETE_EXPRESSO_VALOR (opções de frete; sem elas o checkout não liga)');
+  if (!site.support.hours) missing.push('SUPPORT_HOURS (horário de atendimento)');
+  if (!rastrocode.apiKey) missing.push('RASTROCODE_API_KEY (chave da conta Rastrocode desta loja)');
   if (!hasAnalytics) missing.push('META_PIXEL_ID / TIKTOK_PIXEL_ID / GA4_MEASUREMENT_ID (medição)');
   missing.push('Provedor de e-mail transacional e provedor oficial de WhatsApp Business');
   missing.push('Dados fiscais para emissão de nota');

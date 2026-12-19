@@ -1006,7 +1006,7 @@ test('card (Mercado Pago): Brick token pays exactly the order total; a refusal a
   const body = mp.created.at(-1).body;
   assert.equal(body.total_amount, '447.00', 'order total from the database, never the browser value');
   assert.equal(body.transactions.payments[0].amount, '447.00');
-  assert.deepEqual(body.transactions.payments[0].payment_method, { id: 'master', type: 'credit_card', token: 'a'.repeat(32), installments: 3, statement_descriptor: 'SPORTSCHUTEIRAS' });
+  assert.deepEqual(body.transactions.payments[0].payment_method, { id: 'master', type: 'credit_card', token: 'a'.repeat(32), installments: 3, statement_descriptor: 'KIT PRONTO' });
   assert.equal(body.external_reference, orderId);
   assert.ok(body.items.every((i) => i.external_code.length <= 30), 'Mercado Pago aceita external_code de até 30 caracteres');
   assert.equal(body.payer.email, 'c@example.test');

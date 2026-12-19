@@ -103,7 +103,7 @@ export async function createServerApp(env = process.env) {
     tiktokEv && !tiktokEv.error ? createTikTokEvents({ db, ...tiktokEv, origin: APP_ORIGIN, pixelId: () => analytics.tiktokPixel }) : null,
   ]);
   const avisoPago = createPaymentWhatsApp({ db, client: whats && !whats.error ? createWhatsAppCloudClient(whats) : null });
-  const panelOrigins = (env.ADMIN_PANEL_ORIGIN || 'https://www.sportschuteiras.org,https://sportschuteiras.org').split(',').map((v) => v.trim()).filter(Boolean);
+  const panelOrigins = (env.ADMIN_PANEL_ORIGIN || '').split(',').map((v) => v.trim()).filter(Boolean);
   // Notificações push do painel (migração 039): chaves VAPID só na Vercel; sem elas, nada é enviado.
   const vapid = vapidConfig(env);
   if (vapid?.error) console.error(vapid.error);

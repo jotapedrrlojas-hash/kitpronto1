@@ -12,6 +12,7 @@
 import express from 'express';
 import { createHmac, timingSafeEqual, randomUUID } from 'node:crypto';
 import QRCode from 'qrcode';
+import { site, statementDescriptor } from './store-config.mjs';
 
 const API = 'https://api.mercadopago.com';
 /** Prefixo do provider_charge_id enquanto o cliente ainda não pagou (o id real só existe depois do pagamento). */
@@ -129,7 +130,7 @@ export function createMercadoPagoCardClient({ accessToken, publicKey, collectorI
       const body = {
         type: 'online', processing_mode: 'automatic',
         total_amount: amount, external_reference: order.id,
-        description: `Pedido ${order.order_number} SportsChuteiras`,
+        description: `Pedido ${order.order_number} ${site.name}`,
         payer: {
           email: buyer.email,
           ...(first ? { first_name: first.slice(0, 60), ...(rest.length ? { last_name: rest.join(' ').slice(0, 60) } : {}) } : {}),
@@ -143,7 +144,7 @@ export function createMercadoPagoCardClient({ accessToken, publicKey, collectorI
           category_id: 'sports', quantity: i.quantity, unit_price: toAmount(i.unit_price_cents) })),
         transactions: { payments: [{ amount, payment_method: {
           id: form.payment_method_id, type: form.payment_type_id || 'credit_card', token: form.token, installments: form.installments,
-          statement_descriptor: 'SPORTSCHUTEIRAS' } }] },
+          statement_descriptor: statementDescriptor } }] },
       };
       // A soma dos itens pode diferir do total (frete, descontos): nesse caso não envia itens.
       const itemsCents = body.items.reduce((s, i) => s + toCents(i.unit_price) * i.quantity, 0);

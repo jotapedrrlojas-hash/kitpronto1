@@ -1,6 +1,7 @@
 import express from 'express';
 import { limitar } from './limite-banco.mjs';
 import { AdminAccessError, makeAdminGuard } from './admin-access.mjs';
+import { site } from './store-config.mjs';
 
 const css = `*{box-sizing:border-box}body{margin:0;background:#f4f5f2;color:#171915;font:16px system-ui,sans-serif}
 main{max-width:32rem;margin:clamp(1rem,10vh,6rem) auto;padding:clamp(1rem,5vw,3rem);background:white;border:1px solid #dcded7;border-radius:18px}
@@ -8,7 +9,7 @@ small{font-weight:700;color:#365500;letter-spacing:.09em;text-transform:uppercas
 label{display:block;margin:1rem 0 .35rem}input,button{font:inherit;min-height:3rem;border-radius:.5rem;padding:.5rem .75rem}
 input{width:100%;border:1px solid #6a7163}button{color:#fff;background:#243900;border:0;margin-top:1rem;cursor:pointer}a{color:#365500}
 :focus-visible{outline:3px solid #608800;outline-offset:3px}@media(max-width:35rem){main{margin:1rem}}`;
-const html = (title, body) => `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} | SportsChuteiras</title><link rel="stylesheet" href="/admin/style.css"><main><small>SportsChuteiras</small><h1>${title}</h1>${body}</main></html>`;
+const html = (title, body) => `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} | ${site.name}</title><link rel="stylesheet" href="/admin/style.css"><main><small>${site.name}</small><h1>${title}</h1>${body}</main></html>`;
 const login = (error = '') => html('Acesso administrativo', `
 ${error ? `<p role="alert">${error}</p>` : '<p>Entre com seu acesso administrativo.</p>'}
 <form method="post" action="/admin/login">

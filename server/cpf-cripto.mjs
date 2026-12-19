@@ -12,7 +12,7 @@ export function cpfKey(env = process.env) {
   const s = String(env.CPF_ENCRYPTION_KEY ?? '');
   if (!s) return null;
   if (s.length < 32) return { error: 'CPF_ENCRYPTION_KEY precisa de 32+ caracteres' };
-  return createHash('sha256').update('sportschuteiras:cpf:' + s).digest();
+  return createHash('sha256').update('kitpronto:cpf:' + s).digest();
 }
 
 export const chaveValida = (key) => Buffer.isBuffer(key) && key.length === 32;

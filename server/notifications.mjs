@@ -84,7 +84,7 @@ export function renderNotification(event, order, { origin }) {
     };
     case 'support_requested': return {
       subject: `Atendimento ${order.support_protocol}`,
-      text: `Olá, ${name}! Recebemos sua mensagem (protocolo ${order.support_protocol}). Responderemos no horário de atendimento: ${site.support.hours}.`,
+      text: `Olá, ${name}! Recebemos sua mensagem (protocolo ${order.support_protocol}). Responderemos ${site.support.hours ? 'no horário de atendimento: ' + site.support.hours : 'assim que possível'}.`,
     };
     default: throw Error('Evento desconhecido.');
   }

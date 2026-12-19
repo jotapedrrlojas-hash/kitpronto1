@@ -25,6 +25,7 @@ import { rateLimit } from 'express-rate-limit';
 import { createHash } from 'node:crypto';
 import { parseSubscription } from './web-push.mjs';
 import { aalDoToken } from './mfa-painel.mjs';
+import { site } from './store-config.mjs';
 
 const SP = 'America/Sao_Paulo';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -417,7 +418,7 @@ export function createNotificacoesPainel({ db, push = null, pushMotivo = null, v
         msg = { ...(await montarResumo(turno)), chave: null };
       } else {
         msg = { tipo: 'teste', url: '#/notificacoes', tag: 'teste', titulo: '✅ Notificações ativadas',
-          corpo: 'Este aparelho vai receber os avisos da SportsChuteiras. O futebol começa nos seus pés.' };
+          corpo: `Este aparelho vai receber os avisos da ${site.name}. ${site.slogan}` };
       }
       const r = await notificar(msg, { para: req.admin.id, endpoint, registrar: false });
       if (!r.enviados) return erro(res, 502, r.removidas ? 'Este aparelho não aceita mais notificações. Ative de novo.' : 'Nenhum aparelho recebeu. Ative as notificações neste aparelho e tente de novo.', r);

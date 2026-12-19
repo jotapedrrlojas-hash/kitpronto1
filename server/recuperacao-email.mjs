@@ -43,7 +43,7 @@ const novoToken = () => randomBytes(32).toString('base64url');
 
 export const PADRAO = {
   assunto: '{nome}, sua próxima chuteira está aqui',
-  mensagem: 'Oi, {nome}!\n\nVocê deixou seu e-mail na SportsChuteiras para receber novidades. Separamos os modelos de campo, society, futsal e trava mista em um só lugar para você escolher com calma.\n\nFicou em dúvida sobre numeração ou tipo de solado? É só responder este e-mail que a gente ajuda.',
+  mensagem: `Oi, {nome}!\n\nVocê deixou seu e-mail na ${site.name} para receber novidades. Separamos os modelos de campo, society, futsal e trava mista em um só lugar para você escolher com calma.\n\nFicou em dúvida sobre numeração ou tipo de solado? É só responder este e-mail que a gente ajuda.`,
 };
 
 const MENSAGENS = {
@@ -93,20 +93,20 @@ export function montarEmail({ assunto, mensagem, nome = '', aceiteEm = null, ace
   const catalogo = linkCatalogo(origem, conteudo);
   const data = aceiteEm ? ' em ' + new Date(aceiteEm).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '';
   const motivo = teste ? 'E-mail de teste, enviado só para quem está logado no painel.'
-    : aceiteManual ? 'Você recebeu este e-mail porque autorizou receber ofertas da SportsChuteiras por e-mail.'
-    : `Você recebeu este e-mail porque autorizou ofertas por e-mail no site da SportsChuteiras${data}.`;
+    : aceiteManual ? `Você recebeu este e-mail porque autorizou receber ofertas da ${site.name} por e-mail.`
+    : `Você recebeu este e-mail porque autorizou ofertas por e-mail no site da ${site.name}${data}.`;
   const cnpj = site.company.cnpj?.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, 'CNPJ $1.$2.$3/$4-$5');
   const empresa = [site.company.legalName, cnpj].filter(Boolean).join(' · ');
   const paragrafos = corpo.split(/\n{2,}/).map((p) => `<p style="margin:0 0 16px;font-size:16px;line-height:1.55;color:#1b2333">${esc(p).replaceAll('\n', '<br>')}</p>`).join('');
   const html = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>' +
     '<body style="margin:0;padding:0;background:#f2f5fa"><div style="max-width:560px;margin:0 auto;padding:24px 16px;font-family:Arial,Helvetica,sans-serif">' +
-    '<div style="background:#05070d;border-radius:14px 14px 0 0;padding:20px 24px;color:#ffffff;font-size:20px;font-weight:bold">SportsChuteiras<div style="font-size:12px;font-weight:normal;color:#b9c4d8;margin-top:4px">O futebol começa nos seus pés.</div></div>' +
+    `<div style="background:#05070d;border-radius:14px 14px 0 0;padding:20px 24px;color:#ffffff;font-size:20px;font-weight:bold">${site.name}<div style="font-size:12px;font-weight:normal;color:#b9c4d8;margin-top:4px">${site.slogan}</div></div>` +
     `<div style="background:#ffffff;border-radius:0 0 14px 14px;padding:24px">${paragrafos}` +
     `<p style="margin:24px 0 8px"><a href="${esc(catalogo)}" style="display:inline-block;background:#086bff;color:#ffffff;text-decoration:none;font-weight:bold;font-size:16px;padding:14px 24px;border-radius:10px">Ver o catálogo</a></p></div>` +
     `<p style="margin:16px 8px 0;font-size:12px;line-height:1.5;color:#5b667a">${esc(motivo)}${empresa ? '<br>' + esc(empresa) : ''}<br>` +
     `<a href="${esc(linkDescadastro)}" style="color:#5b667a">Não quero mais receber e-mails</a></p></div></body></html>`;
   const texto = `${corpo}\n\nVer o catálogo: ${catalogo}\n\n--\n${motivo}${empresa ? '\n' + empresa : ''}\nNão quero mais receber: ${linkDescadastro}\n`;
-  return { assunto: personalizar(assunto, nome) || 'SportsChuteiras', texto, html };
+  return { assunto: personalizar(assunto, nome) || `${site.name}`, texto, html };
 }
 
 const codigoBanco = (error) => (/^[A-Z0-9_]{1,40}$/.test(error?.code ?? '') ? error.code : 'SEM_CODIGO');
@@ -353,7 +353,7 @@ export function createDescadastro({ db, render, log = console.error }) {
   const router = express.Router();
   function mostrar(res, status, corpo) {
     res.set('X-Robots-Tag', 'noindex');
-    render(res, { title: 'Descadastro de e-mails', description: 'Pare de receber e-mails da SportsChuteiras.',
+    render(res, { title: 'Descadastro de e-mails', description: `Pare de receber e-mails da ${site.name}.`,
       body: `<article class="wrap block page"><h1 class="page-title">DESCADASTRO DE E-MAILS</h1><div class="tracking-shell" aria-live="polite">${corpo}</div></article>` }, status);
   }
   const invalido = (res) => mostrar(res, 404, '<p>Este link não é válido. Abra o link direto do e-mail que você recebeu ou fale com o atendimento.</p>');
@@ -361,7 +361,7 @@ export function createDescadastro({ db, render, log = console.error }) {
     handler: (_q, res) => mostrar(res, 429, '<p>Muitas tentativas. Aguarde um minuto e tente de novo.</p>') });
   router.get('/descadastro/:token', limite, (req, res) => {
     if (!TOKEN.test(req.params.token)) return invalido(res);
-    mostrar(res, 200, `<form class="tracking-form" method="post" action="/descadastro/${esc(req.params.token)}"><p>Confirme para não receber mais e-mails de ofertas da SportsChuteiras. Os avisos dos seus pedidos continuam normalmente.</p><button class="button button--primary">Não quero mais receber</button></form>`);
+    mostrar(res, 200, `<form class="tracking-form" method="post" action="/descadastro/${esc(req.params.token)}"><p>Confirme para não receber mais e-mails de ofertas da ${site.name}. Os avisos dos seus pedidos continuam normalmente.</p><button class="button button--primary">Não quero mais receber</button></form>`);
   });
   router.post('/descadastro/:token', limite, express.urlencoded({ extended: false, limit: '2kb', parameterLimit: 5 }), async (req, res) => {
     if (!TOKEN.test(req.params.token)) return invalido(res);
@@ -369,7 +369,7 @@ export function createDescadastro({ db, render, log = console.error }) {
       const { rows: [{ r }] } = await db.query('SELECT sports.email_descadastrar($1, $2) AS r', [hash(req.params.token), req.body?.['List-Unsubscribe'] === 'One-Click' ? 'um_clique' : 'link']);
       if (r === 'invalido') return invalido(res);
       mostrar(res, 200, r === 'teste' ? '<p>Este link veio de um e-mail de teste: nada foi alterado. Nos e-mails de verdade, o cliente é descadastrado aqui.</p>'
-        : '<p><b>Pronto.</b> Você não vai mais receber e-mails de ofertas da SportsChuteiras.</p>');
+        : `<p><b>Pronto.</b> Você não vai mais receber e-mails de ofertas da ${site.name}.</p>`);
     } catch (e) {
       log('descadastro', codigoBanco(e));
       mostrar(res, 500, '<p>Não foi possível concluir agora. Tente de novo em instantes.</p>');

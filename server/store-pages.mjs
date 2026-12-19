@@ -9,11 +9,13 @@ import { esc } from './store-markup.mjs';
 
 import { trackingForm } from './rastreio-publico.mjs';
 const link = (href, text) => `<a href="${esc(href)}">${esc(text)}</a>`;
+/** " Segunda a sexta…" quando SUPPORT_HOURS existe; vazio caso contrário. */
+const hoursSuffix = () => (site.support.hours ? ' ' + esc(site.support.hours) + '.' : '');
 const whatsappLine = () => {
   const number = whatsappLink();
   return number
-    ? `<p>Atendimento pelo WhatsApp: ${link(number, 'iniciar conversa')}. ${esc(site.support.hours)}.</p>`
-    : `<p>O canal de WhatsApp está em configuração. ${esc(site.support.hours)}.</p>`;
+    ? `<p>Atendimento pelo WhatsApp: ${link(number, 'iniciar conversa')}.${hoursSuffix()}</p>`
+    : `<p>O canal de WhatsApp está em configuração.${hoursSuffix()}</p>`;
 };
 const emailLine = () => site.company.email
   ? `<p>E-mail: ${link('mailto:' + site.company.email, site.company.email)}.</p>`
@@ -37,10 +39,10 @@ const sections = (items) => items.map(([heading, html]) => `<section class="page
 
 const pages = {
   sobre: {
-    title: 'Sobre a SportsChuteiras',
+    title: `Sobre a ${site.name}`,
     description: 'Loja especializada em chuteiras de campo, society, futsal e trava mista.',
     body: () => sections([
-      ['Uma loja feita para quem joga', `<p>A SportsChuteiras nasceu de uma ideia simples: quem joga futebol merece escolher a chuteira certa sem adivinhação. Reunimos modelos de campo, society, futsal e trava mista com informação clara sobre piso, numeração e disponibilidade.</p><p>${esc(site.slogan)}</p>`],
+      ['Uma loja feita para quem joga', `<p>A ${site.name} nasceu de uma ideia simples: quem joga futebol merece escolher a chuteira certa sem adivinhação. Reunimos modelos de campo, society, futsal e trava mista com informação clara sobre piso, numeração e disponibilidade.</p><p>${esc(site.slogan)}</p>`],
       ['Como trabalhamos', '<p>Trabalhamos com estoque próprio e fornecedores nacionais. Cada modelo publicado passa por conferência de versão, cor e faixa de preço antes de entrar no catálogo — e só aparece na loja quando está publicado e ativo.</p>'],
       ['O que você encontra aqui', '<p>Catálogo com fotos reais dos modelos, numeração do 32 ao 46, indicação de piso e disponibilidade por tamanho. Tamanho esgotado aparece desativado, sem promessa de reposição que não existe.</p>'],
       ['Entrega', `<p>O prazo informado atualmente é de ${esc(site.deliveryEstimate)}, contado após a confirmação do pagamento e a separação do pedido. Veja detalhes em ${link('/entrega', 'Entrega e envio')}.`],
@@ -58,7 +60,7 @@ const pages = {
       ['Como posso pagar?', 'As formas de pagamento são exibidas na finalização da compra, conforme a integração ativa. Nenhuma cobrança é feita fora do ambiente da loja.'],
       ['Como solicitar uma troca?', `Fale com o atendimento informando o número do pedido, o produto e o tamanho desejado. As condições estão em ${link('/trocas-e-devolucoes', 'Trocas e devoluções')}, sempre preservando os direitos previstos no Código de Defesa do Consumidor.`],
       ['Como solicitar uma devolução?', `O prazo de arrependimento para compras online é de 7 dias corridos a partir do recebimento, conforme o art. 49 do CDC. Veja o passo a passo em ${link('/trocas-e-devolucoes', 'Trocas e devoluções')} e em ${link('/reembolso', 'Reembolso')}.`],
-      ['Como entrar em contato com a SportsChuteiras?', `${site.whatsapp ? 'Atendimento pelo WhatsApp: ' + link(whatsappLink(), 'iniciar conversa') + '. ' : 'O canal de WhatsApp está em configuração. '}${site.company.email ? 'E-mail: ' + link('mailto:' + site.company.email, site.company.email) + '. ' : ''}Horário: ${esc(site.support.hours)}.`],
+      [`Como entrar em contato com a ${site.name}?`, `${site.whatsapp ? 'Atendimento pelo WhatsApp: ' + link(whatsappLink(), 'iniciar conversa') + '. ' : 'O canal de WhatsApp está em configuração. '}${site.company.email ? 'E-mail: ' + link('mailto:' + site.company.email, site.company.email) + '. ' : ''}${site.support.hours ? 'Horário: ' + esc(site.support.hours) + '.' : ''}`],
     ].map(([q, a], i) => `<details class="faq-item"${i === 0 ? ' open' : ''}><summary>${esc(q)}</summary><div class="faq-answer"><p>${a}</p></div></details>`).join('')}</div>`,
   },
   entrega: {
@@ -101,7 +103,7 @@ const pages = {
   },
   privacidade: {
     title: 'Política de Privacidade',
-    description: 'Como a SportsChuteiras trata dados pessoais, em conformidade com a LGPD.',
+    description: `Como a ${site.name} trata dados pessoais, em conformidade com a LGPD.`,
     legal: true,
     body: () => sections([
       ['Quem é o controlador', `<p>O controlador dos dados pessoais é a loja identificada abaixo.${site.company.email ? '' : ' Os dados de identificação empresarial e do encarregado de dados estão em preenchimento e serão publicados nesta página.'}</p>${companyBlock()}`],
@@ -132,7 +134,7 @@ const pages = {
   },
   termos: {
     title: 'Termos de Uso',
-    description: 'Condições de uso do site e das compras na SportsChuteiras.',
+    description: `Condições de uso do site e das compras na ${site.name}.`,
     legal: true,
     body: () => sections([
       ['Aceitação', '<p>Ao navegar e comprar neste site, você concorda com estes termos e com a Política de Privacidade. Se não concordar, não utilize a loja.</p>'],
@@ -147,8 +149,8 @@ const pages = {
   },
   contato: {
     title: 'Contato e atendimento',
-    description: 'Canais oficiais de atendimento da SportsChuteiras.',
-    body: () => `${whatsappLine()}${emailLine()}<p>Horário de atendimento: ${esc(site.support.hours)}.</p><p>Tenha em mãos o número do pedido para agilizar. Nunca solicitamos senha, código de cartão ou pagamento por links enviados fora do domínio da loja.</p>${companyBlock()}`,
+    description: `Canais oficiais de atendimento da ${site.name}.`,
+    body: () => `${whatsappLine()}${emailLine()}${site.support.hours ? `<p>Horário de atendimento: ${esc(site.support.hours)}.</p>` : ''}<p>Tenha em mãos o número do pedido para agilizar. Nunca solicitamos senha, código de cartão ou pagamento por links enviados fora do domínio da loja.</p>${companyBlock()}`,
   },
   'rastrear-pedido': {
     title: 'Acompanhe seu pedido',

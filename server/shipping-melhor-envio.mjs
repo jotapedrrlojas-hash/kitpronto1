@@ -1,5 +1,6 @@
 // Official contract: https://docs.melhorenvio.com.br/reference/calculo-de-fretes-por-produtos
 // Environment separation: https://docs.melhorenvio.com.br/reference/introducao-api-melhor-envio
+import { site } from './store-config.mjs';
 const urls = Object.freeze({
   sandbox: 'https://sandbox.melhorenvio.com.br/api/v2/me/shipment/calculate',
   production: 'https://melhorenvio.com.br/api/v2/me/shipment/calculate',
@@ -121,7 +122,7 @@ function mapOptions(data, allowed) {
  */
 export function createMelhorEnvioShipping({
   environment='sandbox',enableProduction=false,originPostalCode,serviceIds,
-  contactEmail,appName='Sports Chuteiras',lookupPackages,getAccessToken,
+  contactEmail,appName=site.name.normalize('NFD').replace(/[^A-Za-z0-9 ._-]/g,'').trim().slice(0,64)||'Loja',lookupPackages,getAccessToken,
   fetchImpl=globalThis.fetch,timeoutMs=3500,
 }={}){
   const from=postal(originPostalCode);

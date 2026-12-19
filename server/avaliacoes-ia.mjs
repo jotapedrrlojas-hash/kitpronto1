@@ -12,6 +12,7 @@
  * (se o modelo recusar por política, a própria API tenta outro modelo na mesma chamada).
  */
 import Anthropic from '@anthropic-ai/sdk';
+import { site } from './store-config.mjs';
 
 export function avaliacoesIaConfig(env = process.env) {
   if (!env.ANTHROPIC_API_KEY) return null;
@@ -24,7 +25,7 @@ export class IaError extends Error {
   constructor(code, status = 502) { super(code); this.code = code; this.status = status; }
 }
 
-const SISTEMA = 'Você ajuda a equipe da SportsChuteiras, loja brasileira de chuteiras, a cuidar de avaliações de clientes. ' +
+const SISTEMA = `Você ajuda a equipe da ${site.name}, loja brasileira de kits de material escolar, a cuidar de avaliações de clientes. ` +
   'Regra absoluta: você nunca inventa, completa ou reescreve a opinião de um cliente. Escreva em português do Brasil.';
 
 const objeto = (props) => ({ type: 'object', properties: props, required: Object.keys(props), additionalProperties: false });

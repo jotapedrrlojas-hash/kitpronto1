@@ -29,9 +29,9 @@ const COLUNAS_EXTRATO = ['EXTERNAL_REFERENCE', 'SOURCE_ID', 'PAYMENT_METHOD_TYPE
   'TRANSACTION_DATE', 'FEE_AMOUNT', 'SETTLEMENT_NET_AMOUNT', 'SETTLEMENT_DATE', 'REAL_AMOUNT', 'COUPON_AMOUNT', 'MKP_FEE_AMOUNT',
   'FINANCING_FEE_AMOUNT', 'SHIPPING_FEE_AMOUNT', 'TAXES_AMOUNT', 'INSTALLMENTS'];
 export const CONFIG_PADRAO = {
-  release_report: { file_name_prefix: 'sportschuteiras-liberacoes', display_timezone: 'GMT-03', report_translation: 'pt',
+  release_report: { file_name_prefix: 'loja-liberacoes', display_timezone: 'GMT-03', report_translation: 'pt',
     frequency: { hour: 0, type: 'monthly', value: 1 }, columns: COLUNAS_LIBERACOES.map((key) => ({ key })) },
-  settlement_report: { file_name_prefix: 'sportschuteiras-extrato', display_timezone: 'GMT-03', header_language: 'pt', report_translation: 'pt',
+  settlement_report: { file_name_prefix: 'loja-extrato', display_timezone: 'GMT-03', header_language: 'pt', report_translation: 'pt',
     frequency: { hour: 0, type: 'monthly', value: 1 }, columns: COLUNAS_EXTRATO.map((key) => ({ key })) },
 };
 

@@ -1,4 +1,5 @@
 import { AdminAccessError } from './admin-access.mjs';
+import { site } from './store-config.mjs';
 
 const pageSize = 25;
 const maxPage = 1000;
@@ -19,7 +20,7 @@ WHERE ($1::text IS NULL OR state = $1)
 ORDER BY created_at DESC, slug ASC
 LIMIT $2 OFFSET $3`;
 const esc = v => String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
-const document = (title,body) => '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+' | SportsChuteiras</title><link rel="stylesheet" href="/admin/style.css"><main><a href="/admin">Voltar ao painel</a><h1>'+title+'</h1>'+body+'</main></html>';
+const document = (title,body) => '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+` | ${site.name}</title><link rel="stylesheet" href="/admin/style.css"><main><a href="/admin">Voltar ao painel</a><h1>`+title+'</h1>'+body+'</main></html>';
 const bounded = (v,max) => typeof v==='string' && v.length<=max && v.length>0;
 const slugOk = v => bounded(v,100) && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v);
 const int = v => Number.isSafeInteger(v) && v>=0;

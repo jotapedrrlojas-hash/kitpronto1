@@ -18,6 +18,7 @@
  */
 import { timingSafeEqual, createHash } from 'node:crypto';
 import express from 'express';
+import { site } from './store-config.mjs';
 
 export const paradiseStatus = Object.freeze({
   approved: 'paid',
@@ -75,7 +76,7 @@ export function buildTransactionBody({ amountCents, reference, description, cust
   if (phone.length < 10 || phone.length > 11) throw new ParadiseError('INVALID_CUSTOMER_PHONE');
   const body = {
     amount: amountCents,
-    description: String(description ?? '').trim().slice(0, 120) || 'Pedido SportsChuteiras',
+    description: String(description ?? '').trim().slice(0, 120) || `Pedido ${site.name}`,
     reference,
     customer: { name, email, document, phone },
     ...(productHash ? { productHash } : { source: 'api_externa' }),

@@ -51,7 +51,7 @@ export function mpRelatoriosExemplo(db) {
     if (resto === '' && method === 'POST') {
       const p = JSON.parse(body);
       const criado = new Date().toISOString();
-      const nome = `${tipo === 'release_report' ? 'sportschuteiras-liberacoes' : 'sportschuteiras-extrato'}-${criado.slice(0, 19).replace(/[:T]/g, '-')}.csv`;
+      const nome = `${tipo === 'release_report' ? 'loja-liberacoes' : 'loja-extrato'}-${criado.slice(0, 19).replace(/[:T]/g, '-')}.csv`;
       gerados[tipo].push({ id: gerados[tipo].length + 1, begin_date: p.begin_date, end_date: p.end_date, file_name: nome, created_from: 'manual', date_created: criado, status: 'processed' });
       return json(202, {});
     }

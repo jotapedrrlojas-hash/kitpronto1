@@ -4,6 +4,7 @@
 // A confirmação usa o mesmo caminho do Pix (applyVerifiedCharge): webhook assinado + nova consulta à Stripe.
 import express from 'express';
 import Stripe from 'stripe';
+import { site } from './store-config.mjs';
 
 /** Lê a configuração do ambiente. Sem as duas chaves, o pagamento com cartão fica desligado. */
 export function stripeSettings(env) {
@@ -39,7 +40,7 @@ export function orderSessionParams({ order, items = [], email = '', origin, expi
       price_data: {
         currency: 'brl',
         unit_amount: order.total_cents,
-        product_data: { name: `Pedido nº ${order.order_number} — SportsChuteiras`, ...(summary ? { description: summary.slice(0, 500) } : {}) },
+        product_data: { name: `Pedido nº ${order.order_number} — ${site.name}`, ...(summary ? { description: summary.slice(0, 500) } : {}) },
       },
     }],
     client_reference_id: order.id,
