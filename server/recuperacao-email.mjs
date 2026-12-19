@@ -8,6 +8,8 @@
  *     criar { assunto, mensagem }                     congela o texto de uma campanha
  *     enviar { campanha, emails }                     envia um a um (até LOTE por chamada); o banco confere cada um de novo
  *     descadastrar { email }                          pedido feito por outro canal (WhatsApp, telefone)
+ *     registrar_aceite { emails, canal, prova, declaro }  a equipe declara como as pessoas aceitaram (só gerência)
+ *     remover_aceite { email }                        desfaz só o que foi registrado pela equipe
  *     conectar | desconectar                          conta do Gmail (só o dono)
  *   GET  /api/gmail/callback                          volta do Google depois da autorização
  *   GET/POST /descadastro/:token                      link do e-mail (página e "um clique" do Gmail)
@@ -24,6 +26,11 @@ import { GMAIL_REMETENTE, ErroGmail, montarMime } from './gmail.mjs';
 
 export const PERFIS_RECUPERACAO = ['superadmin', 'store_admin', 'gerente', 'marketing'];
 const PERFIS_CONEXAO = ['superadmin'];
+const PERFIS_ACEITE = ['superadmin', 'store_admin', 'gerente'];
+/** Aceite declarado pela equipe: fica separado do que a própria pessoa marcou no formulário da loja. */
+export const ACEITE_MANUAL = 'equipe';
+export const CANAIS_ACEITE = { site: 'Formulário do site', anuncio: 'Formulário de anúncio (TikTok, Instagram, Facebook)', conversa: 'WhatsApp ou outra conversa', presencial: 'Pessoalmente', outro: 'Outro' };
+const MAX_ACEITES = 100;
 /** Teto próprio em 24 h (o Gmail gratuito bloqueia perto de 500 por dia e a conta também é usada no atendimento). */
 export const LIMITE_DIA = 100;
 export const LOTE = 5;
@@ -81,11 +88,12 @@ export function linkCatalogo(origem, conteudo = 'botao') {
 }
 
 /** Monta assunto, texto e HTML. Tudo o que vem do painel ou do lead é escapado. */
-export function montarEmail({ assunto, mensagem, nome = '', aceiteEm = null, origem, conteudo, linkDescadastro, teste = false }) {
+export function montarEmail({ assunto, mensagem, nome = '', aceiteEm = null, aceiteManual = false, origem, conteudo, linkDescadastro, teste = false }) {
   const corpo = personalizar(mensagem, nome);
   const catalogo = linkCatalogo(origem, conteudo);
   const data = aceiteEm ? ' em ' + new Date(aceiteEm).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '';
   const motivo = teste ? 'E-mail de teste, enviado só para quem está logado no painel.'
+    : aceiteManual ? 'Você recebeu este e-mail porque autorizou receber ofertas da SportsChuteiras por e-mail.'
     : `Você recebeu este e-mail porque autorizou ofertas por e-mail no site da SportsChuteiras${data}.`;
   const cnpj = site.company.cnpj?.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, 'CNPJ $1.$2.$3/$4-$5');
   const empresa = [site.company.legalName, cnpj].filter(Boolean).join(' · ');
@@ -162,8 +170,10 @@ export function createRecuperacaoEmail({ db, auth, gmail = null, faltam = [], or
     if (!r.id) return { email, situacao: 'pulado', motivo: r.motivo, parar: r.motivo === 'limite_dia' };
     let fim;
     try {
+      // Aceite declarado pela equipe: o rodapé não pode dizer que foi marcado no site, nem a data do registro.
+      const { rows: [a] } = await db.query('SELECT origem FROM sports.email_aceites WHERE email = $1 ORDER BY aceito_em DESC, id DESC LIMIT 1', [email]);
       const link = `${origem}/descadastro/${token}`;
-      const m = montarEmail({ assunto, mensagem, nome: r.nome, aceiteEm: r.aceite_em, origem, conteudo: campanha ? campanha.slice(0, 8) : 'teste', linkDescadastro: link, teste: tipo === 'teste' });
+      const m = montarEmail({ assunto, mensagem, nome: r.nome, aceiteEm: r.aceite_em, aceiteManual: a?.origem === ACEITE_MANUAL, origem, conteudo: campanha ? campanha.slice(0, 8) : 'teste', linkDescadastro: link, teste: tipo === 'teste' });
       const mime = montarMime({ ...m, assunto: (tipo === 'teste' ? '[Teste] ' : '') + m.assunto, para: email, linkDescadastro: link });
       fim = { situacao: 'enviado', gmailId: await gmail.enviar(sessao.acesso, mime) };
     } catch (e) {
@@ -188,6 +198,7 @@ export function createRecuperacaoEmail({ db, auth, gmail = null, faltam = [], or
       const dono = PERFIS_CONEXAO.includes(req.admin.role);
       responde(res, 200, '', { remetente: GMAIL_REMETENTE, meu_email: req.admin.email, liberado, lote: LOTE, limite: { dia: limiteDia, usados: u.n },
         conexao: { faltam, situacao: gmail ? c.situacao : 'sem_chaves', conectado_em: c.conectado_em ?? null, pode: dono, redirecionamento: dono ? `${origem}/api/gmail/callback` : null },
+        aceite: { pode: PERFIS_ACEITE.includes(req.admin.role), canais: CANAIS_ACEITE, lote: MAX_ACEITES, origem: ACEITE_MANUAL },
         padrao: PADRAO, total: contatos.length, elegiveis: contatos.filter((x) => !x.motivos.length).length, motivos, contatos: contatos.slice(0, 2000) });
     },
     async historico(_req, res) {
@@ -249,6 +260,29 @@ export function createRecuperacaoEmail({ db, auth, gmail = null, faltam = [], or
       await db.query("INSERT INTO sports.email_descadastros (email, origem) VALUES ($1, 'painel') ON CONFLICT (email) DO NOTHING", [email]);
       await auditar(req.admin.id, 'descadastrar', null);
       responde(res, 200, 'Descadastrado. Esse e-mail não recebe mais nada por aqui.');
+    },
+    async registrar_aceite(req, res) {
+      if (!PERFIS_ACEITE.includes(req.admin.role)) return responde(res, 403, 'Só a gerência registra o aceite.');
+      const { emails, canal, declaro } = req.body;
+      const prova = String(req.body.prova ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!Array.isArray(emails) || !emails.length || emails.length > MAX_ACEITES || !emails.every((e) => typeof e === 'string' && e.length <= 254)) return responde(res, 400, 'Selecione os contatos.');
+      if (typeof canal !== 'string' || !Object.hasOwn(CANAIS_ACEITE, canal)) return responde(res, 400, 'Escolha onde as pessoas aceitaram.');
+      if (prova.length < 10 || prova.length > 300) return responde(res, 400, 'Explique como elas aceitaram (de 10 a 300 caracteres).');
+      if (declaro !== true) return responde(res, 400, 'Confirme que essas pessoas aceitaram receber ofertas por e-mail.');
+      // Só quem está sem aceite: nunca sobrepõe o formulário da loja, e o descadastro continua valendo.
+      const { rows } = await db.query(`INSERT INTO sports.email_aceites (email, lead_id, origem, texto)
+        SELECT c.email, c.lead_id, $2, $3 FROM sports.email_contatos() c WHERE c.email = ANY($1::text[]) AND 'sem_aceite' = ANY(c.motivos) RETURNING id`,
+      [[...new Set(emails.map((e) => e.trim().toLowerCase()))], ACEITE_MANUAL, `${CANAIS_ACEITE[canal]}: ${prova}`]);
+      await auditar(req.admin.id, 'registrar_aceite', `${canal}:${rows.length}`);
+      responde(res, 200, `Aceite registrado para ${rows.length} contato(s).`, { registrados: rows.length });
+    },
+    async remover_aceite(req, res) {
+      if (!PERFIS_ACEITE.includes(req.admin.role)) return responde(res, 403, 'Só a gerência remove o aceite.');
+      const email = String(req.body.email ?? '').trim().toLowerCase();
+      const { rows } = await db.query('DELETE FROM sports.email_aceites WHERE email = $1 AND origem = $2 RETURNING id', [email, ACEITE_MANUAL]);
+      if (!rows.length) return responde(res, 404, 'Esse contato não tem aceite registrado pela equipe.');
+      await auditar(req.admin.id, 'remover_aceite', null);
+      responde(res, 200, 'Aceite removido. O contato não recebe mais e-mails por aqui.');
     },
     async conectar(req, res) {
       if (!PERFIS_CONEXAO.includes(req.admin.role)) return responde(res, 403, 'Só o dono da conta conecta o Gmail.');

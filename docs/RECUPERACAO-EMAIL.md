@@ -22,6 +22,11 @@ aceito nunca foi gravado. Logo, o campo não prova aceite de e-mail.
 `sports.email_aceites`: e-mail, data e hora, origem, página e o texto exato da caixa marcada. Para os contatos antigos, o
 caminho é convidar a pessoa a se cadastrar de novo no formulário.
 
+**Aceite registrado pela equipe.** Quando a pessoa aceitou por outro caminho, o dono, o administrador ou o gerente registra em
+Recuperação por e-mail → filtro **Sem aceite registrado** → marcar os contatos → **Registrar aceite**, dizendo onde e como foi. Fica
+gravado com origem `equipe` (separado do que a pessoa marcou no site) e na auditoria. É uma declaração da loja: guarde a prova.
+Compra, descadastro e os 30 dias continuam valendo. Dá para desfazer em **Remover aceite**.
+
 ## Passo a passo
 
 ### 1. Banco
