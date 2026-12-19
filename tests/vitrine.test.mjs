@@ -204,6 +204,32 @@ test('home: banner com título de uma ou duas palavras não derruba a página in
   }
 });
 
+test('canal do WhatsApp: só link oficial de canal, some sem link e aparece no rodapé e depois do cadastro', async (t) => {
+  const { canalWhatsapp, CANAL_PADRAO } = await import('../admin-web/canal-whatsapp.mjs');
+  const url = 'https://whatsapp.com/channel/0029VaTeste1234567890ab';
+  for (const ok of [url, url + '?utm=x', ' www.whatsapp.com/channel/0029VaTeste1234567890ab/ ']) assert.equal(canalWhatsapp(ok), url);
+  for (const ruim of ['', null, 5, 'https://chat.whatsapp.com/ABCDEFGHIJKL', 'https://wa.me/5511999999999', 'https://whatsapp.com.golpe.com/channel/0029VaTeste1234567890ab', 'javascript:alert(1)//whatsapp.com/channel/0029VaTeste1234567890ab', url + '"><script>']) assert.equal(canalWhatsapp(ruim), '');
+  assert.equal(canalWhatsapp(CANAL_PADRAO), CANAL_PADRAO);
+  assert.deepEqual([normalizeHome({ sections: [] }).whats_channel, normalizeHome({ whats_channel: '' }).whats_channel], [CANAL_PADRAO, ''], 'nunca salvo usa o canal da loja; salvo vazio desliga');
+  const { db } = await setup(t);
+  const { default: express } = await import('express');
+  const { createStorefront } = await import('../server/storefront.mjs');
+  const abrir = async (canal) => {
+    await db.query('update sports.home_settings set published = $1::jsonb', [JSON.stringify({ ...normalizeHome({}), whats_channel: canal })]);
+    const server = express().use(createStorefront({ db, productMediaBaseUrl: 'https://midia.example.test/produtos/' })).listen(0);
+    t.after(() => server.close());
+    return (await fetch(`http://127.0.0.1:${server.address().port}/catalogo`)).text();
+  };
+  for (const vazio of ['', 'https://chat.whatsapp.com/ABCDEFGHIJKL']) assert.doesNotMatch(await abrir(vazio), /canal-link|<!--canal-|class="lead-canal"/);
+  const html = await abrir(url);
+  assert.equal(html.split(`href="${url}" target="_blank" rel="noopener"`).length - 1, 2);
+  assert.match(html, /class="lead-canal"/);
+  const { aplicarCanal, CANAL_MARCADOR } = await import('../server/store-markup.mjs');
+  assert.match(aplicarCanal(CANAL_MARCADOR.pedido, url), /after-card--canal.*Entrar no canal/);
+  assert.equal(aplicarCanal(CANAL_MARCADOR.pedido, ''), '');
+  assert.doesNotMatch(html, /<!--canal-/);
+});
+
 test('vitrine v3: vantagens do painel, até 3 cards de coleção, categorias em bolinhas e preço em destaque', async (t) => {
   const { db } = await setup(t);
   const padrao = normalizeHome({ sections: [{ id: 'destaques', active: true }] });

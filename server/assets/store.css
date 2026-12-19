@@ -1486,7 +1486,13 @@ body:has(.card-box) .whatsapp { display: none; }
 .lead-msg.is-ok { color: #7DEBA6; }
 .lead-msg.is-erro { color: #FFB4A6; }
 .lead-hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
-.lead-form.is-done .lead-fields, .lead-form.is-done .lead-consent, .lead-form.is-done .button { display: none; }
+.lead-form.is-done .lead-fields, .lead-form.is-done .lead-consent, .lead-form.is-done > .button { display: none; }
+/* Canal do WhatsApp: no rodapé e, depois do cadastro, no lugar do formulário (um botão por vez). */
+.lead-copy .canal-link { margin-top: 18px; }
+.lead-canal { display: none; }
+.lead-form.is-done .lead-canal { display: grid; gap: 12px; justify-items: start; }
+.lead-canal p { margin: 0; }
+.lead-inner:has(.lead-form.is-done) .lead-copy .canal-link { display: none; }
 @media (max-width: 899px) {
   .lead-inner { grid-template-columns: 1fr; gap: 22px; padding-block: 34px; }
   .lead-fields { grid-template-columns: 1fr; }
