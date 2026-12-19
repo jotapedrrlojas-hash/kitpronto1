@@ -2,6 +2,7 @@
 // e descreve em português. Sem dependências do navegador: usado pelo painel e pelos testes.
 // Recebe as configurações já completadas (home-estado.js → completar), para que "padrão" e "salvo igual ao padrão" empatem.
 import { limparOferta } from './oferta-textos.mjs';
+import { canalSalvo } from './canal-whatsapp.mjs';
 
 export const PARTES = [
   ['topbar', 'Barra do topo'],
@@ -14,6 +15,7 @@ export const PARTES = [
   ['brands', 'Logos das marcas'],
   ['size_charts', 'Tabelas de medidas'],
   ['offer_page', 'Textos da pré-página /oferta'],
+  ['whats_channel', 'Canal do WhatsApp'],
 ];
 const ROTULO = Object.fromEntries(PARTES);
 const CAMPO_OFERTA = { kicker: 'texto pequeno', title: 'título', text: 'parágrafo', q1: 'pergunta 1', q2: 'pergunta 2', button: 'botão', skip: 'link para pular' };
@@ -22,6 +24,7 @@ export const PUBLICAVEL_SOZINHA = ['offer_page'];
 
 const normal = (k, v) => {
   if (k === 'offer_page') return limparOferta(v ?? {});
+  if (k === 'whats_channel') return canalSalvo(v);
   if (k === 'size_charts') return Array.isArray(v) ? v : TABELA_PADRAO();
   if (k === 'brands' || k === 'featured' || k === 'promo_banners') return Array.isArray(v) ? v : [];
   return v ?? null;
@@ -67,6 +70,7 @@ function detalhe(k, a, d, nomes) {
     const campos = [...new Set([...Object.keys(a), ...Object.keys(d)])].filter((c) => a[c] !== d[c]);
     return campos.length ? plural(campos.length, 'texto', 'textos') + ' (' + campos.map((c) => (CAMPO_OFERTA[c] || c) + (d[c] ? '' : ' volta ao padrão')).join(', ') + ')' : '';
   }
+  if (k === 'whats_channel') return d ? (a ? 'link trocado' : 'botão aparece na loja') : 'botão some da loja';
   if (k === 'perks') return lista(a, d, (p) => p.text, 'vantagem', 'vantagens');
   if (k === 'topbar') return a?.active !== d?.active ? (d?.active ? 'volta a aparecer' : 'deixa de aparecer') : lista(a?.items, d?.items, (i) => i.text, 'item', 'itens');
   return 'alterado';

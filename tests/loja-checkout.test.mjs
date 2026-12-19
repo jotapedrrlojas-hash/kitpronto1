@@ -392,7 +392,7 @@ test('cart → checkout → Pix → verified payment confirms the order once', a
   assert.deepEqual(avisos, [{ tipo: 'pagamento', orderId, metodo: 'pix' }], 'panel push: "Pix gerado" once, even when the notifier fails');
 
   const paid = await s.request(orderPath);
-  assert.match(paid.html, /Pagamento confirmado/);
+  assert.match(paid.html, /Pagamento confirmado/); assert.doesNotMatch(paid.html, /<!--canal-/);
   assert.match(paid.html, /Frete expresso: até 3 dias após a confirmação do pagamento/);
   assert.match(paid.html, /data-analytics-event="purchase"/);
 });

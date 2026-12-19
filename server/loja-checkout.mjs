@@ -29,7 +29,7 @@ import { installmentText } from './parcelas.mjs';
 class CheckoutPixError extends Error {
   constructor(code) { super('Pix: ' + code); this.code = code; }
 }
-import { esc, brl, icon } from './store-markup.mjs';
+import { esc, brl, icon, CANAL_MARCADOR } from './store-markup.mjs';
 import { paymentBadges } from './pagamento-icones.mjs';
 import { shippingOptions, whatsappLink, deliveryDaysText, pixRecipientName } from './store-config.mjs';
 import { quoteShipping, validCep, shippingCalcBox, deliveryWindow, addDeliveryDays, todayInBrazil } from './frete.mjs';
@@ -1123,6 +1123,7 @@ export function createLojaCheckout({ db, gateways, client, shipping = shippingOp
         (wa ? `<li><a class="button button--primary" href="${esc(wa)}" target="_blank" rel="noopener">${icon('whatsapp', 18)} Falar no WhatsApp</a></li>` : '') +
         `<li><a href="/trocas-e-devolucoes">${icon('swap', 16)} Trocas de numeração e devoluções</a></li><li><a href="/rastrear-pedido">${icon('truck', 16)} Rastrear pedido</a></li></ul>` +
         (delivered && waPhoto ? `<p class="muted">Mande uma foto com a chuteira pelo <a href="${esc(waPhoto)}" target="_blank" rel="noopener">WhatsApp</a>: com a sua autorização, ela pode aparecer em <a href="/clientes">Clientes que receberam</a>.</p>` : '') + '</div>' +
+        CANAL_MARCADOR.pedido +
         `<p class="after-continue"><a class="button button--ghost" href="/catalogo">Continuar comprando</a></p>`,
     };
   }

@@ -13,6 +13,7 @@ import {
   categoryGuide, categoryLink, categoryStory, route, categorySample, inlineScriptHashes, trustGrid, benefitsBar, topBar, shortcutGuide,
   withSeo, siteJsonLd, productJsonLd, robotsTxt, sitemapXml, staticSitemapPaths,
   brandKey,
+  aplicarCanal,
 } from './store-markup.mjs';
 import { shippingCalcBox } from './frete.mjs';
 import { shippingOptions, site, needsConsent, hasAnalytics, analytics, applyPanelPixels, rastrocode, whatsappLink, publicOrigin, cardPayments, payMethodsText } from './store-config.mjs';
@@ -894,6 +895,8 @@ export function createStorefront({ db, productMediaBaseUrl, videoBaseUrl = null,
     const inCart = baseUi.cart ? cartItemCount(res.req) : 0;
     if (baseUi.cart) body = body.replace('data-cart-count></b>', `data-cart-count>${inCart || ''}</b>`);
     body = body.replace('<!--lembrete-carrinho-->', inCart > 0 ? cartReminder(inCart) : '');
+    // Canal do WhatsApp (painel → Página inicial): rodapé, depois do cadastro e pedido pago. Sem link, nada aparece.
+    if (body.includes('<!--canal-')) body = aplicarCanal(body, (await homeSettings().catch(() => null))?.whats_channel);
     const hashes = (await inlineScriptHashes(body)).join(' ');
     const trackerPage = body.includes('data-widget-src');
     const trackerOrigin = trackerPage ? new URL(rastrocode.widgetSrc ?? rastrocode.baseUrl).origin : null;

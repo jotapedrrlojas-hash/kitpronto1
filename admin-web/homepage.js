@@ -4,6 +4,7 @@ import { esc, icon, brl, cabecalho, carregando, empty, campo } from './ui.js';
 import { escolherProdutos, baseProdutos } from './seletor-produtos.js';
 import { slugify } from './pastas-plano.js';
 import { limparOferta } from './oferta-textos.mjs';
+import { canalWhatsapp, canalSalvo } from './canal-whatsapp.mjs';
 import { TABELA_PADRAO } from './vitrine-diff.mjs';
 import { carregarHome, barraPublicacao, ligarBarra, SECOES, CATS, TEXTOS, LIMITE, ICONES_VANTAGEM, vantagensPadrao, topoPadrao } from './home-estado.js';
 
@@ -19,6 +20,7 @@ export async function homepage(box, ctx) {
   if (!Array.isArray(cfg.brands)) cfg.brands = [];
   if (!Array.isArray(cfg.size_charts)) cfg.size_charts = TABELA_PADRAO();
   cfg.offer_page = limparOferta(cfg.offer_page);
+  cfg.whats_channel = canalSalvo(cfg.whats_channel);
   const inicial = JSON.stringify(cfg);
   let marcas = []; // nomes das marcas com produto na base (para enviar o logo de cada uma)
   const info = new Map(); // slug → produto da base (nome, foto, categoria, preço)
@@ -56,6 +58,9 @@ export async function homepage(box, ctx) {
       `<section class="card"><div class="card-head"><div><h2>Pré-página de oferta (/oferta)</h2><p>Os textos do quiz dos anúncios agora ficam em uma aba própria, com prévia e publicação separada.</p></div>` +
       `<a class="btn btn--secondary btn--sm" href="#/oferta">${icon('megaphone', 16)} Abrir a pré-página</a></div></section>` +
       '</div><div class="stack">' +
+      // Canal do WhatsApp
+      `<section class="card"><div class="card-head"><div><h2>Canal do WhatsApp</h2><p>Botão “Entrar no canal” no rodapé, depois do cadastro de ofertas e na página do pedido pago.</p></div></div><div class="card-body form">` +
+      campo('Link do canal', `<input type="url" inputmode="url" maxlength="300" data-canal value="${esc(cfg.whats_channel)}" placeholder="https://whatsapp.com/channel/...">`, 'No WhatsApp, abra o seu canal e toque em Compartilhar → Copiar link. Deixe vazio para não mostrar o botão.') + '</div></section>' +
       // Vantagens da página do produto
       `<section class="card"><div class="card-head"><div><h2>Vantagens na página do produto</h2><p>Lista com ícones logo abaixo do botão de compra. Escreva só o que a loja cumpre de verdade (frete, brinde, garantia, prazos).</p></div></div><div class="card-body form">` +
       cfg.perks.map((k, i) => `<div class="row vantagem-edit"><select class="select" data-perk="${i}:icon" aria-label="Ícone da vantagem ${i + 1}">${ICONES_VANTAGEM.map(([v, t]) => `<option value="${v}"${v === k.icon ? ' selected' : ''}>${t}</option>`).join('')}</select>` +
@@ -198,15 +203,17 @@ export async function homepage(box, ctx) {
     box.querySelector('[data-perk-novo]')?.addEventListener('click', () => { cfg.perks.push({ icon: 'check', text: '' }); desenhar(); box.querySelector(`[data-perk="${cfg.perks.length - 1}:text"]`)?.focus(); });
     box.querySelector('[data-perk-padrao]').onclick = () => { cfg.perks = vantagensPadrao(); desenhar(); marcar(); };
     for (const b of box.querySelectorAll('[data-cat-produto-limpar]')) b.onclick = () => { cfg.categories[Number(b.dataset.catProdutoLimpar)].product_slug = ''; desenhar(); };
+    box.querySelector('[data-canal]').oninput = (e) => { cfg.whats_channel = e.target.value.trim(); marcar(); };
     const salvar = box.querySelector('[data-salvar]');
     salvar.onclick = () => carregando(salvar, async () => {
       cfg.topbar.items = cfg.topbar.items.map((k) => ({ icon: k.icon, text: k.text.trim(), href: (k.href || '').trim() })).filter((k) => k.text);
       if (cfg.topbar.items.some((k) => k.href && !/^\/(?!\/)/.test(k.href))) return ctx.falha(Error('Os links da barra do topo precisam começar com “/” (página da loja).'));
+      if (cfg.whats_channel && !canalWhatsapp(cfg.whats_channel)) return ctx.falha(Error('O link do canal precisa começar com https://whatsapp.com/channel/. Link de grupo ou de conversa não serve.'));
       if (!cfg.sections.some((s) => s.active)) return ctx.falha(Error('Deixe ao menos uma seção ativa.'));
       try {
         // Mescla com a versão mais recente dos banners (a tela Banners pode ter salvo antes).
         const atual = structuredClone(h.config);
-        await h.salvar({ ...atual, topbar: cfg.topbar, sections: cfg.sections, featured: cfg.featured, categories: cfg.categories, brands: cfg.brands, size_charts: cfg.size_charts, offer_page: limparOferta(cfg.offer_page), perks: cfg.perks.map((k) => ({ ...k, text: k.text.trim() })).filter((k) => k.text) });
+        await h.salvar({ ...atual, topbar: cfg.topbar, sections: cfg.sections, featured: cfg.featured, categories: cfg.categories, brands: cfg.brands, size_charts: cfg.size_charts, offer_page: limparOferta(cfg.offer_page), whats_channel: canalWhatsapp(cfg.whats_channel), perks: cfg.perks.map((k) => ({ ...k, text: k.text.trim() })).filter((k) => k.text) });
         ctx.sujo = null; ctx.aviso('Rascunho salvo. Abra a prévia e publique quando estiver pronto.'); ctx.recarregar();
       } catch (e) { ctx.falha(e); }
     });

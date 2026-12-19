@@ -326,10 +326,25 @@ const consentBanner = () => needsConsent ? `<div class="consent" role="dialog" a
  */
 export const LEAD_CONSENT_TEXT = 'Autorizo a SportsChuteiras a me enviar ofertas por e-mail ou WhatsApp. Veja a Política de Privacidade.';
 
+/**
+ * Lugares do botão "Entrar no canal" (rodapé, depois do cadastro e pedido pago). O link vem do painel, então send() em
+ * storefront.mjs troca cada marcador pelo botão; sem link salvo, nada aparece.
+ */
+export const CANAL_MARCADOR = { rodape: '<!--canal-rodape-->', cadastro: '<!--canal-cadastro-->', pedido: '<!--canal-pedido-->' };
+const canalBotao = (href, classe) => `<a class="button ${classe} canal-link" href="${esc(href)}" target="_blank" rel="noopener">${icon('whatsapp', 18)} Entrar no canal do WhatsApp</a>`;
+export function aplicarCanal(html, href) {
+  const blocos = href ? {
+    rodape: canalBotao(href, 'button--outline-light'),
+    cadastro: `<div class="lead-canal"><p>Quer ver as novidades primeiro? Siga também o nosso canal.</p>${canalBotao(href, 'button--primary')}</div>`,
+    pedido: `<div class="after-card after-card--canal"><h2>${icon('whatsapp', 20)} Canal SportsChuteiras</h2><p>Lançamentos e ofertas direto no seu WhatsApp.</p><p>${canalBotao(href, 'button--ghost')}</p></div>`,
+  } : {};
+  return Object.entries(CANAL_MARCADOR).reduce((s, [k, marca]) => s.replaceAll(marca, () => blocos[k] ?? ''), html);
+}
+
 /** Cadastro sem login para receber lançamentos e ofertas (migração 031; POST /leads, funciona sem JavaScript). */
 export const leadForm = (origem = 'rodape') => `<section class="lead-band" id="receba-ofertas" aria-labelledby="lead-title"><div class="wrap lead-inner">
     <div class="lead-copy"><p class="lead-kicker">Clube SportsChuteiras</p><h2 id="lead-title">Lançamentos e ofertas antes de todo mundo</h2>
-      <p>Cadastre seu e-mail ou WhatsApp e receba novidades, reposição de numerações e cupons exclusivos. Sem spam: saia quando quiser.</p></div>
+      <p>Cadastre seu e-mail ou WhatsApp e receba novidades, reposição de numerações e cupons exclusivos. Sem spam: saia quando quiser.</p>${CANAL_MARCADOR.rodape}</div>
     <form class="lead-form" method="post" action="/leads" data-lead-form novalidate>
       <input type="hidden" name="origem" value="${esc(origem)}"><input type="hidden" name="pagina" value="" data-lead-pagina>
       <div class="lead-hp" aria-hidden="true"><label>Site <input name="site" tabindex="-1" autocomplete="off"></label></div>
@@ -341,6 +356,7 @@ export const leadForm = (origem = 'rodape') => `<section class="lead-band" id="r
       <label class="lead-consent"><input type="checkbox" name="consentimento" value="on" required> <span>${esc(LEAD_CONSENT_TEXT).replace('Política de Privacidade', '<a href="/privacidade">$&</a>')}</span></label>
       <button class="button lime" type="submit">Quero receber ${icon('arrow')}</button>
       <p class="lead-msg" role="status" aria-live="polite" data-lead-msg></p>
+      ${CANAL_MARCADOR.cadastro}
     </form>
   </div></section>`;
 
