@@ -1510,3 +1510,12 @@ button, a, summary, label, select { touch-action: manipulation; }
   .soc-itens > li > .btn { align-self: flex-start; }
   .soc .btn--sm, .soc-form .btn { min-height: 44px; }
 }
+
+/* Apagar pedidos de teste */
+.apagar-lista { display: grid; gap: 8px; max-height: 52vh; overflow-y: auto; }
+.apagar-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+.apagar-item[hidden] { display: none; }
+.apagar-item .grow { flex: 1 1 auto; min-width: 0; }
+.apagar-item small { display: block; }
+.apagar-item small svg { display: inline-block; vertical-align: -2px; }
+.apagar-item.is-off { opacity: .6; cursor: not-allowed; }

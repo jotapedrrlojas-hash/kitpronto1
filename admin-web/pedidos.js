@@ -3,6 +3,7 @@
 import { esc, icon, brl, badge, badgePedido, pagamentoDoPedido, situacoesPedido, dataHora, cabecalho, tabelaViva, paginacao, painelLateral, carregando, confirmar, empty, skeleton } from './ui.js';
 import { compradorDoPedido, contatoHtml } from './clientes.js';
 import { novoPedidoManual } from './pedido-manual.js';
+import { apagarPedidos, PERFIS_APAGAR } from './pedidos-apagar.js';
 import { contagensFilas, chipsFilas, explicacaoFila, listarFila, ultimaConsultaHtml, detalheFila, cobrancasHtml, remessaHtml, ligarPostagem } from './pedidos-filas.js';
 
 const PERFIS_MANUAL = ['superadmin', 'store_admin', 'gerente', 'atendimento'];
@@ -29,7 +30,8 @@ export async function pedidos(box, ctx) {
   const comConsulta = ['pix_aberto', 'pix_expirado', 'divergencia'].includes(filtro.fila);
   const podeManual = PERFIS_MANUAL.includes(ctx.role);
   box.innerHTML = cabecalho('Pedidos', 'Pedidos gravados no banco da loja. Clique em um pedido para ver itens, totais, preparação e envio.',
-    podeManual ? `<button type="button" class="btn btn--primary" data-manual>${icon('plus', 16)} Novo pedido manual</button>` : '') +
+    (PERFIS_APAGAR.includes(ctx.role) ? `<button type="button" class="btn btn--secondary" data-apagar-pedidos>${icon('trash', 16)} Apagar pedidos</button>` : '') +
+    (podeManual ? `<button type="button" class="btn btn--primary" data-manual>${icon('plus', 16)} Novo pedido manual</button>` : '')) +
     '<section class="card">' + chipsFilas(contagens, filtro.fila) +
     (filtro.fila ? `<p class="muted fila-explica"><small>${esc(explicacaoFila(filtro.fila))} Fila dos últimos 60 dias.</small></p>` : '') +
     `<form class="toolbar" data-filtro${filtro.fila ? ' hidden' : ''}><label class="search">${icon('search', 18)}<input name="busca" type="search" maxlength="100" placeholder="Buscar por número, cliente ou código de rastreio" value="${esc(filtro.busca)}" aria-label="Buscar pedidos"></label>` +
@@ -51,6 +53,8 @@ export async function pedidos(box, ctx) {
   box.querySelector('[data-tabela] table')?.classList.add('table--cards', 'table--pedidos');
   const manual = box.querySelector('[data-manual]');
   if (manual) manual.onclick = () => novoPedidoManual(ctx, { aoCriar: () => ctx.recarregar() });
+  const apagar = box.querySelector('[data-apagar-pedidos]');
+  if (apagar) apagar.onclick = () => apagarPedidos(ctx, { aoApagar: () => ctx.recarregar() });
   const f = box.querySelector('[data-filtro]');
   f.onsubmit = (e) => { e.preventDefault(); const d = Object.fromEntries(new FormData(f)); filtro = { busca: d.busca.trim(), estado: d.estado, fila: '', _de: filtro._de }; pagina = 0; ctx.recarregar(); };
   for (const c of box.querySelectorAll('[data-fila]')) c.onclick = () => { filtro = { busca: '', estado: '', fila: filtro.fila === c.dataset.fila ? '' : c.dataset.fila, _de: filtro._de }; pagina = 0; ctx.recarregar(); };
@@ -101,9 +105,13 @@ async function detalhe(p, ctx) {
       `<label class="field"><span class="field-label">Código de rastreio</span><input name="codigo" maxlength="64" required pattern="[A-Za-z0-9][A-Za-z0-9\\-]{2,63}" value="${esc(p.rastreio || '')}"></label></div>` +
       `<datalist id="sc-transp">${TRANSPORTADORAS.map((t) => `<option value="${esc(t)}">`).join('')}</datalist><div class="row"><button class="btn btn--primary">${icon('truck', 16)} ${p.status === 'shipped' ? 'Corrigir envio' : 'Registrar envio'}</button></div></form>` : '') +
     (ctx.pode('pedidos') && ['shipped', 'in_transit'].includes(p.status) ? `<div class="row">${p.status === 'shipped' ? '<button type="button" class="btn btn--secondary" data-envio-acao="em_transito">Marcar em trânsito</button>' : ''}<button type="button" class="btn btn--success" data-envio-acao="entregue">${icon('check', 16)} Marcar entregue</button></div>` : '') +
-    '<p class="muted"><small>Cada etapa vira histórico do pedido e aparece para o cliente no rastreio da loja.</small></p></div></section>';
+    '<p class="muted"><small>Cada etapa vira histórico do pedido e aparece para o cliente no rastreio da loja.</small></p></div></section>' +
+    (PERFIS_APAGAR.includes(ctx.role) && ['awaiting_payment', 'cancelled', 'confirmed', 'preparing'].includes(p.status)
+      ? `<div class="row"><span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm" data-apagar-este>${icon('trash', 15)} Apagar este pedido (teste)</button></div>` : '');
   const pronto = (texto) => { d.fechar(); ctx.aviso(texto); ctx.recarregar(); };
   ligarPostagem(d.corpo, ctx, p.numero, pronto);
+  const este = d.corpo.querySelector('[data-apagar-este]');
+  if (este) este.onclick = () => { d.fechar(); apagarPedidos(ctx, { numero: p.numero, aoApagar: () => ctx.recarregar() }); };
   const verCpf = d.corpo.querySelector('[data-cpf]');
   if (verCpf) verCpf.onclick = () => carregando(verCpf, async () => {
     const alvo = d.corpo.querySelector('[data-cpf-valor]');
