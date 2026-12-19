@@ -105,6 +105,39 @@ test('sem prova de aceite: CSV importado, pop-up do WhatsApp e leads antigos fic
   assert.deepEqual(await motivos('tik@exemplo.com'), []);
 });
 
+test('aceite declarado pela equipe: exige canal, explicação e confirmação, só vale para quem está sem aceite e pode ser desfeito', async () => {
+  await db.query("INSERT INTO sports.leads (nome, email, origem, consentimento_em) VALUES ('Tik Silva', 'tik@exemplo.com', 'tiktok', now()), ('Sai', 'saiu@exemplo.com', 'tiktok', now()), ('Fora', 'fora@exemplo.com', 'tiktok', now())");
+  await cadastrar('ana@exemplo.com');
+  await chamar('descadastrar', { email: 'saiu@exemplo.com' });
+  const ok = { emails: ['TIK@exemplo.com', 'tik@exemplo.com', 'ana@exemplo.com', 'saiu@exemplo.com', 'naoexiste@exemplo.com'], canal: 'anuncio', prova: 'Formulário do TikTok: aceito receber ofertas por e-mail', declaro: true };
+  for (const ruim of [{ declaro: false }, { declaro: 'true' }, { canal: 'x' }, { canal: 'toString' }, { prova: 'sim' }, { prova: 'x'.repeat(301) }, { emails: [] }, { emails: [1] }, { emails: Array(101).fill('a@b.co') }]) {
+    assert.equal((await chamar('registrar_aceite', { ...ok, ...ruim })).status, 400, JSON.stringify(ruim).slice(0, 60));
+  }
+  assert.equal((await chamar('registrar_aceite', ok, { quem: 'marketing' })).status, 403);
+  assert.equal((await chamar('remover_aceite', { email: 'tik@exemplo.com' }, { quem: 'marketing' })).status, 403);
+  assert.deepEqual(await motivos('tik@exemplo.com'), ['sem_aceite'], 'nada gravado até aqui');
+
+  assert.equal((await chamar('registrar_aceite', ok)).json.registrados, 2);
+  assert.equal((await chamar('registrar_aceite', ok)).json.registrados, 0, 'repetir não duplica');
+  assert.deepEqual(await motivos('tik@exemplo.com'), []);
+  assert.deepEqual(await motivos('saiu@exemplo.com'), ['descadastrado'], 'o descadastro prevalece');
+  assert.deepEqual(await motivos('fora@exemplo.com'), ['sem_aceite'], 'só os escolhidos');
+  const c = (await chamar('estado')).json.contatos.find((x) => x.email === 'tik@exemplo.com');
+  assert.deepEqual([c.aceite_origem, c.aceite_texto], ['equipe', 'Formulário de anúncio (TikTok, Instagram, Facebook): Formulário do TikTok: aceito receber ofertas por e-mail']);
+  assert.ok((await db.query("SELECT 1 FROM sports.admin_audit WHERE action = 'recuperacao_email.registrar_aceite' AND actor_id = $1 AND entity_id = 'anuncio:2'", [ids.gerente])).rows.length);
+
+  // O rodapé não diz que a pessoa autorizou no site; quem marcou o formulário continua com o texto do site.
+  await enviar(['tik@exemplo.com', 'ana@exemplo.com']);
+  const [tik, ana] = falso.estado.mensagens;
+  assert.match(tik.texto, /autorizou receber ofertas da SportsChuteiras por e-mail\./);
+  assert.doesNotMatch(tik.texto, /no site/);
+  assert.match(ana.texto, /autorizou ofertas por e-mail no site/);
+
+  assert.equal((await chamar('remover_aceite', { email: 'tik@exemplo.com' })).status, 200);
+  assert.ok((await motivos('tik@exemplo.com')).includes('sem_aceite'));
+  assert.equal((await chamar('remover_aceite', { email: 'ana@exemplo.com' })).status, 404, 'não apaga o aceite do formulário da loja');
+});
+
 test('já comprou: mesmo e-mail (maiúsculas), mesmo celular com ou sem 55, Pix avulso e marcado como cliente', async () => {
   for (const e of ['mail@exemplo.com', 'pix@exemplo.com', 'marcado@exemplo.com', 'pendente@exemplo.com']) await cadastrar(e);
   await cadastrar('fone@exemplo.com', { whatsapp: '(11) 98888-7777' });

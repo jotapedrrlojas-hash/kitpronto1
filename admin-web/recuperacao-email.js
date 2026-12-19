@@ -1,6 +1,6 @@
 // Recuperação por e-mail (Marketing → Leads, migração 059): quem pode receber, por que os outros ficam de fora, texto com
 // prévia, teste para o próprio usuário, envio manual um a um e histórico. O Gmail e os segredos ficam só no servidor da loja.
-import { esc, icon, num, badge, cabecalho, carregando, campo, confirmar, empty, dataHora } from './ui.js';
+import { esc, icon, num, badge, cabecalho, carregando, campo, confirmar, empty, dataHora, painelLateral } from './ui.js';
 
 const API = '/api/painel/recuperacao-email';
 const chamar = (ctx, acao, dados = {}) => ctx.chamarLoja(API, { acao, ...dados });
@@ -12,7 +12,7 @@ export const MOTIVOS = {
 };
 const SITUACOES = { enviado: ['Enviado', 'success'], falhou: ['Falhou', 'danger'], incerto: ['Conferir no Gmail', 'warning'], enviando: ['Enviando', 'info'] };
 const ORIGENS = { rodape: 'Rodapé', home: 'Página inicial', produto: 'Página de produto', catalogo: 'Catálogo', popup: 'Pop-up (WhatsApp)', site: 'Site', formulario: 'Formulário importado',
-  instagram: 'Instagram (importado)', tiktok: 'TikTok (importado)', meta: 'Facebook/Meta (importado)', evento: 'Evento (importado)', importado: 'Importado' };
+  instagram: 'Instagram (importado)', tiktok: 'TikTok (importado)', meta: 'Facebook/Meta (importado)', evento: 'Evento (importado)', importado: 'Importado', equipe: 'Registrado pela equipe' };
 const selo = (mapa, k) => badge(...(mapa[k] || [k, 'neutral']));
 const MAX_LINHAS = 200;
 
@@ -46,10 +46,13 @@ export async function recuperacaoEmail(box, ctx) {
   }
   if (!ctx.ativo()) return;
 
+  d.aceite ??= { pode: false, origem: 'equipe' }; // loja ainda na versão anterior durante a publicação
   const conectado = d.conexao.situacao === 'conectado';
   const contatos = new Map(d.contatos.map((c) => [c.email, c]));
   const podem = d.contatos.filter((c) => !c.motivos.length).map((c) => c.email);
   const marcados = new Set();
+  const aRegistrar = new Set(); // contatos sem aceite escolhidos para registrar (só no filtro "Sem aceite")
+  let origemFiltro = '';
   let filtro = 'podem', busca = '', enviando = false, parar = false;
   const livres = Math.max(0, d.limite.dia - d.limite.usados);
 
@@ -69,7 +72,7 @@ export async function recuperacaoEmail(box, ctx) {
   const m = d.motivos;
 
   box.innerHTML = titulo + avisoConexao() +
-    (m.sem_aceite ? `<div class="notice mt-2">${icon('info', 18)}<div><b>${num(m.sem_aceite)} contato(s) sem aceite de e-mail.</b> Lista importada (CSV do TikTok, planilha) e pop-up do WhatsApp não provam que a pessoa aceitou receber e-mail. O aceite passa a ser gravado quando ela envia o formulário “Receba ofertas” da loja com o e-mail.</div></div>` : '') +
+    (m.sem_aceite ? `<div class="notice mt-2">${icon('info', 18)}<div><b>${num(m.sem_aceite)} contato(s) sem aceite de e-mail.</b> Lista importada (CSV do TikTok, planilha) e pop-up do WhatsApp não provam que a pessoa aceitou receber e-mail. O aceite é gravado sozinho quando ela envia o formulário “Receba ofertas” da loja com o e-mail.${d.aceite.pode ? ' Se elas já aceitaram por outro caminho, registre como foi.<div class="row"><button type="button" class="btn btn--secondary btn--sm" data-ir-aceite>Registrar aceite</button></div>' : ''}</div></div>` : '') +
     '<section class="kpis mt-2">' + kpi('Podem receber', d.elegiveis, `de ${num(d.total)} contato(s) com e-mail`, d.elegiveis ? 'green' : '') + kpi('Sem aceite', m.sem_aceite || 0, 'não recebem', m.sem_aceite ? 'amber' : '') +
       kpi('Já compraram', m.ja_comprou || 0, 'mesmo e-mail ou celular') + kpi('Descadastrados', m.descadastrado || 0, 'pediram para sair') +
       kpi('Envios em 24 horas', d.limite.usados, `limite de ${num(d.limite.dia)}, com os testes`) + '</section>' +
@@ -81,7 +84,7 @@ export async function recuperacaoEmail(box, ctx) {
     `<section class="card mt-3"><div class="card-head"><div><h2>Destinatários</h2><p data-selecao></p></div><div class="page-actions"><button type="button" class="btn btn--primary" data-enviar disabled>Enviar</button><button type="button" class="btn btn--secondary" data-parar hidden>Parar</button></div></div>` +
       (d.liberado ? '' : `<div class="card-body"><div class="notice">${icon('info', 18)}<div>O envio para clientes está <b>desligado</b>. Para liberar, cadastre <span class="mono">EMAIL_RECUPERACAO_ENVIO=ligado</span> na Vercel e publique a loja de novo. O teste para você já funciona com o Gmail conectado.</div></div></div>`) +
       '<div class="card-body recup-progresso" data-progresso role="status" hidden></div>' +
-      `<div class="toolbar"><div class="chips" role="group" aria-label="Filtro" data-filtros></div><label class="search">${icon('search', 18)}<input type="search" data-busca maxlength="100" placeholder="Buscar nome ou e-mail" aria-label="Buscar contatos"></label></div><div data-lista></div></section>` +
+      `<div class="toolbar"><div class="chips" role="group" aria-label="Filtro" data-filtros></div><label class="search">${icon('search', 18)}<input type="search" data-busca maxlength="100" placeholder="Buscar nome ou e-mail" aria-label="Buscar contatos"></label></div><div class="toolbar" data-aceite-barra hidden></div><div data-lista></div></section>` +
     `<section class="card mt-3"><div class="card-head"><div><h2>Histórico</h2><p>Últimos ${num(h.envios.length)} envio(s). “Enviado” quer dizer que o Gmail aceitou; se o endereço não existir, o aviso chega na caixa do Gmail.</p></div></div>` +
       (h.envios.length ? `<div class="table-wrap"><table class="table"><thead><tr><th>Quando</th><th>Para</th><th>Assunto</th><th>Situação</th></tr></thead><tbody>${h.envios.map((e) => `<tr><td>${esc(dataHora(e.criado_em))}</td><td class="recup-quebra">${esc(e.email || 'Contato apagado')}</td>` +
         `<td>${e.tipo === 'teste' ? badge('Teste', 'plain') : esc(e.assunto)}</td><td>${selo(SITUACOES, e.situacao)}${e.descadastrado ? ' ' + badge('Descadastrou', 'neutral') : ''}${e.explicacao ? `<br><small class="muted">${esc(e.explicacao)}</small>` : ''}</td></tr>`).join('')}</tbody></table></div>`
@@ -117,6 +120,7 @@ export async function recuperacaoEmail(box, ctx) {
   /* Lista */
   const filtros = [['podem', 'Podem receber', d.elegiveis], ...Object.keys(MOTIVOS).filter((k) => m[k]).map((k) => [k, MOTIVOS[k][0], m[k]]), ['todos', 'Todos', d.total]];
   const filtrados = () => d.contatos.filter((c) => (filtro === 'todos' || (filtro === 'podem' ? !c.motivos.length : c.motivos.includes(filtro)))
+    && (filtro !== 'sem_aceite' || !origemFiltro || c.origem === origemFiltro)
     && (!busca || `${c.nome || ''} ${c.email}`.toLocaleLowerCase('pt-BR').includes(busca)));
   const resumo = () => {
     const n = marcados.size;
@@ -125,28 +129,85 @@ export async function recuperacaoEmail(box, ctx) {
     b.disabled = enviando || !n || !conectado || !d.liberado || n > livres;
     b.textContent = n ? `Enviar para ${num(n)}` : 'Enviar';
   };
+  const registrando = () => d.aceite.pode && filtro === 'sem_aceite';
+  const resumoAceite = () => {
+    const b = $('[data-registrar]');
+    if (!b) return;
+    b.disabled = !aRegistrar.size;
+    b.textContent = aRegistrar.size ? `Registrar aceite de ${num(aRegistrar.size)}` : 'Registrar aceite';
+  };
+  const barraAceite = () => {
+    const barra = $('[data-aceite-barra]');
+    barra.hidden = !registrando();
+    if (barra.hidden) return;
+    const origens = [...new Set(d.contatos.filter((c) => c.motivos.includes('sem_aceite')).map((c) => c.origem || ''))].filter(Boolean).sort();
+    barra.innerHTML = `<select class="select" data-origem aria-label="De onde veio o contato"><option value="">Todas as origens</option>${origens.map((o) => `<option value="${esc(o)}" ${o === origemFiltro ? 'selected' : ''}>${esc(ORIGENS[o] || o)}</option>`).join('')}</select>` +
+      '<button type="button" class="btn btn--primary" data-registrar disabled>Registrar aceite</button><small class="field-help">Marque na lista quem já aceitou receber ofertas por e-mail.</small>';
+    $('[data-origem]').onchange = (e) => { origemFiltro = e.target.value; aRegistrar.clear(); desenhar(); };
+    $('[data-registrar]').onclick = abrirAceite;
+  };
   const desenhar = () => {
+    barraAceite();
     $('[data-filtros]').innerHTML = filtros.map(([k, t, n]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === filtro}">${esc(t)} <span class="n">${num(n)}</span></button>`).join('');
-    for (const b of box.querySelectorAll('[data-f]')) b.onclick = () => { filtro = b.dataset.f; desenhar(); };
+    for (const b of box.querySelectorAll('[data-f]')) b.onclick = () => { filtro = b.dataset.f; aRegistrar.clear(); desenhar(); };
     const todos = filtrados();
     const lista = todos.slice(0, MAX_LINHAS);
-    const enviaveis = todos.filter((c) => !c.motivos.length).map((c) => c.email);
-    $('[data-lista]').innerHTML = lista.length ? `<div class="table-wrap"><table class="table"><thead><tr><th><input type="checkbox" data-todos aria-label="Selecionar todos os que podem receber neste filtro" ${enviaveis.length ? '' : 'disabled'}></th><th>Contato</th><th>Aceite de e-mail</th><th>Situação</th></tr></thead><tbody>${lista.map((c) =>
-      `<tr><td><input type="checkbox" data-email-sel="${esc(c.email)}" aria-label="Selecionar ${esc(c.email)}" ${c.motivos.length ? 'disabled' : ''} ${marcados.has(c.email) ? 'checked' : ''}></td>` +
+    // No filtro "Sem aceite" a seleção serve para registrar o aceite; nos demais, para enviar.
+    const selecao = registrando() ? aRegistrar : marcados;
+    const liberadoPara = (c) => (registrando() ? true : !c.motivos.length);
+    const enviaveis = todos.filter(liberadoPara).map((c) => c.email);
+    $('[data-lista]').innerHTML = lista.length ? `<div class="table-wrap"><table class="table"><thead><tr><th><input type="checkbox" data-todos aria-label="Selecionar todos deste filtro" ${enviaveis.length ? '' : 'disabled'}></th><th>Contato</th><th>Aceite de e-mail</th><th>Situação</th></tr></thead><tbody>${lista.map((c) =>
+      `<tr><td><input type="checkbox" data-email-sel="${esc(c.email)}" aria-label="Selecionar ${esc(c.email)}" ${liberadoPara(c) ? '' : 'disabled'} ${selecao.has(c.email) ? 'checked' : ''}></td>` +
       `<td class="cell-first"><b>${esc(c.nome || 'Sem nome')}</b><br><small class="muted recup-quebra">${esc(c.email)}</small></td>` +
-      `<td>${c.aceite_em ? `${esc(dataHora(c.aceite_em))}<br><small class="muted">${esc(ORIGENS[c.aceite_origem] || c.aceite_origem)}${c.aceite_pagina ? ' · <span class="mono recup-quebra">' + esc(c.aceite_pagina.slice(0, 40)) + '</span>' : ''}</small><details class="recup-prova"><summary>Texto aceito</summary>${esc(c.aceite_texto)}</details>`
+      `<td>${c.aceite_em ? `${esc(dataHora(c.aceite_em))}<br><small class="muted">${esc(ORIGENS[c.aceite_origem] || c.aceite_origem)}${c.aceite_pagina ? ' · <span class="mono recup-quebra">' + esc(c.aceite_pagina.slice(0, 40)) + '</span>' : ''}</small><details class="recup-prova"><summary>${c.aceite_origem === d.aceite.origem ? 'Como aceitou' : 'Texto aceito'}</summary>${esc(c.aceite_texto)}</details>${c.aceite_origem === d.aceite.origem && d.aceite.pode ? `<button type="button" class="btn btn--ghost btn--sm" data-remover-aceite="${esc(c.email)}">Remover aceite</button>` : ''}`
         : `<small class="muted">Não registrado · ${esc(ORIGENS[c.origem] || c.origem || '')}</small>`}</td>` +
       `<td><div class="recup-selos">${c.motivos.length ? c.motivos.map((k) => selo(MOTIVOS, k)).join(' ') : badge('Pode receber', 'success')}</div></td></tr>`).join('')}</tbody></table></div>` +
       (todos.length > lista.length ? `<p class="field-help recup-mais">Mostrando ${num(lista.length)} de ${num(todos.length)}. Use a busca para achar os demais.</p>` : '')
       : `<div class="card-body">${empty({ icone: 'users', titulo: busca || filtro !== 'podem' ? 'Nenhum contato com esse filtro' : 'Ninguém pode receber ainda', texto: filtro === 'podem' && !busca ? 'Entram aqui os contatos que enviarem o formulário “Receba ofertas” da loja com o e-mail a partir de agora.' : '' })}</div>`;
     const todosMarcados = $('[data-todos]');
     if (todosMarcados) {
-      todosMarcados.checked = enviaveis.length > 0 && enviaveis.every((e) => marcados.has(e));
-      todosMarcados.onchange = () => { for (const e of enviaveis) if (todosMarcados.checked) marcados.add(e); else marcados.delete(e); desenhar(); };
+      todosMarcados.checked = enviaveis.length > 0 && enviaveis.every((e) => selecao.has(e));
+      todosMarcados.onchange = () => { for (const e of enviaveis) if (todosMarcados.checked) selecao.add(e); else selecao.delete(e); desenhar(); };
     }
-    for (const i of box.querySelectorAll('[data-email-sel]')) i.onchange = () => { if (i.checked) marcados.add(i.dataset.emailSel); else marcados.delete(i.dataset.emailSel); resumo(); };
-    resumo();
+    for (const i of box.querySelectorAll('[data-email-sel]')) i.onchange = () => { if (i.checked) selecao.add(i.dataset.emailSel); else selecao.delete(i.dataset.emailSel); resumo(); resumoAceite(); };
+    for (const b of box.querySelectorAll('[data-remover-aceite]')) b.onclick = async () => {
+      if (!(await confirmar({ titulo: 'Remover o aceite?', texto: `${b.dataset.removerAceite} deixa de receber e-mails até ter um aceite de novo.`, ok: 'Remover' }))) return;
+      carregando(b, async () => { try { ctx.aviso((await chamar(ctx, 'remover_aceite', { email: b.dataset.removerAceite })).mensagem); ctx.sujo = null; ctx.recarregar(); } catch (e) { ctx.falha(e); } });
+    };
+    resumo(); resumoAceite();
   };
+  /** A equipe declara como as pessoas aceitaram; o registro guarda quem, quando e a explicação. */
+  function abrirAceite() {
+    const emails = [...aRegistrar];
+    const popup = emails.filter((e) => contatos.get(e)?.origem === 'popup').length;
+    const p = painelLateral({ titulo: `Registrar aceite de ${num(emails.length)} contato(s)`, modal: true, largura: 'md', corpo: '<form class="form" data-form-aceite>' +
+      (popup ? `<div class="notice notice--warning">${icon('alert', 18)}<div>${num(popup)} veio/vieram do pop-up, que autoriza só o <b>WhatsApp</b>. Registre só se também aceitaram por e-mail.</div></div>` : '') +
+      campo('Onde elas aceitaram?', `<select class="select" name="canal" required><option value="">Escolha</option>${Object.entries(d.aceite.canais).map(([k, t]) => `<option value="${esc(k)}">${esc(t)}</option>`).join('')}</select>`) +
+      campo('Como foi o aceite?', '<textarea name="prova" required minlength="10" maxlength="300" rows="3"></textarea>', 'Copie o texto que elas aceitaram ou diga onde está a prova (print, formulário, conversa).') +
+      '<label class="check"><input type="checkbox" name="declaro" required> <span>Confirmo que essas pessoas aceitaram receber ofertas por e-mail.</span></label>' +
+      '<p class="field-help">Quem já comprou, foi descartado ou se descadastrou continua sem receber.</p>' +
+      '<div class="modal-actions"><button class="btn btn--primary">Registrar aceite</button></div></form>' });
+    const f = p.el.querySelector('[data-form-aceite]');
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const dados = { canal: f.canal.value, prova: f.prova.value, declaro: f.declaro.checked };
+      carregando(e.submitter, async () => {
+        let n = 0;
+        try {
+          for (let i = 0; i < emails.length; i += d.aceite.lote) n += (await chamar(ctx, 'registrar_aceite', { ...dados, emails: emails.slice(i, i + d.aceite.lote) })).registrados;
+        } catch (erro) {
+          ctx.falha(erro);
+          if (!n) return;
+        }
+        p.fechar(true);
+        ctx.aviso(`Aceite registrado para ${num(n)} contato(s).`, 'success');
+        ctx.sujo = null;
+        ctx.recarregar();
+      });
+    };
+  }
+  const irAceite = $('[data-ir-aceite]');
+  if (irAceite) irAceite.onclick = () => { filtro = 'sem_aceite'; desenhar(); $('[data-aceite-barra]').scrollIntoView({ block: 'center' }); };
   $('[data-busca]').oninput = (e) => { busca = e.target.value.trim().toLocaleLowerCase('pt-BR'); desenhar(); };
   desenhar();
 
